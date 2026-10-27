@@ -1,0 +1,41 @@
+== MASS BUDGET ==
+base_link    m=  529.8 g  com=(  -0.0,  -0.0,   1.7) mm  I_principal=(5.50e-04,2.53e-03,2.91e-03)  pos.def=True triangle=True
+LF_hip       m=  187.3 g  com=(   0.4,  11.1,   3.4) mm  I_principal=(5.56e-05,1.67e-04,1.86e-04)  pos.def=True triangle=True
+LF_thigh     m=   84.5 g  com=(   0.0,   3.1, -50.0) mm  I_principal=(3.84e-05,1.18e-04,1.51e-04)  pos.def=True triangle=True
+LF_shank     m=   98.2 g  com=(   0.0,   0.3, -26.2) mm  I_principal=(1.58e-05,6.51e-05,6.52e-05)  pos.def=True triangle=True
+LF_foot      m=    8.8 g  com=(   0.0,   0.0,   0.0) mm  I_principal=(5.04e-07,5.04e-07,5.04e-07)  pos.def=True triangle=True
+TOTAL 2.045 kg  (servos 0.660 kg)
+
+== RANGE OF MOTION (self-collision sweep, clearance 1.5 mm) ==
+[zero ] LF_HAA:   -89.0 ..   90.0 deg (span 179.0)   stops: low=spine_F<->arm_horn, high=target limit
+[zero ] LF_HFE:  -134.0 ..  137.0 deg (span 271.0)   stops: low=top_beam<->arm_horn, high=top_beam<->arm_horn
+[zero ] LF_KFE:  -149.0 ..  149.0 deg (span 298.0)   stops: low=web<->strut, high=web<->strut
+[zero ] LH_HAA:   -89.0 ..   90.0 deg (span 179.0)   stops: low=spine_H<->arm_horn, high=target limit
+[zero ] LH_HFE:  -137.0 ..  134.0 deg (span 271.0)   stops: low=top_beam<->arm_horn, high=top_beam<->arm_horn
+[zero ] LH_KFE:  -149.0 ..  149.0 deg (span 298.0)   stops: low=web<->strut, high=web<->strut
+[stand] LF_HAA:   -70.0 ..   90.0 deg (span 160.0)   stops: low=tray_outer<->arm_horn, high=target limit
+[stand] LF_HFE:  -133.9 ..  137.1 deg (span 271.0)   stops: low=top_beam<->arm_horn, high=top_beam<->arm_horn
+[stand] LF_KFE:  -149.2 ..   99.8 deg (span 249.0)   stops: low=web<->KFE_far_wall, high=target limit
+[stand] LH_HAA:   -89.0 ..   90.0 deg (span 179.0)   stops: low=fork_outer_H<->arm_horn, high=target limit
+[stand] LH_HFE:  -136.9 ..  134.1 deg (span 271.0)   stops: low=top_beam<->arm_horn, high=top_beam<->arm_horn
+[stand] LH_KFE:  -149.2 ..   99.8 deg (span 249.0)   stops: low=web<->KFE_far_wall, high=target limit
+
+== STATIC TORQUE (stand pose, Jacobian^T F) ==
+stand height (base origin above ground): 0.185 m; foot LF at [ 106.    91.2 -173. ] mm
+4 feet                                 tau[HAA,HFE,KFE] = [ 0.197  0.    -0.323] Nm   max/rated = 0.33  max/stall = 0.11
+trot, 2 feet                           tau[HAA,HFE,KFE] = [ 0.393  0.    -0.646] Nm   max/rated = 0.66  max/stall = 0.22
+1 foot (3x dynamic margin ~ landing)   tau[HAA,HFE,KFE] = [ 0.786  0.    -1.292] Nm   max/rated = 1.32  max/stall = 0.44
+
+== PRINTED PART STRESS (stall torque / 3g landing), PLA ==
+thigh arm, in-plane    sigma =   2.25 MPa   SF vs in-layer strength =   22.2
+thigh box, lateral     sigma =   0.21 MPa   SF vs in-layer strength =  232.8
+hip top beam (vM)      sigma =   7.63 MPa   SF vs interlayer strength =    2.6
+shank strut            sigma =   2.26 MPa   SF vs in-layer strength =   22.1
+body fork plate        sigma =   5.11 MPa   SF vs in-layer strength =    9.8
+Note: PLA creeps - keep continuous stress < ~10 MPa; screws only into heat-set inserts.
+
+== PRINT MATERIAL (PLA, from mass model) ==
+PLA total ~970 g  (per leg ~181 g, body ~246 g)
+
+== URDF CHECK ==
+links=17 joints=16 (revolute=12), max FK error URDF vs closed form over 200 random poses: 5.55e-17 m
