@@ -7,7 +7,7 @@ tools/import_urdf.py is all it takes to train on the new design.
 from __future__ import annotations
 
 import isaaclab.sim as sim_utils
-from isaaclab.actuators import DCMotorCfg
+from isaaclab.actuators import DCMotorCfg, DelayedPDActuatorCfg
 from isaaclab.assets.articulation import ArticulationCfg
 
 from ..paths import expand_pose, isaac_urdf_path, joint_names, robot_config
@@ -17,6 +17,26 @@ _servo = _cfg["servo"]
 _act = _cfg["actuator"]
 
 STAND_POSE = expand_pose(_cfg["poses"]["stand"], joint_names())
+PHYSICS_DT = 0.005  # s, Isaac Lab locomotion default
+
+
+def _actuator():
+    common = dict(
+        joint_names_expr=[".*_HAA", ".*_HFE", ".*_KFE"],
+        effort_limit=float(_servo["stall_torque"]),
+        velocity_limit=float(_servo["max_velocity"]),
+        stiffness=float(_act["stiffness"]),
+        damping=float(_act["damping"]),
+        armature=float(_act["armature"]),
+        friction=float(_act["friction"]),
+    )
+    if _act.get("sim_model", "dc_motor") == "delayed_pd":
+        # random command delay of 0..latency, no torque-speed curve
+        return DelayedPDActuatorCfg(min_delay=0, max_delay=max(1, round(float(_act["latency"]) / PHYSICS_DT)),
+                                    **common)
+    # STS3215: torque-speed curve of a DC motor, position PD like the servo's internal loop
+    return DCMotorCfg(saturation_effort=float(_servo["stall_torque"]), **common)
+
 
 MCDOG_CFG = ArticulationCfg(
     spawn=sim_utils.UrdfFileCfg(
@@ -51,18 +71,6 @@ MCDOG_CFG = ArticulationCfg(
         joint_vel={".*": 0.0},
     ),
     soft_joint_pos_limit_factor=0.95,
-    actuators={
-        # STS3215: torque-speed curve of a DC motor, position PD like the servo's internal loop
-        "legs": DCMotorCfg(
-            joint_names_expr=[".*_HAA", ".*_HFE", ".*_KFE"],
-            saturation_effort=float(_servo["stall_torque"]),
-            effort_limit=float(_servo["stall_torque"]),
-            velocity_limit=float(_servo["max_velocity"]),
-            stiffness=float(_act["stiffness"]),
-            damping=float(_act["damping"]),
-            armature=float(_act["armature"]),
-            friction=float(_act["friction"]),
-        ),
-    },
+    actuators={"legs": _actuator()},
 )
 """mcdog with 12 STS3215 (12 V) position servos."""

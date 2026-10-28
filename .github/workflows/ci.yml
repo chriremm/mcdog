@@ -27,6 +27,12 @@ jobs:
           mcdog-servo --virtual --yes calibrate
           mcdog-servo --virtual --yes verify-signs LF
           mcdog-servo --virtual monitor --once
+      - name: System identification against virtual servos
+        run: |
+          mcdog-sysid --virtual suite LF_KFE --q0 -40 --time-scale 0.3 -o /tmp/sysid
+          mcdog-sysid frf /tmp/sysid/cv_chirp.csv
+          mcdog-sysid step /tmp/sysid/step.csv
+          mcdog-sysid compare /tmp/sysid/prbs.csv
       - name: Byte-compile Isaac Lab extension
         run: python -m compileall -q sim/isaaclab
 
