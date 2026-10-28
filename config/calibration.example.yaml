@@ -1,0 +1,22 @@
+# Example of the per-robot calibration written by `mcdog-servo calibrate`.
+# The real file is config/calibration.yaml (git-ignored, it belongs to ONE robot).
+#
+# homing_offset: written to the servo EEPROM (Homing_Offset, register 31) so that
+#                the zero pose (legs straight down) reads center_tick (2048).
+# zero_tick:     software trim on top of that; normally 2048.
+# sign:          verified direction (q_servo = sign * q_urdf).
+calibrated_at: "2026-01-01T12:00:00"
+robot: mcdog
+joints:
+  LF_HAA: {id: 1,  sign: -1, homing_offset: 0, zero_tick: 2048}
+  LF_HFE: {id: 2,  sign: -1, homing_offset: 0, zero_tick: 2048}
+  LF_KFE: {id: 3,  sign: -1, homing_offset: 0, zero_tick: 2048}
+  RF_HAA: {id: 4,  sign: -1, homing_offset: 0, zero_tick: 2048}
+  RF_HFE: {id: 5,  sign: 1,  homing_offset: 0, zero_tick: 2048}
+  RF_KFE: {id: 6,  sign: 1,  homing_offset: 0, zero_tick: 2048}
+  LH_HAA: {id: 7,  sign: 1,  homing_offset: 0, zero_tick: 2048}
+  LH_HFE: {id: 8,  sign: -1, homing_offset: 0, zero_tick: 2048}
+  LH_KFE: {id: 9,  sign: -1, homing_offset: 0, zero_tick: 2048}
+  RH_HAA: {id: 10, sign: 1,  homing_offset: 0, zero_tick: 2048}
+  RH_HFE: {id: 11, sign: 1,  homing_offset: 0, zero_tick: 2048}
+  RH_KFE: {id: 12, sign: 1,  homing_offset: 0, zero_tick: 2048}

@@ -1,0 +1,123 @@
+"""Joint-level access to the 12 servos: radians in, radians out."""
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..config import JointConfig, RobotConfig
+from . import registers as R
+from .bus import ServoBus
+from .protocol import decode_sm
+
+TWO_PI = 2.0 * math.pi
+
+
+def ticks_to_rad(tick: float, j: JointConfig, ticks_per_rev: int = 4096) -> float:
+    return j.sign * (tick - j.zero_tick) * TWO_PI / ticks_per_rev
+
+
+def rad_to_ticks(q: float, j: JointConfig, ticks_per_rev: int = 4096) -> int:
+    return int(round(j.zero_tick + j.sign * q * ticks_per_rev / TWO_PI))
+
+
+def tick_limits(j: JointConfig, margin: float = 0.0, ticks_per_rev: int = 4096) -> tuple[int, int]:
+    """URDF limits [lower, upper] (+ margin) as (min_tick, max_tick) for the servo EEPROM."""
+    a = rad_to_ticks(j.lower + margin, j, ticks_per_rev)
+    b = rad_to_ticks(j.upper - margin, j, ticks_per_rev)
+    lo, hi = min(a, b), max(a, b)
+    return max(0, lo), min(ticks_per_rev - 1, hi)
+
+
+@dataclass
+class JointState:
+    names: list[str]
+    position: np.ndarray       # rad
+    velocity: np.ndarray       # rad/s
+    effort: np.ndarray         # N*m (estimated from Present_Load)
+    voltage: np.ndarray        # V
+    temperature: np.ndarray    # degC
+    stamp: float
+
+    def as_dict(self) -> dict[str, float]:
+        return dict(zip(self.names, self.position.tolist()))
+
+
+class Robot:
+    """High-level wrapper: config + calibration + bus."""
+
+    def __init__(self, cfg: RobotConfig, bus: ServoBus):
+        self.cfg = cfg
+        self.bus = bus
+        self.tpr = int(cfg.servo["ticks_per_rev"])
+        self.stall = float(cfg.servo["stall_torque"])
+        self.load_fs = float(cfg.servo.get("load_full_scale", 1000))
+        self.margin = float(cfg.safety.get("soft_limit_margin", 0.0))
+
+    # ---------------------------------------------------------------- state
+    def read_state(self, joints: list[JointConfig] | None = None) -> JointState:
+        joints = joints or self.cfg.joints
+        raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, R.STATE_BLOCK_SIZE, [j.id for j in joints])
+        n = len(joints)
+        pos, vel, eff, volt, temp = (np.zeros(n) for _ in range(5))
+        for i, j in enumerate(joints):
+            d = raw[j.id]
+            pos[i] = ticks_to_rad(decode_sm(d[0:2], 15), j, self.tpr)
+            vel[i] = j.sign * decode_sm(d[2:4], 15) * TWO_PI / self.tpr
+            eff[i] = j.sign * decode_sm(d[4:6], 10) / self.load_fs * self.stall
+            volt[i] = d[6] / 10.0
+            temp[i] = d[7]
+        return JointState([j.name for j in joints], pos, vel, eff, volt, temp, time.monotonic())
+
+    # -------------------------------------------------------------- command
+    def clamp(self, name: str, q: float) -> float:
+        j = self.cfg.joint(name)
+        return min(max(q, j.lower + self.margin), j.upper - self.margin)
+
+    def command(self, targets: Mapping[str, float]) -> None:
+        """Send position targets (rad) for any subset of joints in ONE sync write."""
+        values = {}
+        for name, q in targets.items():
+            j = self.cfg.joint(name)
+            values[j.id] = rad_to_ticks(self.clamp(name, q), j, self.tpr)
+        self.bus.sync_write("GOAL_POSITION", values)
+
+    def torque(self, enable: bool, names: list[str] | None = None) -> None:
+        ids = [self.cfg.joint(n).id for n in names] if names else self.cfg.ids
+        if enable:
+            # start from where the joint is, otherwise it jumps to an old goal
+            present = self.bus.sync_read("PRESENT_POSITION", ids)
+            self.bus.sync_write("GOAL_POSITION", present)
+        self.bus.sync_write("TORQUE_ENABLE", {i: int(enable) for i in ids})
+
+    def set_torque_limit(self, fraction: float, names: list[str] | None = None) -> None:
+        ids = [self.cfg.joint(n).id for n in names] if names else self.cfg.ids
+        v = int(round(1000 * min(max(fraction, 0.0), 1.0)))
+        self.bus.sync_write("TORQUE_LIMIT", {i: v for i in ids})
+
+    def set_profile(self, velocity: int = 0, acceleration: int = 0, names: list[str] | None = None) -> None:
+        """Servo-internal motion profile. 0/0 = as fast as possible (use for RL)."""
+        ids = [self.cfg.joint(n).id for n in names] if names else self.cfg.ids
+        self.bus.sync_write("GOAL_VELOCITY", {i: velocity for i in ids})
+        self.bus.sync_write("ACCELERATION", {i: acceleration for i in ids})
+
+    def move_to(self, targets: Mapping[str, float], duration: float = 2.0, rate: float = 50.0,
+                on_step=None) -> JointState:
+        """Interpolate linearly (cosine-smoothed) from the current pose to ``targets``."""
+        names = list(targets)
+        start = self.read_state([self.cfg.joint(n) for n in names]).position
+        goal = np.array([self.clamp(n, targets[n]) for n in names])
+        steps = max(1, int(duration * rate))
+        t0 = time.monotonic()
+        for k in range(1, steps + 1):
+            s = 0.5 - 0.5 * math.cos(math.pi * k / steps)
+            self.command(dict(zip(names, (start + s * (goal - start)).tolist())))
+            if on_step:
+                on_step(k / steps)
+            sleep = t0 + k / rate - time.monotonic()
+            if sleep > 0:
+                time.sleep(sleep)
+        return self.read_state()
