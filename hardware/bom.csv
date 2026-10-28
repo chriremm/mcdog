@@ -1,0 +1,34 @@
+category,item,qty,unit_price_eur_approx,example_part_or_source,notes
+actuation,Feetech STS3215 servo C018 (12 V / 30 kg·cm) with horn + idler disc + cable,12,22.00,Feetech / Waveshare / AliExpress,"Order the 12 V C018 variant, not the 7.4 V C001. Buy 1-2 spares."
+actuation,USB serial bus servo adapter (TTL half duplex),1,8.00,Waveshare Bus Servo Adapter (A) or Feetech FE-URT-1,Data + GND to the bus; servo power comes from the power board
+compute,Raspberry Pi 5 (4 GB),1,65.00,raspberrypi.com resellers,8 GB is not needed for the policy
+compute,Raspberry Pi 5 Active Cooler,1,6.00,official,
+compute,microSD card 32 GB A2,1,10.00,SanDisk Extreme / Samsung Pro,Ubuntu 24.04 Server
+sensing,BNO085 9-DoF IMU breakout,1,25.00,Adafruit 4754,I2C 0x4A; mount flat in the body with x forward
+sensing,STEMMA QT / Qwiic to female jumper cable,1,1.50,Adafruit 4397,IMU to Pi GPIO
+power,LiPo 3S 1300 mAh >= 50C XT60,2,20.00,any RC brand,"75 x 35 x 25 mm max (battery bay), one spare"
+power,LiPo balance charger 3S,1,40.00,ISDT / ToolkitRC,
+power,LiPo safety bag,1,8.00,,charge and store in it
+power,5 V / 5 A buck converter (USB-C out or 5 V pins),1,25.00,Pololu D36V50F5 or 5 V/5 A USB-C buck module,Pi 5 needs 5 A for full USB current
+power,Blade fuse holder + 15 A fuse,1,4.00,,directly after the battery connector
+power,Main switch >= 20 A or XT60 loop key,1,5.00,,also serves as emergency power cut
+power,XT60 connector pair,3,1.50,,
+power,Silicone wire 16 AWG red + black (1 m each),1,5.00,,battery -> fuse -> switch -> power board
+power,Silicone wire 22 AWG red + black (1 m each),1,3.00,,power board -> leg branches
+bus,Servo extension cable 3-pin 5264 (20-30 cm),8,0.80,,body -> legs; the servos daisy-chain along each leg
+bus,Perfboard power/bus distribution board (DIY),1,3.00,"perfboard + 5x 3-pin 5264 headers",1 input from the adapter + 4 leg branches; see wiring.md
+optional,Gamepad (Xbox / 8BitDo),1,30.00,,teleoperation over Bluetooth
+optional,LiPo voltage alarm 1-8S,1,3.00,,
+tools,Bench power supply 12 V >= 5 A with current limit,1,30.00,,servo setup and first tests without LiPo
+tools,Soldering iron with heat-set insert tips,1,,,
+print,PLA filament (structural parts),1,20.00,1 kg spool,"0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 5 top/bottom, 30 % gyroid"
+print,TPU 95A filament (feet),1,5.00,~50 g,100 % infill
+fasteners,M2x8 self-tapping screw (servo mounting),72,0.03,,
+fasteners,M2x8 machine screw (cradle covers),48,0.03,,
+fasteners,M2 heat-set insert,52,0.05,,48 cradle covers + 4 lid
+fasteners,M2x6 machine screw (lid),4,0.03,,
+fasteners,M3x10 machine screw (horn discs),48,0.04,,
+fasteners,M3x18 machine screw (idler discs),48,0.05,,
+fasteners,M3x50 machine screw (thigh web),8,0.10,,
+fasteners,M3x30 machine screw (fork to tray),4,0.06,,
+fasteners,M3 heat-set insert,4,0.06,,
