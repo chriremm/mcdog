@@ -40,3 +40,6 @@ Thumbs.db
 ~$*
 *.SLDPRT.bak
 *.SLDASM.bak
+
+# CAD exporter logs (contain local paths)
+model/export/export.log

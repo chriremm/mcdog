@@ -1,0 +1,84 @@
+# How the raw CAD export (model/export/) becomes the robot description
+# (ros2/mcdog_description/urdf/mcdog.urdf). Used by:
+#
+#     python tools/import_urdf.py              # import + check + write
+#     python tools/import_urdf.py --check-only # only check
+#
+# Swapping a part = change it in CAD, re-export into model/export/, run the
+# command again. Everything that is not in the CAD lives in this file.
+# Paths are relative to this file. Units: SI (m, kg, rad).
+
+# URDF written by the SolidWorks to URDF exporter (or any other exporter)
+source: export/urdf/assembly.urdf
+
+# ------------------------------------------------------------------------- names
+# Exported link names "<leg>_<part>" are mapped to the mcdog convention
+# "<LEG>_<segment>" (docs/conventions.md). Joints are named after their child
+# link: child hip -> <LEG>_HAA, thigh -> HFE, shank -> KFE, foot -> <LEG>_foot_fixed.
+rename:
+  legs: {lf: LF, rf: RF, lb: LH, rb: RH, lh: LH, rh: RH}   # prefix -> leg (case-insensitive)
+  parts:                                                    # suffix -> segment
+    abduction: hip
+    hip: hip
+    thigh: thigh
+    upper_leg: thigh
+    shank: shank
+    calf: shank
+    lower_leg: shank
+    foot: foot
+  base: [base_link, floating_base, base]                    # any of these becomes base_link
+  explicit: {}                                              # exact overrides, e.g. {weird_name: LF_thigh}
+
+# ------------------------------------------------------------------------- fixes
+fixes:
+  # Joint axis exported as -x / -y: flip it (and mirror the limits). Physically the
+  # same joint, but every leg then uses the same axis convention (+x HAA, +y HFE/KFE).
+  flip_axes: true
+  # An actuated joint (HAA/HFE/KFE) exported as "fixed": turn it into a revolute
+  # joint with the conventional axis. Reported as a warning: fix it in the exporter.
+  fixed_to_revolute: true
+
+# ------------------------------------------------------------------------- limits
+# Used when the export has no limits (exporters write 0..0). Set override: true
+# to always use these values. Collision-checked values of the v1 design.
+joint_limits:
+  override: false
+  values:
+    LF_HAA: [-1.4661, 1.5708]
+    LF_HFE: [-2.2515, 2.3038]
+    LF_KFE: [-2.5133, 2.5133]
+    RF_HAA: [-1.5708, 1.4661]
+    RF_HFE: [-2.2515, 2.3038]
+    RF_KFE: [-2.5133, 2.5133]
+    LH_HAA: [-1.4661, 1.5708]
+    LH_HFE: [-2.3038, 2.2515]
+    LH_KFE: [-2.5133, 2.5133]
+    RH_HAA: [-1.5708, 1.4661]
+    RH_HFE: [-2.3038, 2.2515]
+    RH_KFE: [-2.5133, 2.5133]
+
+# ------------------------------------------------------------------------- masses
+# CAD masses are only as good as the materials assigned in CAD. Correct them here:
+masses:
+  # Mass per link (LF_hip) or per segment for all four legs (hip, thigh, shank, foot).
+  # The inertia is scaled with the mass, the center of mass is kept.
+  links: {}
+  #  base_link: 0.45
+  #  thigh: 0.150
+
+  # Parts that are not (correctly) in the CAD, lumped into a link as a solid box.
+  extra: []
+  #  - {name: battery,     link: base_link, mass: 0.120, xyz: [0, 0, -0.006], size: [0.075, 0.035, 0.025]}
+  #  - {name: electronics, link: base_link, mass: 0.060, xyz: [0, 0, 0.016],  size: [0.080, 0.060, 0.012]}
+  #  - {name: wiring,      link: base_link, mass: 0.040, xyz: [0, 0, 0],      size: [0.150, 0.080, 0.040]}
+
+  # Finally scale every mass so the total equals the weighed robot (null = off).
+  total: null
+
+# ------------------------------------------------------------------------- collisions
+# RL needs simple shapes. "boxes": one box per link from the bounding box of its
+# mesh (scaled by box_scale), "mesh": keep the CAD meshes (slow), "keep": as exported.
+collisions:
+  mode: boxes
+  box_scale: 0.9
+  feet: {shape: sphere, radius: 0.012, xyz: [0, 0, 0]}   # at the foot frame = foot center
