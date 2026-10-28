@@ -1,0 +1,12 @@
+# Documentation
+
+1. [Conventions](conventions.md): frames, names, IDs, signs, units. Read this first.
+2. [Model pipeline](model-pipeline.md): CAD → URDF → simulation and ROS
+3. [Assembly](assembly.md): build order
+4. [Servo setup and calibration](servo-setup.md): `mcdog-servo`
+5. [Simulation and training](simulation.md): Isaac Lab
+6. [Sim-to-real and system identification](sim2real.md): `mcdog-sysid`
+7. [Deployment](deployment.md): Raspberry Pi 5 + ROS 2 Jazzy
+8. [Safety](safety.md)
+
+Hardware: [BOM](../hardware/BOM.md) · [wiring](../hardware/wiring.md) · [servo map](../hardware/servo-map.md)
