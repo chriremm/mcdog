@@ -267,7 +267,13 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    args.fn(args)
+    try:
+        args.fn(args)
+    except KeyboardInterrupt:
+        from ..servo.cli import torque_off_all
+
+        torque_off_all()
+        sys.exit("\ninterrupted - torque OFF")
 
 
 if __name__ == "__main__":

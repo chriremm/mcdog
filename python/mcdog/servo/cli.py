@@ -9,7 +9,7 @@ Typical order (details in docs/servo-setup.md)::
     mcdog-servo verify-signs              # does +q move the way the URDF says?
     mcdog-servo range-test                # slow low-torque sweep of every joint
     mcdog-servo monitor                   # live voltage / temperature / load
-    mcdog-sysid suite LF_KFE              # actuator identification (separate tool, see mcdog.sysid)
+    mcdog-sysid suite LF_KFE              # actuator identification (separate tool)
 
 Every command accepts ``--virtual`` to run against simulated servos.
 """
@@ -46,6 +46,9 @@ def _ask(prompt: str, args, default: str = "y") -> str:
     return ans or default
 
 
+_OPEN_BUSES: list[tuple[ServoBus, list[int]]] = []  # for the Ctrl-C torque-off in main()
+
+
 def _open(args) -> tuple[RobotConfig, ServoBus]:
     if args.virtual and not args.calibration:
         # never touch the real robot's calibration from a simulated session
@@ -69,6 +72,7 @@ def _open(args) -> tuple[RobotConfig, ServoBus]:
     else:
         bus = ServoBus(args.port or cfg.bus["port"], args.baud or int(cfg.bus["baudrate"]),
                        float(cfg.bus.get("timeout", 0.02)))
+    _OPEN_BUSES.append((bus, cfg.ids))
     return cfg, bus
 
 
@@ -419,7 +423,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
-    args.fn(args)
+    try:
+        args.fn(args)
+    except KeyboardInterrupt:
+        torque_off_all()
+        sys.exit("\ninterrupted - torque OFF")
+
+
+def torque_off_all() -> None:
+    """Best effort: switch off every servo of every bus opened in this process."""
+    for bus, ids in _OPEN_BUSES:
+        try:
+            bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":
