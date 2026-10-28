@@ -1,5 +1,6 @@
 # Documentation
 
+0. [Workstation setup](setup-workstation.md): conda env, Isaac Sim / Isaac Lab, servo tools
 1. [Conventions](conventions.md): frames, names, IDs, signs, units. Read this first.
 2. [Model pipeline](model-pipeline.md): CAD → URDF → simulation and ROS
 3. [Assembly](assembly.md): build order

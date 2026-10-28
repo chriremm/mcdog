@@ -6,15 +6,19 @@ The Isaac Lab extension lives in [`sim/isaaclab/`](../sim/isaaclab). It spawns t
 
 ## Install
 
-1. Install Isaac Sim + Isaac Lab ([guide](https://isaac-sim.github.io/IsaacLab/main/source/setup/installation/index.html)).
-   Target: Isaac Lab 2.x with RSL-RL. An RTX GPU is required.
-2. Install the extension into Isaac Lab's Python:
+Step by step, including the conda environment and the RTX 50xx notes:
+[setup-workstation.md](setup-workstation.md). In short:
 
 ```bash
-cd /path/to/IsaacLab
-./isaaclab.sh -p -m pip install -e /path/to/mcdog/sim/isaaclab
-export MCDOG_ROOT=/path/to/mcdog          # optional, found automatically from the checkout
+conda create -n mcdog_lab python=3.11 -y && conda activate mcdog_lab
+pip install "isaacsim[all,extscache]==5.*" --extra-index-url https://pypi.nvidia.com
+git clone https://github.com/isaac-sim/IsaacLab.git && (cd IsaacLab && ./isaaclab.sh --install)
+pip install -e "mcdog/python[dev,plot]" -e mcdog/sim/isaaclab
 ```
+
+The commands below use `./isaaclab.sh -p` (source install of Isaac Lab). With the pip
+install above, plain `python` inside the environment does the same:
+`python sim/isaaclab/scripts/train.py ...`.
 
 ## Tasks
 

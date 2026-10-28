@@ -63,12 +63,14 @@ mcdog-servo --virtual monitor --once
 
 ### 2. Train a policy in Isaac Lab
 
+Set up the conda environment with Isaac Sim 5.x + Isaac Lab once
+([docs/setup-workstation.md](docs/setup-workstation.md)), then:
+
 ```bash
-# inside your Isaac Lab installation (https://isaac-sim.github.io/IsaacLab/)
-./isaaclab.sh -p -m pip install -e /path/to/mcdog/sim/isaaclab
-./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/check_asset.py --headless
-./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
-./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
+conda activate mcdog_lab && pip install -e "python[dev]" -e sim/isaaclab
+python sim/isaaclab/scripts/check_asset.py --headless
+python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
+python sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
 ```
 
 → [docs/simulation.md](docs/simulation.md)
@@ -114,6 +116,7 @@ servo tools and ROS 2 all read these, so the robot is described once.
 
 | Guide | |
 |---|---|
+| [Workstation setup](docs/setup-workstation.md) | conda env, Isaac Sim / Isaac Lab, GPU notes, troubleshooting |
 | [Conventions](docs/conventions.md) | frames, joint names, servo IDs, signs, units |
 | [Model pipeline](docs/model-pipeline.md) | layout of `model/`, CAD → URDF export rules, importing the final model |
 | [Assembly](docs/assembly.md) | build order, servo preparation, horn mounting |
