@@ -9,22 +9,19 @@ Typical order (details in docs/servo-setup.md)::
     mcdog-servo verify-signs              # does +q move the way the URDF says?
     mcdog-servo range-test                # slow low-torque sweep of every joint
     mcdog-servo monitor                   # live voltage / temperature / load
-    mcdog-servo sysid LF_KFE --mode step  # actuator data for the simulation
+    mcdog-sysid suite LF_KFE              # actuator identification (separate tool, see mcdog.sysid)
 
 Every command accepts ``--virtual`` to run against simulated servos.
 """
 from __future__ import annotations
 
 import argparse
-import csv
 import math
 import random
 import sys
 import tempfile
 import time
 from pathlib import Path
-
-import numpy as np
 
 from ..config import RobotConfig, load_config, save_calibration
 from . import calibration as C
@@ -351,72 +348,6 @@ def cmd_pose(args) -> None:
     robot.torque(False)
 
 
-def cmd_sysid(args) -> None:
-    """Record a step / chirp / stiffness test on one joint for actuator modelling."""
-    cfg, bus = _open(args)
-    _require_calibration(cfg, args.force)
-    robot = Robot(cfg, bus)
-    j = cfg.joint(args.joint)
-    robot.set_torque_limit(args.torque_limit, [j.name])
-    robot.set_profile(0, 0, [j.name])
-    robot.torque(True, [j.name])
-    q0 = robot.read_state([j]).position[0] if args.q0 is None else math.radians(args.q0)
-    robot.move_to({j.name: q0}, duration=1.0)
-    if args.mode == "stiffness":
-        print("Push the leg by hand in both directions for the next seconds ...")
-    rows = []
-    t0 = time.monotonic()
-    while (t := time.monotonic() - t0) < args.duration:
-        if args.mode == "step":
-            q_cmd = q0 + (math.radians(args.amplitude) if t > 0.5 else 0.0)
-        elif args.mode == "chirp":
-            f = args.f0 + (args.f1 - args.f0) * t / args.duration
-            q_cmd = q0 + math.radians(args.amplitude) * math.sin(2 * math.pi * f * t)
-        else:
-            q_cmd = q0
-        robot.command({j.name: q_cmd})
-        s = robot.read_state([j])
-        rows.append((t, q_cmd, s.position[0], s.velocity[0], s.effort[0], s.voltage[0]))
-        time.sleep(max(0.0, 1.0 / args.rate - (time.monotonic() - t0 - t)))
-    robot.move_to({j.name: q0}, duration=0.5)
-    robot.torque(False, [j.name])
-    out = Path(args.out or f"sysid_{j.name}_{args.mode}_{time.strftime('%Y%m%d_%H%M%S')}.csv")
-    with out.open("w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["t", "q_cmd", "q", "dq", "tau", "voltage"])
-        w.writerows(rows)
-    print(f"wrote {out} ({len(rows)} samples, {len(rows)/args.duration:.0f} Hz)")
-    data = np.array(rows)
-    if args.mode == "step":
-        print_step_fit(data, math.radians(args.amplitude), 0.5)
-    elif args.mode == "stiffness":
-        err = data[:, 1] - data[:, 2]
-        if np.ptp(err) > 1e-3:
-            k = np.polyfit(err, data[:, 4], 1)[0]
-            print(f"effective stiffness ~ {k:.2f} Nm/rad (Present_Load based, rough) "
-                  "-> compare with actuator.stiffness in config/robot.yaml")
-
-
-def print_step_fit(data: np.ndarray, amp: float, t_step: float) -> None:
-    t, q = data[:, 0], data[:, 2]
-    pre = q[t < t_step]
-    if len(pre) == 0:
-        return
-    base = pre.mean()
-    resp = (q - base) / amp
-    after = t >= t_step
-    try:
-        t_dead = t[after][np.argmax(resp[after] > 0.05)] - t_step
-        t63 = t[after][np.argmax(resp[after] > 0.632)] - t_step
-        t90 = t[after][np.argmax(resp[after] > 0.9)] - t_step
-    except ValueError:
-        return
-    final = resp[t > t[-1] - 0.3].mean()
-    print(f"step: dead time {t_dead*1e3:.0f} ms, T63 {t63*1e3:.0f} ms, T90 {t90*1e3:.0f} ms, "
-          f"overshoot {max(0.0, resp.max() - 1)*100:.0f} %, final {final*100:.0f} %")
-    print("-> actuator.latency ~ dead time; a first-order lag tau ~ T63 - dead time")
-
-
 # --------------------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mcdog-servo", description=__doc__,
@@ -482,18 +413,6 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("name")
     sp.add_argument("--duration", type=float, default=3.0)
     sp.add_argument("--torque-limit", type=float, default=0.6)
-    sp.add_argument("--force", action="store_true")
-    sp = add("sysid", cmd_sysid, "record step/chirp/stiffness data of one joint -> CSV")
-    sp.add_argument("joint")
-    sp.add_argument("--mode", choices=["step", "chirp", "stiffness"], default="step")
-    sp.add_argument("--amplitude", type=float, default=10.0, help="deg")
-    sp.add_argument("--q0", type=float, help="deg, default: current position")
-    sp.add_argument("--duration", type=float, default=3.0)
-    sp.add_argument("--f0", type=float, default=0.5)
-    sp.add_argument("--f1", type=float, default=8.0)
-    sp.add_argument("--rate", type=float, default=200.0)
-    sp.add_argument("--torque-limit", type=float, default=1.0)
-    sp.add_argument("--out")
     sp.add_argument("--force", action="store_true")
     return p
 
