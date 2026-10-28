@@ -36,7 +36,8 @@ What the policy sees and does (sim-to-real by design):
 | actions | 12 joint position offsets × 0.25 rad around the stand pose, 50 Hz (dt 5 ms × decimation 4) |
 | actuator | `DCMotorCfg`: PD (kp, kd from `robot.yaml`) clipped to the STS3215 torque-speed curve (2.94 Nm stall, 4.4 rad/s). Optionally `delayed_pd` with the measured latency |
 | randomization | friction, base mass (−0.1…+0.3 kg), CoM, joint reset, pushes |
-| commands | vx −0.4…0.6 m/s, vy ±0.3 m/s, wz ±1 rad/s |
+| commands | vx −0.3…0.4 m/s, vy ±0.2 m/s, wz ±0.8 rad/s (conservative start, raise once it walks) |
+| rewards | Isaac Lab locomotion set (velocity tracking, air time, orientation, smoothness) + mcdog terms: larger torque penalty for small servos, joint speed, deviation from the stand pose, stand still at zero command, base height (flat) |
 
 ## Workflow
 

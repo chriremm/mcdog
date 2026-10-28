@@ -18,6 +18,8 @@ from isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg import Lo
 
 from mcdog_lab.assets import MCDOG_CFG
 
+from . import rewards as mcdog_rewards
+
 BASE = "base_link"
 FEET = ".*_foot"
 
@@ -56,9 +58,10 @@ class McdogRoughEnvCfg(LocomotionVelocityRoughEnvCfg):
 
         # ----------------------------------------------------------- commands
         r = self.commands.base_velocity.ranges
-        r.lin_vel_x = (-0.4, 0.6)
-        r.lin_vel_y = (-0.3, 0.3)
-        r.ang_vel_z = (-1.0, 1.0)
+        # conservative start: 0.2 m legs, ~4.4 rad/s servos. Raise once it walks.
+        r.lin_vel_x = (-0.3, 0.4)
+        r.lin_vel_y = (-0.2, 0.2)
+        r.ang_vel_z = (-0.8, 0.8)
 
         # ------------------------------------------------------------- events
         self.events.add_base_mass.params["asset_cfg"].body_names = BASE
@@ -79,9 +82,15 @@ class McdogRoughEnvCfg(LocomotionVelocityRoughEnvCfg):
         self.rewards.feet_air_time.params["threshold"] = 0.25
         self.rewards.feet_air_time.weight = 0.1
         self.rewards.undesired_contacts.params["sensor_cfg"].body_names = [".*_thigh", ".*_hip"]
-        self.rewards.dof_torques_l2.weight = -2.0e-4
+        # torques are ~1 N*m here (Go1: ~10 N*m), so the penalty has to be much larger to
+        # matter; it keeps the hobby servos from overheating
+        self.rewards.dof_torques_l2.weight = -1.0e-2
         self.rewards.dof_acc_l2.weight = -2.5e-7
-        self.rewards.action_rate_l2.weight = -0.01
+        # real servos dislike jitter: smoother actions and joint speeds
+        self.rewards.action_rate_l2.weight = -0.02
+        self.rewards.joint_vel_l2 = RewTerm(
+            func=mdp.joint_vel_l2, weight=-1.0e-4, params={"asset_cfg": SceneEntityCfg("robot")}
+        )
         self.rewards.track_lin_vel_xy_exp.weight = 1.5
         self.rewards.track_ang_vel_z_exp.weight = 0.75
         self.rewards.dof_pos_limits.weight = -1.0
@@ -89,6 +98,18 @@ class McdogRoughEnvCfg(LocomotionVelocityRoughEnvCfg):
             func=mdp.joint_deviation_l1,
             weight=-0.1,
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=[".*_HAA"])},
+        )
+        # stay near the stand pose: the +-144 deg knee range allows odd postures (flipped knees, crouch walking)
+        self.rewards.joint_deviation_all = RewTerm(
+            func=mdp.joint_deviation_l1,
+            weight=-0.02,
+            params={"asset_cfg": SceneEntityCfg("robot", joint_names=[".*"])},
+        )
+        # do not trot in place when the command is zero
+        self.rewards.stand_still = RewTerm(
+            func=mcdog_rewards.stand_still,
+            weight=-0.5,
+            params={"command_name": "base_velocity", "asset_cfg": SceneEntityCfg("robot", joint_names=[".*"])},
         )
 
         # -------------------------------------------------------- terminations
