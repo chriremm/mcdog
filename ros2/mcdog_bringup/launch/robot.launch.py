@@ -1,0 +1,42 @@
+"""Everything that runs ON the robot.
+
+    ros2 launch mcdog_bringup robot.launch.py                                  # stand/sit only
+    ros2 launch mcdog_bringup robot.launch.py deploy:=/path/to/deploy.yaml     # + RL policy
+    ros2 launch mcdog_bringup robot.launch.py virtual:=true                    # no hardware at all
+
+Then: ros2 service call /policy_node/stand std_srvs/srv/Trigger
+"""
+from pathlib import Path
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def generate_launch_description():
+    urdf = (Path(get_package_share_directory("mcdog_description")) / "urdf" / "mcdog.urdf").read_text()
+    arg = LaunchConfiguration
+
+    def text(name):  # keep "" as a string instead of letting YAML turn it into null
+        return ParameterValue(LaunchConfiguration(name), value_type=str)
+
+    return LaunchDescription([
+        DeclareLaunchArgument("config", default_value="", description="robot.yaml (default: repo config/)"),
+        DeclareLaunchArgument("calibration", default_value="", description="calibration.yaml"),
+        DeclareLaunchArgument("port", default_value="", description="servo bus port (default from robot.yaml)"),
+        DeclareLaunchArgument("virtual", default_value="false", description="simulated servos + fake IMU"),
+        DeclareLaunchArgument("deploy", default_value="", description="deploy.yaml of the exported policy"),
+        DeclareLaunchArgument("policy", default_value="", description="policy.onnx (default: next to deploy)"),
+        Node(package="robot_state_publisher", executable="robot_state_publisher",
+             parameters=[{"robot_description": urdf}]),
+        Node(package="mcdog_driver", executable="servo_bridge", name="servo_bridge", output="screen",
+             parameters=[{"config": text("config"), "calibration": text("calibration"), "port": text("port"),
+                          "virtual": ParameterValue(arg("virtual"), value_type=bool)}]),
+        Node(package="mcdog_driver", executable="imu_bno085", name="imu_bno085", output="screen",
+             parameters=[{"config": text("config"), "fake": ParameterValue(arg("virtual"), value_type=bool)}]),
+        Node(package="mcdog_control", executable="policy_node", name="policy_node", output="screen",
+             parameters=[{"config": text("config"), "deploy": text("deploy"), "policy": text("policy")}]),
+    ])

@@ -1,0 +1,22 @@
+# Xbox-style gamepad. Check your button/axis numbers with `ros2 topic echo /joy`.
+joy_node:
+  ros__parameters:
+    deadzone: 0.08
+    autorepeat_rate: 20.0
+
+teleop_twist_joy_node:
+  ros__parameters:
+    require_enable_button: true
+    enable_button: 4          # hold LB to send velocity
+    axis_linear: {x: 1, y: 0}
+    scale_linear: {x: 0.4, y: 0.25}
+    axis_angular: {yaw: 3}
+    scale_angular: {yaw: 1.0}
+
+joy_modes:
+  ros__parameters:
+    button_stand: 0           # A
+    button_walk: 1            # B
+    button_sit: 2             # X
+    button_stop: 3            # Y  -> torque off
+    buttons_estop: [4, 5]     # LB + RB together -> torque off

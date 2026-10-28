@@ -1,0 +1,150 @@
+"""Run the robot: stand up, walk with the RL policy, sit down.
+
+Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
+            /imu/data     (sensor_msgs/Imu)          from imu_bno085
+            /cmd_vel      (geometry_msgs/Twist)      from teleop / nav
+Publishes   /joint_commands (sensor_msgs/JointState) position targets
+            ~/mode          (std_msgs/String)
+Services    ~/stand ~/walk ~/sit ~/stop (std_srvs/Trigger)
+Calls       servo_bridge/enable (std_srvs/SetBool)
+
+Parameters  deploy: path to deploy.yaml exported by sim/isaaclab/scripts/play.py
+            policy: path to policy.onnx (default: next to deploy.yaml)
+Without a policy the node can still stand and sit (useful for first tests).
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Twist
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu, JointState
+from std_msgs.msg import String
+from std_srvs.srv import SetBool, Trigger
+
+from mcdog.config import load_config
+from mcdog.controller import Controller
+from mcdog.policy import DeploySpec, OnnxPolicy, RobotObservation, quat_to_matrix, rpy_to_matrix
+
+
+class PolicyNode(Node):
+    def __init__(self):
+        super().__init__("policy_node")
+        self.declare_parameter("config", "")
+        self.declare_parameter("deploy", "")
+        self.declare_parameter("policy", "")
+        self.declare_parameter("max_tilt_deg", 60.0)
+        self.declare_parameter("cmd_timeout", 0.5)
+        p = lambda n: self.get_parameter(n).value  # noqa: E731
+
+        self.cfg = load_config(p("config") or None)
+        spec = policy = None
+        if p("deploy"):
+            spec = DeploySpec.load(p("deploy"))
+            onnx = Path(p("policy") or Path(p("deploy")).with_name("policy.onnx"))
+            policy = OnnxPolicy(onnx)
+            self.get_logger().info(f"policy {onnx} ({spec.obs_dim} obs -> {len(spec.joint_names)} actions)")
+        else:
+            self.get_logger().warn("no deploy.yaml given: stand/sit only")
+        self.ctrl = Controller(self.cfg, spec, policy, max_tilt=math.radians(p("max_tilt_deg")))
+        self.cmd_ranges = None
+        if spec is not None:
+            import yaml
+
+            self.cmd_ranges = yaml.safe_load(Path(p("deploy")).read_text()).get("command_ranges")
+        dt = spec.control_dt if spec else 1.0 / float(self.cfg.raw["control"]["rate"])
+
+        imu = self.cfg.raw["imu"]
+        self.R_base_imu = rpy_to_matrix(imu.get("rpy", [0, 0, 0]))
+        self.q: dict[str, float] = {}
+        self.dq: dict[str, float] = {}
+        self.ang_vel = np.zeros(3)
+        self.R_world_base = np.eye(3)
+        self.cmd = np.zeros(3)
+        self.cmd_stamp = 0.0
+        self.have_imu = False
+
+        self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data)
+        self.create_subscription(Imu, "imu/data", self.on_imu, qos_profile_sensor_data)
+        self.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
+        self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
+        self.pub_mode = self.create_publisher(String, "~/mode", 10)
+        self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
+        for name in ("stand", "walk", "sit", "stop"):
+            self.create_service(Trigger, f"~/{name}", self._make_handler(name))
+        self.create_timer(dt, self.step)
+        self.get_logger().info(f"control loop at {1/dt:.0f} Hz, mode idle")
+
+    # ------------------------------------------------------------------ inputs
+    def on_joint_states(self, msg: JointState):
+        self.q.update(zip(msg.name, msg.position))
+        self.dq.update(zip(msg.name, msg.velocity))
+
+    def on_imu(self, msg: Imu):
+        o, w = msg.orientation, msg.angular_velocity
+        R_world_imu = quat_to_matrix([o.w, o.x, o.y, o.z])
+        self.R_world_base = R_world_imu @ self.R_base_imu.T
+        self.ang_vel = self.R_base_imu @ np.array([w.x, w.y, w.z])
+        self.have_imu = True
+
+    def on_cmd(self, msg: Twist):
+        cmd = np.array([msg.linear.x, msg.linear.y, msg.angular.z])
+        if self.cmd_ranges:
+            for i, key in enumerate(("lin_vel_x", "lin_vel_y", "ang_vel_z")):
+                lo, hi = self.cmd_ranges[key]
+                cmd[i] = min(max(cmd[i], lo), hi)
+        self.cmd = cmd
+        self.cmd_stamp = self.now()
+
+    def _make_handler(self, name):
+        def handler(_req, resp):
+            if name == "walk" and not self.have_imu:
+                resp.success, resp.message = False, "no IMU data on imu/data"
+                return resp
+            resp.success, resp.message = self.ctrl.request(name)
+            self.get_logger().info(resp.message)
+            return resp
+        return handler
+
+    # -------------------------------------------------------------------- loop
+    def now(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def step(self):
+        if len(self.q) < len(self.cfg.joints):
+            return
+        t = self.now()
+        cmd = self.cmd if t - self.cmd_stamp < self.get_parameter("cmd_timeout").value else np.zeros(3)
+        obs = RobotObservation(self.ang_vel, self.R_world_base, dict(self.q), dict(self.dq), cmd)
+        out = self.ctrl.step(t, obs)
+        if out.torque is not None and self.enable_cli.service_is_ready():
+            self.enable_cli.call_async(SetBool.Request(data=out.torque))
+        elif out.torque is not None:
+            self.get_logger().error("servo_bridge/enable not available")
+        if out.targets:
+            msg = JointState()
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.name = list(out.targets)
+            msg.position = [float(v) for v in out.targets.values()]
+            self.pub_cmd.publish(msg)
+        self.pub_mode.publish(String(data=self.ctrl.mode.value))
+
+
+def main():
+    rclpy.init()
+    node = PolicyNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()
