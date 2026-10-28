@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcdog_lab"
+version = "0.1.0"
+description = "Isaac Lab tasks for the mcdog quadruped"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [{ name = "mcdog contributors" }]
+# isaaclab, isaaclab_tasks, isaaclab_rl and rsl_rl come with the Isaac Lab installation
+dependencies = ["pyyaml"]
+
+[tool.setuptools.packages.find]
+include = ["mcdog_lab*"]

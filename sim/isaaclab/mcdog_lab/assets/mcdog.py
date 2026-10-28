@@ -1,0 +1,68 @@
+"""Articulation config of mcdog, spawned straight from the description URDF.
+
+Every number comes from config/robot.yaml (actuator model, stand pose) or the
+URDF (geometry, masses, limits), so dropping in a new URDF with
+tools/import_urdf.py is all it takes to train on the new design.
+"""
+from __future__ import annotations
+
+import isaaclab.sim as sim_utils
+from isaaclab.actuators import DCMotorCfg
+from isaaclab.assets.articulation import ArticulationCfg
+
+from ..paths import expand_pose, isaac_urdf_path, joint_names, robot_config
+
+_cfg = robot_config()
+_servo = _cfg["servo"]
+_act = _cfg["actuator"]
+
+STAND_POSE = expand_pose(_cfg["poses"]["stand"], joint_names())
+
+MCDOG_CFG = ArticulationCfg(
+    spawn=sim_utils.UrdfFileCfg(
+        asset_path=str(isaac_urdf_path()),
+        fix_base=False,
+        merge_fixed_joints=False,  # keep the *_foot bodies for contact sensing
+        make_instanceable=True,
+        activate_contact_sensors=True,
+        joint_drive=sim_utils.UrdfConverterCfg.JointDriveCfg(
+            gains=sim_utils.UrdfConverterCfg.JointDriveCfg.PDGainsCfg(stiffness=0.0, damping=0.0)
+        ),
+        rigid_props=sim_utils.RigidBodyPropertiesCfg(
+            disable_gravity=False,
+            retain_accelerations=False,
+            linear_damping=0.0,
+            angular_damping=0.0,
+            max_linear_velocity=1000.0,
+            max_angular_velocity=1000.0,
+            max_depenetration_velocity=1.0,
+        ),
+        articulation_props=sim_utils.ArticulationRootPropertiesCfg(
+            # leg-vs-leg contacts are possible with this design; enable once the
+            # collision primitives of the final CAD are checked for overlaps at q=0
+            enabled_self_collisions=False,
+            solver_position_iteration_count=4,
+            solver_velocity_iteration_count=0,
+        ),
+    ),
+    init_state=ArticulationCfg.InitialStateCfg(
+        pos=(0.0, 0.0, 0.21),
+        joint_pos=STAND_POSE,
+        joint_vel={".*": 0.0},
+    ),
+    soft_joint_pos_limit_factor=0.95,
+    actuators={
+        # STS3215: torque-speed curve of a DC motor, position PD like the servo's internal loop
+        "legs": DCMotorCfg(
+            joint_names_expr=[".*_HAA", ".*_HFE", ".*_KFE"],
+            saturation_effort=float(_servo["stall_torque"]),
+            effort_limit=float(_servo["stall_torque"]),
+            velocity_limit=float(_servo["max_velocity"]),
+            stiffness=float(_act["stiffness"]),
+            damping=float(_act["damping"]),
+            armature=float(_act["armature"]),
+            friction=float(_act["friction"]),
+        ),
+    },
+)
+"""mcdog with 12 STS3215 (12 V) position servos."""

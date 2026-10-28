@@ -1,0 +1,112 @@
+"""Velocity tracking on rough terrain, scaled down to a 2 kg, 0.18 m tall robot.
+
+Built on Isaac Lab's ``LocomotionVelocityRoughEnvCfg`` (same as ANYmal / Go1).
+Sim-to-real choices:
+  * observations only contain what the robot can measure: IMU gyro, gravity
+    direction, joint encoders, last action and the velocity command
+    (no base linear velocity, no height scan)
+  * actuator model from config/robot.yaml (DC motor torque-speed curve)
+  * randomised friction, base mass and pushes
+"""
+from __future__ import annotations
+
+from isaaclab.managers import RewardTermCfg as RewTerm
+from isaaclab.managers import SceneEntityCfg
+from isaaclab.utils import configclass
+from isaaclab_tasks.manager_based.locomotion.velocity import mdp
+from isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg import LocomotionVelocityRoughEnvCfg
+
+from mcdog_lab.assets import MCDOG_CFG
+
+BASE = "base_link"
+FEET = ".*_foot"
+
+
+@configclass
+class McdogRoughEnvCfg(LocomotionVelocityRoughEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+
+        # ---------------------------------------------------------------- scene
+        self.scene.robot = MCDOG_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
+        self.scene.height_scanner = None  # the real robot is blind
+        gen = self.scene.terrain.terrain_generator
+        if gen is not None:
+            sub = gen.sub_terrains
+            for k in ("pyramid_stairs", "pyramid_stairs_inv"):
+                if k in sub:
+                    sub[k].step_height_range = (0.01, 0.05)
+                    sub[k].step_width = 0.15
+            if "boxes" in sub:
+                sub["boxes"].grid_height_range = (0.01, 0.04)
+            if "random_rough" in sub:
+                sub["random_rough"].noise_range = (0.005, 0.03)
+                sub["random_rough"].noise_step = 0.005
+            if "hf_pyramid_slope" in sub:
+                sub["hf_pyramid_slope"].slope_range = (0.0, 0.3)
+            if "hf_pyramid_slope_inv" in sub:
+                sub["hf_pyramid_slope_inv"].slope_range = (0.0, 0.3)
+
+        # ------------------------------------------------------- observations
+        self.observations.policy.base_lin_vel = None
+        self.observations.policy.height_scan = None
+
+        # ------------------------------------------------------------ actions
+        self.actions.joint_pos.scale = 0.25
+
+        # ----------------------------------------------------------- commands
+        r = self.commands.base_velocity.ranges
+        r.lin_vel_x = (-0.4, 0.6)
+        r.lin_vel_y = (-0.3, 0.3)
+        r.ang_vel_z = (-1.0, 1.0)
+
+        # ------------------------------------------------------------- events
+        self.events.add_base_mass.params["asset_cfg"].body_names = BASE
+        self.events.add_base_mass.params["mass_distribution_params"] = (-0.1, 0.3)
+        if getattr(self.events, "base_com", None) is not None:
+            self.events.base_com.params["asset_cfg"].body_names = BASE
+            self.events.base_com.params["com_range"] = {"x": (-0.01, 0.01), "y": (-0.01, 0.01), "z": (-0.005, 0.005)}
+        self.events.base_external_force_torque.params["asset_cfg"].body_names = BASE
+        self.events.reset_robot_joints.params["position_range"] = (0.8, 1.2)
+        self.events.reset_base.params = {
+            "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "yaw": (-3.14, 3.14)},
+            "velocity_range": {k: (0.0, 0.0) for k in ("x", "y", "z", "roll", "pitch", "yaw")},
+        }
+        self.events.push_robot.params["velocity_range"] = {"x": (-0.3, 0.3), "y": (-0.3, 0.3)}
+
+        # ------------------------------------------------------------ rewards
+        self.rewards.feet_air_time.params["sensor_cfg"].body_names = FEET
+        self.rewards.feet_air_time.params["threshold"] = 0.25
+        self.rewards.feet_air_time.weight = 0.1
+        self.rewards.undesired_contacts.params["sensor_cfg"].body_names = [".*_thigh", ".*_hip"]
+        self.rewards.dof_torques_l2.weight = -2.0e-4
+        self.rewards.dof_acc_l2.weight = -2.5e-7
+        self.rewards.action_rate_l2.weight = -0.01
+        self.rewards.track_lin_vel_xy_exp.weight = 1.5
+        self.rewards.track_ang_vel_z_exp.weight = 0.75
+        self.rewards.dof_pos_limits.weight = -1.0
+        self.rewards.joint_deviation_haa = RewTerm(
+            func=mdp.joint_deviation_l1,
+            weight=-0.1,
+            params={"asset_cfg": SceneEntityCfg("robot", joint_names=[".*_HAA"])},
+        )
+
+        # -------------------------------------------------------- terminations
+        self.terminations.base_contact.params["sensor_cfg"].body_names = BASE
+
+
+@configclass
+class McdogRoughEnvCfg_PLAY(McdogRoughEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.num_envs = 50
+        self.scene.env_spacing = 1.0
+        self.episode_length_s = 40.0
+        if self.scene.terrain.terrain_generator is not None:
+            self.scene.terrain.max_init_terrain_level = None
+            self.scene.terrain.terrain_generator.num_rows = 5
+            self.scene.terrain.terrain_generator.num_cols = 5
+            self.scene.terrain.terrain_generator.curriculum = False
+        self.observations.policy.enable_corruption = False
+        self.events.base_external_force_torque = None
+        self.events.push_robot = None
