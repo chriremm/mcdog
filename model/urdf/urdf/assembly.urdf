@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 882169e-dirty  Build Version: 1.6.9797.35280
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="assembly">
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="3.909E-06 -1.1112E-17 0.019288"
+        rpy="0 0 0" />
+      <mass
+        value="0.18624" />
+      <inertia
+        ixx="0.00025322"
+        ixy="5.6777E-09"
+        ixz="1.1811E-08"
+        iyy="0.00085174"
+        iyz="3.5433E-20"
+        izz="0.0010656" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="rf_abduction">
+    <inertial>
+      <origin
+        xyz="0.00032053 -0.011948 0.0015001"
+        rpy="0 0 0" />
+      <mass
+        value="0.12175" />
+      <inertia
+        ixx="6.8132E-05"
+        ixy="-1.3292E-06"
+        ixz="1.8951E-07"
+        iyy="2.8331E-05"
+        iyz="1.9272E-06"
+        izz="6.2643E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/rf_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.89412 0.89412 0.89412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/rf_abduction.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rf_abduction_joint"
+    type="fixed">
+    <origin
+      xyz="0.106 -0.052 0.018"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="rf_abduction" />
+    <axis
+      xyz="0 0 0" />
+  </joint>
+  <link
+    name="lf_abduction">
+    <inertial>
+      <origin
+        xyz="0.00032053 0.011948 0.0015001"
+        rpy="0 0 0" />
+      <mass
+        value="0.12175" />
+      <inertia
+        ixx="6.8132E-05"
+        ixy="1.3293E-06"
+        ixz="1.8951E-07"
+        iyy="2.8331E-05"
+        iyz="-1.9272E-06"
+        izz="6.2643E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/lf_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.75294 1 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/lf_abduction.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lf_abduction_joint"
+    type="revolute">
+    <origin
+      xyz="0.106 0.052 0.018"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="lf_abduction" />
+    <axis
+      xyz="-1 0 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="rb_abduction">
+    <inertial>
+      <origin
+        xyz="-0.00032053 -0.011948 0.0015001"
+        rpy="0 0 0" />
+      <mass
+        value="0.12175" />
+      <inertia
+        ixx="6.8132E-05"
+        ixy="1.3293E-06"
+        ixz="-1.8951E-07"
+        iyy="2.8331E-05"
+        iyz="1.9272E-06"
+        izz="6.2643E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/rb_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 0.75294 1 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/rb_abduction.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rb_abduction_joint"
+    type="revolute">
+    <origin
+      xyz="-0.106 -0.052 0.018"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="rb_abduction" />
+    <axis
+      xyz="1 0 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="lb_abduction">
+    <inertial>
+      <origin
+        xyz="0.106 -0.051812 -0.052194"
+        rpy="0 0 0" />
+      <mass
+        value="1.118" />
+      <inertia
+        ixx="0.012636"
+        ixy="2.2239E-05"
+        ixz="8.9725E-06"
+        iyy="0.018354"
+        iyz="1.311E-05"
+        izz="0.018605" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/lb_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 1 1 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://assembly/meshes/lb_abduction.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lb_abduction_joint"
+    type="revolute">
+    <origin
+      xyz="-0.106 0.052 0.018"
+      rpy="0 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="lb_abduction" />
+    <axis
+      xyz="1 0 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+</robot>
