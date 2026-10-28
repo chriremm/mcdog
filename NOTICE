@@ -1,0 +1,13 @@
+mcdog - open source 3D-printed quadruped robot
+Copyright 2026 the mcdog contributors (see AUTHORS.md)
+
+Software (python/, ros2/, sim/, tools/, model/generator/*.py, config/) is licensed
+under the Apache License, Version 2.0 (LICENSE).
+
+Hardware design files (model/ except the Python sources, hardware/) are licensed
+under the CERN Open Hardware Licence Version 2 - Permissive (LICENSE-HARDWARE).
+
+Third-party content:
+  model/vendor/sts3215.step - Feetech STS3215 servo model, published by Feetech
+  (FEETECH RC Model Co., Ltd.). Not covered by the licences above; redistributed
+  for reference only.

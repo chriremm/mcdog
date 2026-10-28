@@ -1,0 +1,150 @@
+<div align="center">
+
+# mcdog
+
+**An open source, 3D-printed quadruped robot: 12 Feetech STS3215 servos, a Raspberry Pi 5,
+locomotion learned in Isaac Lab and run with ROS 2.**
+
+[![CI](https://github.com/chriremm/mcdog/actions/workflows/ci.yml/badge.svg)](https://github.com/chriremm/mcdog/actions/workflows/ci.yml)
+[![Software: Apache-2.0](https://img.shields.io/badge/software-Apache--2.0-blue.svg)](LICENSE)
+[![Hardware: CERN-OHL-P-2.0](https://img.shields.io/badge/hardware-CERN--OHL--P--2.0-green.svg)](LICENSE-HARDWARE)
+[![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E.svg)](https://docs.ros.org/en/jazzy/)
+[![Isaac Lab](https://img.shields.io/badge/Isaac%20Lab-2.x-76B900.svg)](https://isaac-sim.github.io/IsaacLab/)
+
+<img src="model/generator/build/assembly_stand.png" width="520" alt="mcdog in its stand pose">
+
+</div>
+
+> **Status: v0.1, pre-hardware.** The mechanical design, the simulation and the robot
+> software are in place. The final CAD model is still in progress. The servo tools have
+> been tested against simulated servos, not yet on a built robot. See the [roadmap](#roadmap).
+
+## Highlights
+
+| | |
+|---|---|
+| Size / mass | 279 × 247 × 258 mm, ≈ 2.05 kg, 0.18 m body height standing |
+| Actuators | 12 × Feetech **STS3215 C018 (12 V, 30 kg·cm)** on one serial bus, 3 DoF per leg (HAA / HFE / KFE) |
+| Range of motion | HAA −84…+90°, HFE −129…+132°, KFE ±144°, collision-checked |
+| Frame | all load-bearing parts printed in PLA, every joint supported on both sides of the servo (horn + idler) |
+| Brain | Raspberry Pi 5, BNO085 IMU, USB servo bus adapter, 3S LiPo |
+| Software | `mcdog-servo` CLI for setup and calibration · ROS 2 Jazzy driver and controller · Isaac Lab RL tasks → ONNX policy on the Pi |
+
+## Repository layout
+
+```
+mcdog/
+├── config/              robot.yaml: servo IDs, signs, limits, poses, actuator model (single source of truth)
+├── model/               mechanical design
+│   ├── generator/       parametric v1 design in Python → URDF, STEP, STL, analysis
+│   ├── cad/             native CAD sources (SolidWorks)
+│   ├── export/          drop zone for the final CAD → URDF export
+│   ├── print/           print-ready plates (3MF)
+│   └── vendor/          official STS3215 STEP
+├── hardware/            BOM, wiring, servo map
+├── python/              `mcdog` package: STS3215 driver, calibration CLI, policy runtime
+├── ros2/                ROS 2 packages (description, driver, control, bringup)
+├── sim/isaaclab/        Isaac Lab extension `mcdog_lab`: tasks, training, export
+├── tools/               import_urdf.py (CAD URDF → description package, with checks)
+└── docs/                guides: conventions, servo setup, simulation, deployment, safety
+```
+
+## Quick start
+
+### 1. Try the servo tools without hardware
+
+```bash
+git clone https://github.com/chriremm/mcdog.git && cd mcdog
+pip install -e "python[dev]"
+mcdog-servo --virtual scan
+mcdog-servo --virtual --yes calibrate
+mcdog-servo --virtual monitor --once
+```
+
+### 2. Train a policy in Isaac Lab
+
+```bash
+# inside your Isaac Lab installation (https://isaac-sim.github.io/IsaacLab/)
+./isaaclab.sh -p -m pip install -e /path/to/mcdog/sim/isaaclab
+./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/check_asset.py --headless
+./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
+./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
+```
+
+→ [docs/simulation.md](docs/simulation.md)
+
+### 3. Build the robot and run it
+
+1. Order the parts from the [BOM](hardware/BOM.md) and print the [parts](model/print/).
+2. Set up the servos *before* assembly: `mcdog-servo assign`
+   → [docs/servo-setup.md](docs/servo-setup.md)
+3. Assemble ([docs/assembly.md](docs/assembly.md)), wire up ([hardware/wiring.md](hardware/wiring.md)),
+   then `mcdog-servo calibrate`, `verify-signs` and `range-test`.
+4. Install ROS 2 Jazzy on the Pi and launch:
+
+```bash
+ros2 launch mcdog_bringup robot.launch.py deploy:=$HOME/policies/flat/deploy.yaml
+ros2 launch mcdog_bringup teleop.launch.py      # gamepad: A stand, B walk, X sit, Y stop
+```
+
+→ [docs/deployment.md](docs/deployment.md). **Read [docs/safety.md](docs/safety.md) first.**
+
+## How the pieces fit together
+
+```mermaid
+flowchart LR
+    CAD["model/ (CAD or generator)"] -->|URDF export| IMP[tools/import_urdf.py]
+    IMP --> DESC[ros2/mcdog_description<br/>mcdog.urdf + meshes]
+    CFG[config/robot.yaml] --> SIM
+    CFG --> DRV
+    DESC --> SIM[Isaac Lab<br/>sim/isaaclab]
+    SIM -->|policy.onnx + deploy.yaml| CTRL[mcdog_control<br/>policy_node]
+    DESC --> RSP[robot_state_publisher]
+    CTRL -->|/joint_commands| DRV[mcdog_driver<br/>servo_bridge]
+    DRV -->|/joint_states| CTRL
+    IMU[imu_bno085] -->|/imu/data| CTRL
+    DRV <-->|STS protocol 1 Mbit/s| SERVOS[12 × STS3215]
+```
+
+Everything that describes the robot lives in two files: the **URDF** (geometry, masses,
+limits) and **`config/robot.yaml`** (hardware mapping, actuator model, poses). Simulation,
+servo tools and ROS 2 all read these, so the robot is described once.
+
+## Documentation
+
+| Guide | |
+|---|---|
+| [Conventions](docs/conventions.md) | frames, joint names, servo IDs, signs, units |
+| [Model pipeline](docs/model-pipeline.md) | layout of `model/`, CAD → URDF export rules, importing the final model |
+| [Assembly](docs/assembly.md) | build order, servo preparation, horn mounting |
+| [Servo setup and calibration](docs/servo-setup.md) | `mcdog-servo` step by step, troubleshooting |
+| [Simulation and training](docs/simulation.md) | Isaac Lab install, tasks, training, export |
+| [Sim-to-real](docs/sim2real.md) | actuator identification, latency, gains, deployment checklist |
+| [Deployment](docs/deployment.md) | Raspberry Pi 5, ROS 2 Jazzy, launch, services |
+| [Safety](docs/safety.md) | LiPo, stands, e-stop, first power-up |
+| [Hardware](hardware/README.md) | [BOM](hardware/BOM.md), [wiring](hardware/wiring.md), [servo map](hardware/servo-map.md) |
+
+## Roadmap
+
+- [x] Parametric v1 design, URDF, collision-checked range of motion
+- [x] Servo toolchain (IDs, calibration, tests, sysid) with virtual servos
+- [x] Isaac Lab flat / rough velocity tasks + ONNX export
+- [x] ROS 2 driver, policy runner, gamepad teleop
+- [ ] Final CAD model → `model/cad/`, `model/export/`, re-import
+- [ ] First hardware build, calibration jig, measured actuator model
+- [ ] First sim-to-real walking policy
+- [ ] ros2_control hardware interface (C++) as an alternative to the Python bridge
+- [ ] Assembly guide with photos
+
+## Contributing
+
+Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+- **Software** (`python/`, `ros2/`, `sim/`, `tools/`, `config/`, `model/generator/*.py`):
+  [Apache License 2.0](LICENSE)
+- **Hardware** (CAD, meshes, print files, BOM, wiring in `model/` and `hardware/`):
+  [CERN-OHL-P-2.0](LICENSE-HARDWARE)
+- `model/vendor/sts3215.step` is © Feetech and only included for reference, see [NOTICE](NOTICE).

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e "python[dev,policy]"
+      - name: Lint
+        run: ruff check .
+      - name: Unit tests
+        run: pytest python/tests tools/tests
+      - name: URDF conventions
+        run: python tools/import_urdf.py model/generator/urdf/quadruped_meshes.urdf --check-only
+          --collisions-from model/generator/urdf/quadruped.urdf
+      - name: Servo CLI against virtual servos
+        run: |
+          mcdog-servo --virtual scan
+          mcdog-servo --virtual --yes calibrate
+          mcdog-servo --virtual --yes verify-signs LF
+          mcdog-servo --virtual monitor --once
+      - name: Byte-compile Isaac Lab extension
+        run: python -m compileall -q sim/isaaclab
+
+  ros2:
+    runs-on: ubuntu-latest
+    container: ros:jazzy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y python3-pip
+          pip3 install --break-system-packages -e python
+          rosdep update
+          rosdep install --from-paths ros2 --ignore-src -y --skip-keys "joint_state_publisher_gui rviz2"
+      - name: Build
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd ros2 && colcon build --event-handlers console_direct+
+      - name: Launch smoke test (virtual hardware)
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash && source ros2/install/setup.bash
+          timeout 15 ros2 launch mcdog_bringup robot.launch.py virtual:=true &
+          sleep 10
+          ros2 topic echo --once /joint_states > /dev/null
+          ros2 service call /policy_node/stand std_srvs/srv/Trigger

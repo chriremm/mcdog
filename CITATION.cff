@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use mcdog in your research, please cite it as below."
+title: "mcdog: an open source 3D-printed quadruped with Feetech STS3215 servos"
+type: software
+authors:
+  - given-names: Christian
+    family-names: Remmelberger
+  - given-names: Moritz
+    family-names: Kirchleitner
+license: Apache-2.0
+repository-code: "https://github.com/chriremm/mcdog"
+version: 0.1.0
+keywords: [quadruped, robot, reinforcement learning, isaac lab, ros 2, sts3215]
