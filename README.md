@@ -5,7 +5,6 @@
 **An open source, 3D-printed quadruped robot: 12 Feetech STS3215 servos, a Raspberry Pi 5,
 locomotion learned in Isaac Lab and run with ROS 2.**
 
-[![CI](https://github.com/chriremm/mcdog/actions/workflows/ci.yml/badge.svg)](https://github.com/chriremm/mcdog/actions/workflows/ci.yml)
 [![Software: Apache-2.0](https://img.shields.io/badge/software-Apache--2.0-blue.svg)](LICENSE)
 [![Hardware: CERN-OHL-P-2.0](https://img.shields.io/badge/hardware-CERN--OHL--P--2.0-green.svg)](LICENSE-HARDWARE)
 [![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E.svg)](https://docs.ros.org/en/jazzy/)

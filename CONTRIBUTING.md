@@ -30,7 +30,7 @@ ROS 2 packages (Ubuntu 24.04 + ROS 2 Jazzy):
 cd ros2 && colcon build --symlink-install && colcon test
 ```
 
-Isaac Lab code cannot run in CI (it needs a GPU). If you change `sim/isaaclab/`,
+Isaac Lab code needs a GPU and is not covered by the unit tests. If you change `sim/isaaclab/`,
 run `scripts/check_asset.py` and a short training run (`--max_iterations 50`) locally
 and say so in the pull request.
 
