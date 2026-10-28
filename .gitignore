@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+!model/generator/build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ROS 2 / colcon
+/install/
+/log/
+ros2/build/
+ros2/install/
+ros2/log/
+
+# Isaac Lab
+logs/
+outputs/
+sim/isaaclab/logs/
+*.usd.cache
+
+# Per-robot data (never commit another robot's calibration)
+config/calibration.yaml
+sysid_*.csv
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# CAD temp files
+~$*
+*.SLDPRT.bak
+*.SLDASM.bak

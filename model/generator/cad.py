@@ -24,7 +24,7 @@ import model as M
 
 K = 1000.0
 OUT = "cad_out"
-VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "sts3215.step")
+VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vendor", "sts3215.step")
 S = P.SERVO
 ROT = {"x": Rot(0, 90, 0), "y": Rot(90, 0, 0), "z": Rot(0, 0, 0)}
 INSERT_D, INSERT_L = 3.2, 4.5          # M2 heat-set insert pocket

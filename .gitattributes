@@ -1,0 +1,17 @@
+# Binary CAD / mesh data: no diffs, no line-ending conversion
+*.stl  binary
+*.STL  binary
+*.step binary
+*.STEP binary
+*.stp  binary
+*.3mf  binary
+*.3MF  binary
+*.SLDPRT binary
+*.SLDASM binary
+*.SLDDRW binary
+*.png  binary
+*.onnx binary
+
+# Generated files - collapsed in GitHub diffs
+ros2/mcdog_description/urdf/*.urdf linguist-generated=true
+model/generator/urdf/*.urdf       linguist-generated=true
