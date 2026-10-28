@@ -1,0 +1,15 @@
+# Copy to rename.yaml and fill in the names your exporter produced.
+# Left: name in the exported URDF, right: mcdog convention (docs/conventions.md).
+links:
+  base_link: base_link
+  LF_hip_link: LF_hip
+  LF_thigh_link: LF_thigh
+  LF_shank_link: LF_shank
+  LF_foot_link: LF_foot
+  # ... RF_*, LH_*, RH_*
+joints:
+  LF_hip_joint: LF_HAA
+  LF_thigh_joint: LF_HFE
+  LF_knee_joint: LF_KFE
+  LF_foot_joint: LF_foot_fixed
+  # ... RF_*, LH_*, RH_*
