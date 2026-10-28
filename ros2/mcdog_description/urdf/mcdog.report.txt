@@ -1,0 +1,10 @@
+import model/generator/urdf/quadruped_meshes.urdf
+  ok    17 mesh reference(s) -> package://mcdog_description/meshes/
+  ok    collision geometry of 17 link(s) taken from quadruped.urdf
+  ok    effort 2.94 Nm / velocity 4.4 rad/s on all revolute joints (config/robot.yaml)
+  ok    added imu_link at xyz [0.0, 0.0, 0.016] rpy [0.0, 0.0, 0.0]
+  ok    all 17 links and 12 actuated joints present
+  ok    leg frame symmetry: max deviation 0.00 mm
+  ok    total mass 2.045 kg
+
+0 error(s), 0 warning(s)
