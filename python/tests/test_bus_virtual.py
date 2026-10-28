@@ -63,10 +63,13 @@ def test_robot_moves_and_reads(tmp_path):
     bus = ServoBus(VirtualSerial.with_ids(cfg.ids), timeout=0.01)
     robot = Robot(cfg, bus)
     robot.torque(True)
-    robot.command(cfg.pose("stand"))
-    time.sleep(0.3)
-    robot.command(cfg.pose("stand"))
-    s = robot.read_state()
     stand = cfg.pose("stand")
-    for n, q in zip(s.names, s.position):
-        assert abs(q - stand[n]) < 0.05, n
+    deadline = time.monotonic() + 3.0  # wall-clock driven sim: poll instead of a fixed sleep
+    while True:
+        robot.command(stand)
+        s = robot.read_state()
+        err = max(abs(q - stand[n]) for n, q in zip(s.names, s.position))
+        if err < 0.02 or time.monotonic() > deadline:
+            break
+        time.sleep(0.02)
+    assert err < 0.02
