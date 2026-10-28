@@ -1,1 +1,1 @@
-controller_joint_names: ['', 'lf_abduction_joint', 'rb_abduction_joint', 'lb_abduction_joint', ]
+controller_joint_names: ['', 'rf_abduction_joint', 'rf_hip_joint', 'rf_knee_joint', 'lf_abduction_joint', 'lf_hip_joint', 'lf_knee_joint', 'rb_abduction_joint', 'rb_hip_joint', 'rb_knee_joint', 'lb_abduction_joint', 'lb_hip_axis', 'lb_knee_joint', ]

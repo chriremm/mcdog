@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
-     Commit Version: 882169e-dirty  Build Version: 1.6.9797.35280
+     Commit Version: 6af5386-dirty  Build Version: 1.6.9797.43126
      For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
 <robot
   name="assembly">
@@ -8,17 +8,17 @@
     name="base_link">
     <inertial>
       <origin
-        xyz="3.909E-06 -1.1112E-17 0.019288"
+        xyz="3.90902637521298E-06 -2.06700862002392E-17 0.0192876955671533"
         rpy="0 0 0" />
       <mass
-        value="0.18624" />
+        value="0.186235316591482" />
       <inertia
-        ixx="0.00025322"
-        ixy="5.6777E-09"
-        ixz="1.1811E-08"
-        iyy="0.00085174"
-        iyz="3.5433E-20"
-        izz="0.0010656" />
+        ixx="0.000253218653611475"
+        ixy="5.67773036334874E-09"
+        ixz="1.1811219487729E-08"
+        iyy="0.000851741155829785"
+        iyz="3.9516343792983E-20"
+        izz="0.00106559801891456" />
     </inertial>
     <visual>
       <origin
@@ -26,12 +26,12 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/base_link.STL" />
+          filename="../meshes/base_link.STL" />
       </geometry>
       <material
         name="">
         <color
-          rgba="0.89412 0.89412 0.89412 1" />
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
       </material>
     </visual>
     <collision>
@@ -40,7 +40,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/base_link.STL" />
+          filename="../meshes/base_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -48,17 +48,17 @@
     name="rf_abduction">
     <inertial>
       <origin
-        xyz="0.00032053 -0.011948 0.0015001"
+        xyz="0.000320527643217203 -0.0119480069102964 0.00150009344956242"
         rpy="0 0 0" />
       <mass
-        value="0.12175" />
+        value="0.12175497159648" />
       <inertia
-        ixx="6.8132E-05"
-        ixy="-1.3292E-06"
-        ixz="1.8951E-07"
-        iyy="2.8331E-05"
-        iyz="1.9272E-06"
-        izz="6.2643E-05" />
+        ixx="6.81323232706351E-05"
+        ixy="-1.32924846642388E-06"
+        ixz="1.89511492465128E-07"
+        iyy="2.83305706688874E-05"
+        iyz="1.92719908487225E-06"
+        izz="6.2643134100038E-05" />
     </inertial>
     <visual>
       <origin
@@ -66,12 +66,12 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/rf_abduction.STL" />
+          filename="../meshes/rf_abduction.STL" />
       </geometry>
       <material
         name="">
         <color
-          rgba="0.89412 0.89412 0.89412 1" />
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
       </material>
     </visual>
     <collision>
@@ -80,13 +80,13 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/rf_abduction.STL" />
+          filename="../meshes/rf_abduction.STL" />
       </geometry>
     </collision>
   </link>
   <joint
     name="rf_abduction_joint"
-    type="fixed">
+    type="revolute">
     <origin
       xyz="0.106 -0.052 0.018"
       rpy="0 0 0" />
@@ -95,23 +95,28 @@
     <child
       link="rf_abduction" />
     <axis
-      xyz="0 0 0" />
+      xyz="-1 0 0" />
+    <limit
+      lower="-0.7854"
+      upper="0.7854"
+      effort="0"
+      velocity="0" />
   </joint>
   <link
-    name="lf_abduction">
+    name="rf_hip">
     <inertial>
       <origin
-        xyz="0.00032053 0.011948 0.0015001"
+        xyz="2.14060297265561E-11 -4.91396141392431E-05 -0.0500000005013103"
         rpy="0 0 0" />
       <mass
-        value="0.12175" />
+        value="0.0308045295446794" />
       <inertia
-        ixx="6.8132E-05"
-        ixy="1.3293E-06"
-        ixz="1.8951E-07"
-        iyy="2.8331E-05"
-        iyz="-1.9272E-06"
-        izz="6.2643E-05" />
+        ixx="3.95356787379252E-05"
+        ixy="3.43527950264861E-17"
+        ixz="3.27323375326723E-13"
+        iyy="4.06780592986688E-05"
+        iyz="1.93448681994838E-17"
+        izz="1.33398278604739E-06" />
     </inertial>
     <visual>
       <origin
@@ -119,12 +124,12 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/lf_abduction.STL" />
+          filename="../meshes/rf_hip.STL" />
       </geometry>
       <material
         name="">
         <color
-          rgba="1 0.75294 1 1" />
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
       </material>
     </visual>
     <collision>
@@ -133,7 +138,123 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/lf_abduction.STL" />
+          filename="../meshes/rf_hip.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rf_hip_joint"
+    type="revolute">
+    <origin
+      xyz="0 -0.0392 -0.02"
+      rpy="0 0 0" />
+    <parent
+      link="rf_abduction" />
+    <child
+      link="rf_hip" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-1.5708"
+      upper="1.5708"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="rf_knee">
+    <inertial>
+      <origin
+        xyz="-1.13875101015459E-09 0.000167187030903321 -0.0321037002046283"
+        rpy="0 0 0" />
+      <mass
+        value="0.0741460305669609" />
+      <inertia
+        ixx="3.2392717670418E-05"
+        ixy="1.02711132754801E-11"
+        ixz="-1.10504061025799E-12"
+        iyy="3.18175085338862E-05"
+        iyz="-2.62213993948919E-07"
+        izz="1.19791032496984E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/rf_knee.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/rf_knee.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rf_knee_joint"
+    type="revolute">
+    <origin
+      xyz="0 0 -0.1"
+      rpy="0 0 0" />
+    <parent
+      link="rf_hip" />
+    <child
+      link="rf_knee" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-2.3562"
+      upper="2.3562"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="lf_abduction">
+    <inertial>
+      <origin
+        xyz="0.000320528439515827 0.0119480070525805 0.00150009474075697"
+        rpy="0 0 0" />
+      <mass
+        value="0.121754963256312" />
+      <inertia
+        ixx="6.81323184354633E-05"
+        ixy="1.32925252684255E-06"
+        ixz="1.89510472348899E-07"
+        iyy="2.83305702956756E-05"
+        iyz="-1.92719189941751E-06"
+        izz="6.26431243121164E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lf_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lf_abduction.STL" />
       </geometry>
     </collision>
   </link>
@@ -150,26 +271,26 @@
     <axis
       xyz="-1 0 0" />
     <limit
-      lower="0"
-      upper="0"
+      lower="-0.7854"
+      upper="0.7854"
       effort="0"
       velocity="0" />
   </joint>
   <link
-    name="rb_abduction">
+    name="lf_hip">
     <inertial>
       <origin
-        xyz="-0.00032053 -0.011948 0.0015001"
+        xyz="-6.93889390390723E-17 -0.000160916320174259 -0.0499999999999675"
         rpy="0 0 0" />
       <mass
-        value="0.12175" />
+        value="0.0305252379220698" />
       <inertia
-        ixx="6.8132E-05"
-        ixy="1.3293E-06"
-        ixz="-1.8951E-07"
-        iyy="2.8331E-05"
-        iyz="1.9272E-06"
-        izz="6.2643E-05" />
+        ixx="3.91347321323113E-05"
+        ixy="-3.0664451824979E-24"
+        ixz="5.37122091114667E-13"
+        iyy="4.02664519978851E-05"
+        iyz="-2.89224469247705E-21"
+        izz="1.32124903527323E-06" />
     </inertial>
     <visual>
       <origin
@@ -177,12 +298,12 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/rb_abduction.STL" />
+          filename="../meshes/lf_hip.STL" />
       </geometry>
       <material
         name="">
         <color
-          rgba="1 0.75294 1 1" />
+          rgba="0.752941176470588 1 1 1" />
       </material>
     </visual>
     <collision>
@@ -191,7 +312,123 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/rb_abduction.STL" />
+          filename="../meshes/lf_hip.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lf_hip_joint"
+    type="revolute">
+    <origin
+      xyz="0 0.0392 -0.02"
+      rpy="0 0 0" />
+    <parent
+      link="lf_abduction" />
+    <child
+      link="lf_hip" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-1.5708"
+      upper="1.5708"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="lf_knee">
+    <inertial>
+      <origin
+        xyz="-1.90930542209866E-09 -0.000167192672043071 -0.0321037014996449"
+        rpy="0 0 0" />
+      <mass
+        value="0.0741460368386534" />
+      <inertia
+        ixx="3.23927183167737E-05"
+        ixy="1.56810209752873E-13"
+        ixz="-1.39450257152495E-12"
+        iyy="3.18175098856662E-05"
+        iyz="2.62213786809312E-07"
+        izz="1.19791083164601E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lf_knee.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lf_knee.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lf_knee_joint"
+    type="revolute">
+    <origin
+      xyz="0 0 -0.1"
+      rpy="0 0 0" />
+    <parent
+      link="lf_hip" />
+    <child
+      link="lf_knee" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-2.3562"
+      upper="2.3562"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="rb_abduction">
+    <inertial>
+      <origin
+        xyz="-0.00032052844665445 -0.011948007082283 0.0015000947463055"
+        rpy="0 0 0" />
+      <mass
+        value="0.121754963348513" />
+      <inertia
+        ixx="6.81323184734445E-05"
+        ixy="1.32925251516101E-06"
+        ixz="-1.89510457420547E-07"
+        iyy="2.833057032842E-05"
+        iyz="1.92719191789797E-06"
+        izz="6.26431243359293E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/rb_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/rb_abduction.STL" />
       </geometry>
     </collision>
   </link>
@@ -208,26 +445,26 @@
     <axis
       xyz="1 0 0" />
     <limit
-      lower="0"
-      upper="0"
+      lower="-0.7854"
+      upper="0.7854"
       effort="0"
       velocity="0" />
   </joint>
   <link
-    name="lb_abduction">
+    name="rb_hip">
     <inertial>
       <origin
-        xyz="0.106 -0.051812 -0.052194"
+        xyz="5.55111512312578E-17 0.000160916320174273 -0.0499999999999675"
         rpy="0 0 0" />
       <mass
-        value="1.118" />
+        value="0.0305252379220698" />
       <inertia
-        ixx="0.012636"
-        ixy="2.2239E-05"
-        ixz="8.9725E-06"
-        iyy="0.018354"
-        iyz="1.311E-05"
-        izz="0.018605" />
+        ixx="3.91347321323112E-05"
+        ixy="-4.504958666665E-23"
+        ixz="-5.37122091455188E-13"
+        iyy="4.0266451997885E-05"
+        iyz="-5.74116095565139E-21"
+        izz="1.32124903527323E-06" />
     </inertial>
     <visual>
       <origin
@@ -235,12 +472,12 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/lb_abduction.STL" />
+          filename="../meshes/rb_hip.STL" />
       </geometry>
       <material
         name="">
         <color
-          rgba="1 1 1 1" />
+          rgba="0.752941176470588 1 1 1" />
       </material>
     </visual>
     <collision>
@@ -249,7 +486,123 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://assembly/meshes/lb_abduction.STL" />
+          filename="../meshes/rb_hip.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rb_hip_joint"
+    type="revolute">
+    <origin
+      xyz="0 -0.0392 -0.02"
+      rpy="0 0 0" />
+    <parent
+      link="rb_abduction" />
+    <child
+      link="rb_hip" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-1.5708"
+      upper="1.5708"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="rb_knee">
+    <inertial>
+      <origin
+        xyz="1.90930540822087E-09 0.000167192672043057 -0.0321037014996449"
+        rpy="0 0 0" />
+      <mass
+        value="0.0741460368386533" />
+      <inertia
+        ixx="3.23927183167736E-05"
+        ixy="1.56810196506667E-13"
+        ixz="1.39450257545716E-12"
+        iyy="3.18175098856661E-05"
+        iyz="-2.62213786809268E-07"
+        izz="1.197910831646E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/rb_knee.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/rb_knee.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="rb_knee_joint"
+    type="revolute">
+    <origin
+      xyz="0 0 -0.1"
+      rpy="0 0 0" />
+    <parent
+      link="rb_hip" />
+    <child
+      link="rb_knee" />
+    <axis
+      xyz="0 1 0" />
+    <limit
+      lower="-2.3562"
+      upper="2.3562"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="lb_abduction">
+    <inertial>
+      <origin
+        xyz="-0.00032052761649233 0.0119251630792227 0.00167201561642101"
+        rpy="0 0 0" />
+      <mass
+        value="0.121754971448169" />
+      <inertia
+        ixx="6.81323229799207E-05"
+        ixy="-1.32638116710097E-06"
+        ixz="-2.08635975350929E-07"
+        iyy="2.83931939970107E-05"
+        iyz="-2.4205251888202E-06"
+        izz="6.25805103662561E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lb_abduction.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lb_abduction.STL" />
       </geometry>
     </collision>
   </link>
@@ -266,8 +619,124 @@
     <axis
       xyz="1 0 0" />
     <limit
-      lower="0"
-      upper="0"
+      lower="-0.7854"
+      upper="0.7854"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="lb_hip">
+    <inertial>
+      <origin
+        xyz="2.10507139497551E-10 4.9140480615259E-05 -0.0499999984006366"
+        rpy="0 0 0" />
+      <mass
+        value="0.0308045312677139" />
+      <inertia
+        ixx="3.95356787817818E-05"
+        ixy="3.53351778720445E-15"
+        ixz="-2.71355875257908E-13"
+        iyy="4.06780593214794E-05"
+        iyz="-4.55837094103645E-15"
+        izz="1.33398276613757E-06" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lb_hip.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lb_hip.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lb_hip_axis"
+    type="revolute">
+    <origin
+      xyz="0 0.0394839785523403 -0.0194333588882192"
+      rpy="0.0144027113759644 0 0" />
+    <parent
+      link="lb_abduction" />
+    <child
+      link="lb_hip" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-1.5708"
+      upper="1.5708"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="lb_knee">
+    <inertial>
+      <origin
+        xyz="1.06315194148277E-09 -0.000167187765994947 -0.0321037014963085"
+        rpy="0 0 0" />
+      <mass
+        value="0.0741460328766757" />
+      <inertia
+        ixx="3.23927199699044E-05"
+        ixy="1.02721661037286E-11"
+        ixz="1.10139190238235E-12"
+        iyy="3.1817510829509E-05"
+        iyz="2.62212081110415E-07"
+        izz="1.19791033670107E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lb_knee.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/lb_knee.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="lb_knee_joint"
+    type="revolute">
+    <origin
+      xyz="0 0 -0.1"
+      rpy="0 0 0" />
+    <parent
+      link="lb_hip" />
+    <child
+      link="lb_knee" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="-2.3562"
+      upper="2.3562"
       effort="0"
       velocity="0" />
   </joint>
