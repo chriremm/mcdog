@@ -30,12 +30,12 @@ tools,Bench power supply 12 V >= 5 A with current limit,1,30.00,,servo setup and
 tools,Soldering iron with heat-set insert tips,1,,,,on hand,,,,,
 print,PLA filament (structural parts),1,20.00,1 kg spool,"0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 5 top/bottom, 30 % gyroid",,,,,,
 print,TPU 95A filament (feet),1,5.00,~50 g,100 % infill,,,,,,
-fasteners,M2x8 self-tapping screw (servo mounting),72,0.03,,ordered M2x6 (250 pcs): check the grip,ordered (differs),250,,EUR,Amazon.de B0CH9ZXMSK,https://www.amazon.de/dp/B0CH9ZXMSK
+fasteners,M3x5 self-tapping pan washer head d7 (PWA 3x5x7),0,,ships with the servos,horn and idler disc to the printed part; not to buy,included,,,,,
+fasteners,M2x5 self-tapping screw (servo mounting),0,,ships with the servos,servo case to the printed part; not to buy,included,,,,,
+fasteners,M2x6 self-tapping screw (spare for the servo screws),0,0.02,QUARKZMAN 250 pcs,spare in case the included M2x5 run out,ordered,250,,EUR,Amazon.de B0CH9ZXMSK,https://www.amazon.de/dp/B0CH9ZXMSK
 fasteners,M2x8 machine screw (cradle covers),48,0.03,,,on hand,,,,,
 fasteners,M2 heat-set insert,52,0.05,,48 cradle covers + 4 lid; from the 360 pcs M2-M6 assortment,ordered,360,10.80,EUR,Amazon.de B0F2TGGBMC,https://www.amazon.de/dp/B0F2TGGBMC
 fasteners,M2x6 machine screw (lid),4,0.03,,,on hand,,,,,
-fasteners,M3x10 machine screw (horn discs),48,0.04,,,on hand,,,,,
-fasteners,M3x18 machine screw (idler discs),48,0.05,,,on hand,,,,,
 fasteners,M3x50 machine screw (thigh web),8,0.10,,,on hand,,,,,
 fasteners,M3x30 machine screw (fork to tray),4,0.06,,,on hand,,,,,
 fasteners,M3 heat-set insert,4,0.06,,from the insert assortment,ordered,,,,,

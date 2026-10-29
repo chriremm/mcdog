@@ -52,20 +52,28 @@ See [`model/README.md`](../model/README.md#print) for the part list, quantities 
 
 ## Fasteners
 
-Most of these are already in stock. Ordered on 2026-10-29: the M2×6 self-tapping screws,
-M3×8 cap screws and the insert assortment.
+### Included with every servo (not to buy)
+
+| Per servo | Part | Used for |
+|---:|---|---|
+| set | M3×5 self-tapping, pan washer head ⌀7 (PWA 3×5×7) | horn and idler disc to the printed part |
+| set | M2×5 self-tapping | servo case to the printed part |
+
+If they run out: M2×6 self-tapping, 250 pcs, [Amazon.de B0CH9ZXMSK](https://www.amazon.de/dp/B0CH9ZXMSK)
+(ordered 2026-10-29 as spare), and PWA 3×5×7 (search term `PWA 3x5`).
+
+### To buy or from stock
+
+Ordered on 2026-10-29: M3×8 cap screws and the insert assortment. The rest is in stock.
 
 | Qty | Part | Used for | Shop | Paid |
 |---:|---|---|---|---:|
-| 72 | M2×8 self-tapping (ordered: **M2×6**, 250 pcs) | servo cases to the cradles. Check that 6 mm grips enough | [Amazon.de B0CH9ZXMSK](https://www.amazon.de/dp/B0CH9ZXMSK) | — |
 | 48 | M2×8 machine screw | cradle covers to the cheeks | stock | |
 | 52 | M2 heat-set insert | cradle covers (48), lid (4) | [Amazon.de B0F2TGGBMC](https://www.amazon.de/dp/B0F2TGGBMC) (360 pcs M2-M6) | € 10.80 |
 | 4 | M2×6 machine screw | lid | stock | |
-| 48 | M3×10 | horn discs | stock | |
-| 48 | M3×18 | idler discs (through the 9.8 mm standoff) | stock | |
 | 8 | M3×50 | thigh halves through the web | stock | |
 | 4 | M3×30 + 4 M3 heat-set inserts | body forks to the tray | stock + insert assortment | |
-| 60 | M3×8 cap screw, black | general (ordered, no fixed place in the design yet) | [Amazon.de B0CYGVYBK3](https://www.amazon.de/dp/B0CYGVYBK3) | € 4.52 |
+| 60 | M3×8 cap screw, black | general (no fixed place in the design yet) | [Amazon.de B0CYGVYBK3](https://www.amazon.de/dp/B0CYGVYBK3) | € 4.52 |
 
 Check all lengths against the final CAD before ordering.
 
