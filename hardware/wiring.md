@@ -67,6 +67,28 @@ flowchart LR
 - For setup and first tests use a **bench supply at 12 V with a 3 A current limit**
   instead of the LiPo, or test the servos one by one on the Bus Servo Adapter.
 
+## Connection list
+
+Every wire end at the star point. Names as in the [schematic](schematic.svg).
+
+| Node | Connects | Wire |
+|---|---|---|
+| **X1 (+12V)** | F1 out (battery +, via J1 and F1) | 16 AWG |
+| | J11-J14 V+ (one per leg) | servo cable, or 16 AWG if extended |
+| | J2 + → U1 H1 VIN (HAT supply) | 16 AWG |
+| | C1 +, C2 + | capacitor leads |
+| **X2 (GND)** | battery − (via J1) | 16 AWG |
+| | J11-J14 GND (one per leg) | servo cable, or 16 AWG if extended |
+| | J2 − → U1 H1 GND (HAT supply) | 16 AWG |
+| | U1 H2 GND (bus reference) | servo cable |
+| | C1 −, C2 − | capacitor leads |
+| **BUS_D** | J11-J14 D (one per leg) | servo cable, or a thin wire if extended |
+| | U1 H2 D | servo cable |
+| not connected | U1 H2 V+ | insulate the open end |
+
+Between the HAT and the Pi there are no wires: the HAT sits on the 40-pin header (5 V
+and GND), and the 0.3 m USB-A → USB-C cable goes from a Pi USB-A port to the HAT bus port.
+
 ## Raspberry Pi 5
 
 | Pi pin | Signal | To |
