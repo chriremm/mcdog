@@ -81,6 +81,9 @@ python sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
    → [docs/servo-setup.md](docs/servo-setup.md)
 3. Assemble ([docs/assembly.md](docs/assembly.md)), wire up ([hardware/wiring.md](hardware/wiring.md)),
    then `mcdog-servo calibrate`, `verify-signs` and `range-test`.
+   > **Do not skip `verify-signs`.** The servo directions (`sign`) in `config/robot.yaml` come
+   > from the horn orientation of an earlier design and are not yet confirmed on the current
+   > CAD model. A wrong sign makes a joint move the opposite way of what the policy commands.
 4. Install ROS 2 Jazzy on the Pi and launch:
 
 ```bash
@@ -129,11 +132,12 @@ servo tools and ROS 2 all read these, so the robot is described once.
 
 ## Roadmap
 
-- [x] Parametric v1 design, URDF, collision-checked range of motion
+- [x] CAD model (SolidWorks) with URDF export, import recipe, MuJoCo model
 - [x] Servo toolchain (IDs, calibration, tests, sysid) with virtual servos
 - [x] Isaac Lab flat / rough velocity tasks + ONNX export
 - [x] ROS 2 driver, policy runner, gamepad teleop
-- [ ] Final CAD model → `model/cad/`, `model/export/`, re-import
+- [ ] Real masses in the CAD / `model/import.yaml`
+- [ ] Servo directions (`sign`) confirmed on the built robot and written back to `config/robot.yaml`
 - [ ] First hardware build, calibration jig, measured actuator model
 - [ ] First sim-to-real walking policy
 - [ ] ros2_control hardware interface (C++) as an alternative to the Python bridge

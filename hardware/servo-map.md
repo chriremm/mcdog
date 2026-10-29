@@ -20,8 +20,9 @@ Label every servo with **ID and joint name** while running `mcdog-servo assign`.
 
 - **Sign**: `q_servo = sign · q_urdf`. All horns point inward (toward the body or the leg
   center) and the cable plugs outward, so mirrored joints have opposite signs. The values
-  come from the horn orientation of the design (all horns inward). `mcdog-servo verify-signs`
-  checks them on the real robot and fixes them in the calibration file.
+  come from the horn orientation of an earlier design (all horns inward) and are **not yet
+  confirmed for the current CAD model**. `mcdog-servo verify-signs` checks them on the real
+  robot and fixes them in the calibration file.
 - **Chain per leg**: distribution board → HAA → HFE → KFE.
 - **Zero pose** (q = 0): all legs straight down. Before mounting a horn, center the
   servo with `mcdog-servo center <id>` and fit the horn as close as the spline allows. The

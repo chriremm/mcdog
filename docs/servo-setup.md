@@ -51,6 +51,11 @@ Joint selections accept names (`LF_KFE`), legs (`LF`), types (`KFE`) or IDs (`3`
   like (e.g. "the whole leg swings BACKWARD"). Answer `n` and the sign is flipped in
    the calibration and the limits are rewritten.
 
+> The signs in `config/robot.yaml` come from the horn orientation of an earlier design and
+> are **not yet confirmed** for the current CAD model. Run `verify-signs` on every build. Once
+> a build is confirmed, copy the signs from `config/calibration.yaml` into `config/robot.yaml`
+> so the next builds start from correct values.
+
 Re-calibrate after re-mounting a horn, after replacing a servo or after a URDF import
 with new limits. Calibrate a single joint with `mcdog-servo calibrate LF_KFE`.
 
