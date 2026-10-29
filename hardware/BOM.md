@@ -1,26 +1,45 @@
 # Bill of materials
 
-Machine-readable version: [`bom.csv`](bom.csv). Prices are rough estimates in EUR
-(2026, single quantities). Expect **≈ 560 €** for the robot itself, plus tools and
-optional items. Links are examples, not endorsements.
+Machine-readable version: [`bom.csv`](bom.csv). **Paid** is the price of the order from
+2026-10-29, in the currency it was paid in (CHF at Bastelgarage / Digitec, EUR at Amazon.de).
+**≈ EUR** is a rough estimate for parts not bought yet. Links are the shops the parts
+were ordered from, not endorsements. CAD models of the bought parts are in
+[`model/vendor/`](../model/vendor/README.md).
+
+Status: ✅ ordered · 🟡 ordered, but differs from the design (see notes) · ⬜ still to buy · ➖ optional
 
 ## Actuation and electronics
 
-| Qty | Part | Notes |
-|---:|---|---|
-| 12 (+1-2 spare) | **Feetech STS3215 C018** 12 V, 30 kg·cm, with horn, idler disc and cable | the **12 V** variant. The C001 is 7.4 V |
-| 1 | USB bus servo adapter: Waveshare Bus Servo Adapter (A) or Feetech FE-URT-1 | half-duplex TTL, 1 Mbit/s |
-| 1 | Raspberry Pi 5, 4 GB + Active Cooler | |
-| 1 | microSD 32 GB A2 | Ubuntu 24.04 Server (arm64) |
-| 1 | BNO055 IMU breakout (e.g. Adafruit 4646) + STEMMA QT cable | I2C 0x28 (or UART) |
-| 2 | LiPo 3S 1300 mAh ≥ 50C, XT60, max 75 × 35 × 25 mm | one spare |
-| 1 | 5 V / 5 A buck converter (e.g. Pololu D36V50F5) | Pi 5 power |
-| 1 | blade fuse holder + 15 A fuse | right after the battery |
-| 1 | main switch ≥ 20 A or XT60 loop key | emergency power cut |
-| 3 | XT60 pairs | |
-| — | silicone wire 16 AWG and 22 AWG, red/black | |
-| 8 | 3-pin 5264 servo extension cables, 20-30 cm | body → legs |
-| 1 | DIY distribution board (perfboard + 5 × 3-pin 5264 headers) | see [wiring](wiring.md) |
+| Qty | Part | Status | Shop | Paid | Notes |
+|---:|---|:---:|---|---:|---|
+| 12 (+1-2 spare) | **ST3215 / STS3215 C018** 12 V, 30 kg·cm, with horn, idler disc and cable | ✅ 12 | [Bastelgarage 425022](https://www.bastelgarage.ch/st3215-30kg-serial-bus-servo-1-5087) | CHF 21.90 | the **12 V** variant (DFRobot SER0070 = Waveshare ST3215 = Feetech C018). The C001 is 7.4 V. 8 on hand + 4 in this order |
+| 1 | USB bus servo adapter: Waveshare Bus Servo Adapter (A) | ✅ | [Bastelgarage 423085](https://www.bastelgarage.ch/serial-bus-servo-driver-adapter-a-usb-uart-1-3063) | CHF 6.90 | half-duplex TTL, 1 Mbit/s. What `config/robot.yaml` expects (`/dev/serial/by-id/…`) |
+| 1 | Waveshare Bus Servo Driver HAT (A) | 🟡 | [Bastelgarage 423818](https://www.bastelgarage.ch/serial-bus-servo-driver-hat-1-3737) | CHF 23.90 | alternative to the USB adapter: ESP32, 9-25 V in (XT60 / DC jack), 5 V buck for the Pi, talks over the GPIO UART (`/dev/serial0`). The 5 V current is not specified: check that it is enough for a Pi 5 |
+| 1 | USB-C cable 0.3 m | ✅ | [Bastelgarage 424250](https://www.bastelgarage.ch/0-3m-type-c-usb-2-0-cable-blue) | CHF 3.90 | Pi → bus adapter |
+| 2 | electrolytic capacitor 1000 µF 25 V, ⌀10 × 17 mm | ✅ | [Bastelgarage 420416](https://www.bastelgarage.ch/electrolytic-capacitor-1000-f-25-v) | CHF 0.95 | buffer at the star point (C1, C2) |
+| 1 | Raspberry Pi 5 starter kit (PiiKit: Pi 5, 27 W PSU, case with fan) | ✅ | [Amazon.de PiiKit](https://www.amazon.de/s?k=PiiKit+Starter+Kit+Raspberry+Pi+5) | € 158.87 | check the RAM size of the variant you got (4 GB is enough). The PSU is for the bench only |
+| 1 | Raspberry Pi 5 active heatsink with fan | ✅ | [Amazon.de](https://www.amazon.de/s?k=Aktiver+K%C3%BChlk%C3%B6rper+L%C3%BCfter+Raspberry+Pi+5) | € 7.71 | third-party (seller FenDouYa), not the official Active Cooler |
+| 1 | microSD SanDisk Extreme 128 GB A2 | ✅ | [Amazon.de B09X7BK27V](https://www.amazon.de/dp/B09X7BK27V) | € 27.24 | Ubuntu 24.04 Server (arm64) |
+| 1 | **BNO055** IMU, DFRobot Fermion SEN0374, 19 × 21 mm | ✅ | [Bastelgarage 424023](https://www.bastelgarage.ch/bno055-intelligent-9-axis-sensor) | CHF 19.90 | I2C 0x28 (or UART), 3.3-5 V, driver `imu_bno055`. See [wiring](wiring.md#raspberry-pi-5) for the clock-stretching note |
+| 1 | jumper wires 120 pcs (40 m-f, 40 m-m, 40 f-f) | ✅ | [Amazon.de](https://www.amazon.de/s?k=120pin+Jumper+Wire+40x+10cm) | — | IMU to the Pi GPIO |
+| 2 | LiPo **Gens Ace G-Tech Soaring 2200 mAh 3S 30C**, XT60, 106 × 34 × 21 mm, 168 g | 🟡 | [Digitec 45389796](https://www.digitec.ch/en/s1/product/gens-ace-g-tech-soaring-30c-3s1p-lipo-2200-mah-1110-v-rc-batteries-45389796) | CHF 17.90 | **longer and heavier than the battery the design was made for** (≤ 75 × 35 × 25 mm, 120 g, see `model/import.yaml → masses.extra`). Check the battery bay |
+| 1 | 5 V / 5 A buck converter (e.g. Pololu D36V50F5) | ➖ | | ≈ 25 | only if the Driver HAT cannot power the Pi 5 (undervoltage warnings) |
+| 1 | inline blade fuse holder, 2-40 A | ✅ | [Digitec 17830380](https://www.digitec.ch/en/s1/product/swaytronic-fuse-holder-solar-energy-equipment-17830380) | CHF 5.40 | right after the battery |
+| 2 | blade fuse 15 A (ATO) | ✅ | [Digitec 38725185](https://www.digitec.ch/en/s1/product/offgridtec-15a-car-flat-fuse-6-32v-solar-energy-equipment-38725185) | CHF 1.70 | one spare |
+| 1 | main switch ≥ 20 A or XT60 loop key | ➖ | | ≈ 5 | emergency power cut. Without it: unplug J1 (XT60) |
+| 2 (design: 3) | XT60 pairs | ✅ | [Bastelgarage 422219](https://www.bastelgarage.ch/xt60-connectors-male-and-female) | CHF 4.90 | |
+| 2 m | wire 1.5 mm² / 16 AWG, black, halogen-free | ✅ | [Bastelgarage 420746](https://www.bastelgarage.ch/strand-1-5mm-16awg-black-halogen-free) | CHF 1.30 /m | battery → fuse → switch → power board. Only black ordered: mark the + lead |
+| — | wire 22 AWG red/black | ➖ | | ≈ 3 | star point → legs. The 16 AWG wire works as well |
+| 4 | 3-pin 5264 servo extension cables, 20-30 cm | ➖ | | ≈ 0.80 | body → legs, only if the servo cables are too short |
+| 1 | star point X1 / X2: 2 × 5-way lever terminal (e.g. WAGO 221-415) or perfboard | ⬜ | | ≈ 3 | one V+ / GND pair per leg, see [schematic](schematic.svg) |
+| — | heat-shrink tubing assortment (Eventronic) | ✅ | [Amazon.de](https://www.amazon.de/s?k=Eventronic+Schrumpfschlauch+Set) | € 7.71 | |
+
+## Mechanical parts
+
+| Qty | Part | Status | Shop | Paid | Notes |
+|---:|---|:---:|---|---:|---|
+| 4 | ball bearing **MR126ZZ** 6 × 12 × 4 mm | ✅ 20 | [Amazon.de B0GWPWZ3C1](https://www.amazon.de/dp/B0GWPWZ3C1) | € 9.07 / 20 | hip, one per leg |
+| 12 | STS3215 idler disc (rear horn) | | [ArmDojo](https://armdojo.com/products/feetech-sts3215-metal-servo-horns-25t) | | ships with every servo. Spare sets: CHF 20 for 6 main + 6 rear horns |
 
 ## Printed parts
 
@@ -33,25 +52,30 @@ See [`model/README.md`](../model/README.md#print) for the part list, quantities 
 
 ## Fasteners
 
-| Qty | Part | Used for |
-|---:|---|---|
-| 72 | M2×8 self-tapping | servo cases to the cradles |
-| 48 | M2×8 machine screw | cradle covers to the cheeks |
-| 52 | M2 heat-set insert | cradle covers (48), lid (4) |
-| 4 | M2×6 machine screw | lid |
-| 48 | M3×10 | horn discs |
-| 48 | M3×18 | idler discs (through the 9.8 mm standoff) |
-| 8 | M3×50 | thigh halves through the web |
-| 4 | M3×30 + 4 M3 heat-set inserts | body forks to the tray |
+Most of these are already in stock. Ordered on 2026-10-29: the M2×6 self-tapping screws,
+M3×8 cap screws and the insert assortment.
+
+| Qty | Part | Used for | Shop | Paid |
+|---:|---|---|---|---:|
+| 72 | M2×8 self-tapping (ordered: **M2×6**, 250 pcs) | servo cases to the cradles. Check that 6 mm grips enough | [Amazon.de B0CH9ZXMSK](https://www.amazon.de/dp/B0CH9ZXMSK) | — |
+| 48 | M2×8 machine screw | cradle covers to the cheeks | stock | |
+| 52 | M2 heat-set insert | cradle covers (48), lid (4) | [Amazon.de B0F2TGGBMC](https://www.amazon.de/dp/B0F2TGGBMC) (360 pcs M2-M6) | € 10.80 |
+| 4 | M2×6 machine screw | lid | stock | |
+| 48 | M3×10 | horn discs | stock | |
+| 48 | M3×18 | idler discs (through the 9.8 mm standoff) | stock | |
+| 8 | M3×50 | thigh halves through the web | stock | |
+| 4 | M3×30 + 4 M3 heat-set inserts | body forks to the tray | stock + insert assortment | |
+| 60 | M3×8 cap screw, black | general (ordered, no fixed place in the design yet) | [Amazon.de B0CYGVYBK3](https://www.amazon.de/dp/B0CYGVYBK3) | € 4.52 |
 
 Check all lengths against the final CAD before ordering.
 
 ## Tools and optional
 
-| Qty | Part |
-|---:|---|
-| 1 | bench power supply 12 V ≥ 5 A with current limit, **for servo setup and first tests** |
-| 1 | LiPo balance charger + LiPo safety bag |
-| 1 | soldering iron with heat-set insert tip |
-| 1 | gamepad (Xbox / 8BitDo), optional |
-| 1 | LiPo voltage alarm, optional |
+| Qty | Part | Status | Shop | Paid |
+|---:|---|:---:|---|---:|
+| 1 | bench power supply 12 V ≥ 5 A with current limit, **for servo setup and first tests** | ⬜ | | ≈ 30 |
+| 1 | LiPo balance charger ToolkitRC C6, 50 W, 1-6S, AC | ✅ | [Digitec 37622139](https://www.digitec.ch/en/s1/product/toolkitrc-charger-c6-ac-50w-1-6s-rc-chargers-37622139) | CHF 33.50 |
+| 1 | LiPo safety bag ToolkitRC small 230 × 180 mm | ✅ | [Digitec 47216726](https://www.digitec.ch/en/s1/product/toolkitrc-lipo-bag-small-230-x-180-mm-depth-230-rc-lipo-bag-47216726) | CHF 6.50 |
+| 1 | soldering iron with heat-set insert tip | ✅ | | |
+| 1 | gamepad (Xbox / 8BitDo), optional | ⬜ | | ≈ 30 |
+| 1 | LiPo voltage alarm, optional | ⬜ | | ≈ 3 |

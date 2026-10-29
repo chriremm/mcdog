@@ -1,12 +1,18 @@
 # Wiring
 
+Full schematic with reference designators: [`schematic.svg`](schematic.svg).
+
+![Schematic](schematic.svg)
+
+Overview:
+
 ```mermaid
 flowchart LR
     BAT[3S LiPo<br/>11.1-12.6 V] -->|XT60, 16 AWG| FUSE[15 A fuse]
     FUSE --> SW[main switch]
     SW --> PB[distribution board<br/>12 V + GND + DATA]
-    SW --> BUCK[5 V / 5 A buck]
-    BUCK -->|USB-C| PI[Raspberry Pi 5]
+    SW --> HAT[Bus Servo Driver HAT A<br/>5 V buck]
+    HAT -->|40-pin header 5 V| PI[Raspberry Pi 5]
     PI -->|USB| ADP[bus servo adapter]
     ADP -->|DATA + GND| PB
     PB -->|leg LF| LF1[1 LF_HAA] --> LF2[2 LF_HFE] --> LF3[3 LF_KFE]
@@ -22,8 +28,11 @@ flowchart LR
   a leg are daisy-chained. The four legs are wired in a star from the distribution
   board, so one thin servo cable never carries the current of all 12 servos.
   Stall is ≈ 2.7 A per servo, and a landing can draw > 10 A in total.
-- Distribution board: 16 AWG in, short 22 AWG (or thicker) to the four leg headers.
-  DATA of all headers connected together, GND common with the Pi.
+- Star point (X1 / X2 in the schematic): 16 AWG in, 16 AWG (or at least 22 AWG, short) to
+  the four leg connectors. Perfboard, two 5-way lever terminals (e.g. WAGO 221-415) or a
+  short soldered bus all work, as long as each leg has its own pair. DATA of all legs
+  connected together, GND common with the Pi. For the leg connectors, cut the four
+  body-to-leg servo cables and use the halves with the 5264 plug.
 - **Fuse first**, directly at the battery lead. The switch doubles as emergency power cut.
 - The bus adapter only provides DATA (and the common GND). Servo power does not go
   through its board. Check your adapter's manual: some need the DC input for their
@@ -38,7 +47,7 @@ flowchart LR
 
 | Pi pin | Signal | To |
 |---|---|---|
-| USB-C | 5 V / 5 A | buck converter |
+| 2, 4 / GND | 5 V | Bus Servo Driver HAT (A) on the header (or USB-C from a 5 V / 5 A buck) |
 | USB-A | USB | bus servo adapter |
 | 1 | 3V3 | BNO055 VIN |
 | 3 (GPIO2) | SDA | BNO055 SDA |

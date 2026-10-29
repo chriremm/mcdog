@@ -42,3 +42,8 @@ Thumbs.db
 
 # CAD exporter logs (contain local paths)
 model/export/export.log
+
+# Large vendor STEPs are committed zipped (*.step.zip); unzip locally
+model/vendor/raspberry_pi_5.step
+model/vendor/waveshare_bus_servo_driver_hat_a.step
+model/vendor/waveshare_bus_servo_adapter_a.step

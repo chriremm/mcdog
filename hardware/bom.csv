@@ -1,34 +1,42 @@
-category,item,qty,unit_price_eur_approx,example_part_or_source,notes
-actuation,Feetech STS3215 servo C018 (12 V / 30 kg·cm) with horn + idler disc + cable,12,22.00,Feetech / Waveshare / AliExpress,"Order the 12 V C018 variant, not the 7.4 V C001. Buy 1-2 spares."
-actuation,USB serial bus servo adapter (TTL half duplex),1,8.00,Waveshare Bus Servo Adapter (A) or Feetech FE-URT-1,Data + GND to the bus; servo power comes from the power board
-compute,Raspberry Pi 5 (4 GB),1,65.00,raspberrypi.com resellers,8 GB is not needed for the policy
-compute,Raspberry Pi 5 Active Cooler,1,6.00,official,
-compute,microSD card 32 GB A2,1,10.00,SanDisk Extreme / Samsung Pro,Ubuntu 24.04 Server
-sensing,BNO055 9-DoF IMU breakout,1,35.00,Adafruit 4646,I2C 0x28 (or UART); mount flat in the body with x forward
-sensing,STEMMA QT / Qwiic to female jumper cable,1,1.50,Adafruit 4397,IMU to Pi GPIO
-power,LiPo 3S 1300 mAh >= 50C XT60,2,20.00,any RC brand,"75 x 35 x 25 mm max (battery bay), one spare"
-power,LiPo balance charger 3S,1,40.00,ISDT / ToolkitRC,
-power,LiPo safety bag,1,8.00,,charge and store in it
-power,5 V / 5 A buck converter (USB-C out or 5 V pins),1,25.00,Pololu D36V50F5 or 5 V/5 A USB-C buck module,Pi 5 needs 5 A for full USB current
-power,Blade fuse holder + 15 A fuse,1,4.00,,directly after the battery connector
-power,Main switch >= 20 A or XT60 loop key,1,5.00,,also serves as emergency power cut
-power,XT60 connector pair,3,1.50,,
-power,Silicone wire 16 AWG red + black (1 m each),1,5.00,,battery -> fuse -> switch -> power board
-power,Silicone wire 22 AWG red + black (1 m each),1,3.00,,power board -> leg branches
-bus,Servo extension cable 3-pin 5264 (20-30 cm),8,0.80,,body -> legs; the servos daisy-chain along each leg
-bus,Perfboard power/bus distribution board (DIY),1,3.00,"perfboard + 5x 3-pin 5264 headers",1 input from the adapter + 4 leg branches; see wiring.md
-optional,Gamepad (Xbox / 8BitDo),1,30.00,,teleoperation over Bluetooth
-optional,LiPo voltage alarm 1-8S,1,3.00,,
-tools,Bench power supply 12 V >= 5 A with current limit,1,30.00,,servo setup and first tests without LiPo
-tools,Soldering iron with heat-set insert tips,1,,,
-print,PLA filament (structural parts),1,20.00,1 kg spool,"0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 5 top/bottom, 30 % gyroid"
-print,TPU 95A filament (feet),1,5.00,~50 g,100 % infill
-fasteners,M2x8 self-tapping screw (servo mounting),72,0.03,,
-fasteners,M2x8 machine screw (cradle covers),48,0.03,,
-fasteners,M2 heat-set insert,52,0.05,,48 cradle covers + 4 lid
-fasteners,M2x6 machine screw (lid),4,0.03,,
-fasteners,M3x10 machine screw (horn discs),48,0.04,,
-fasteners,M3x18 machine screw (idler discs),48,0.05,,
-fasteners,M3x50 machine screw (thigh web),8,0.10,,
-fasteners,M3x30 machine screw (fork to tray),4,0.06,,
-fasteners,M3 heat-set insert,4,0.06,,
+category,item,qty,unit_price_eur_approx,example_part_or_source,notes,status,ordered_qty,paid_unit_price,currency,shop,link
+actuation,Feetech STS3215 servo C018 (12 V / 30 kg·cm) with horn + idler disc + cable,12,22.00,Feetech / Waveshare / AliExpress,"12 V C018 variant, not the 7.4 V C001. 8 on hand + 4 ordered",ordered,4,21.90,CHF,Bastelgarage 425022,https://www.bastelgarage.ch/st3215-30kg-serial-bus-servo-1-5087
+actuation,USB serial bus servo adapter (TTL half duplex),1,8.00,Waveshare Bus Servo Adapter (A) or Feetech FE-URT-1,Data + GND to the bus; servo power comes from the power board,ordered,1,6.90,CHF,Bastelgarage 423085,https://www.bastelgarage.ch/serial-bus-servo-driver-adapter-a-usb-uart-1-3063
+actuation,Waveshare Bus Servo Driver HAT (A),1,22.00,Waveshare,"Alternative to the USB adapter: ESP32, 9-25 V in, 5 V buck for the Pi (current not specified), GPIO UART /dev/serial0",ordered (differs),1,23.90,CHF,Bastelgarage 423818,https://www.bastelgarage.ch/serial-bus-servo-driver-hat-1-3737
+actuation,USB-C cable 0.3 m,1,3.50,,Pi -> bus adapter,ordered,1,3.90,CHF,Bastelgarage 424250,https://www.bastelgarage.ch/0-3m-type-c-usb-2-0-cable-blue
+power,Electrolytic capacitor 1000 uF 25 V (d10 x 17 mm),2,0.90,,buffer at the star point (C1 C2),ordered,2,0.95,CHF,Bastelgarage 420416,https://www.bastelgarage.ch/electrolytic-capacitor-1000-f-25-v
+compute,Raspberry Pi 5 starter kit (Pi 5 + 27 W PSU + case with fan),1,65.00,raspberrypi.com resellers,Check the RAM of the variant; 4 GB is enough. PSU for the bench only,ordered,1,158.87,EUR,Amazon.de PiiKit,https://www.amazon.de/s?k=PiiKit+Starter+Kit+Raspberry+Pi+5
+compute,Raspberry Pi 5 active heatsink with fan,1,6.00,official or third party,third-party (seller FenDouYa),ordered,1,7.71,EUR,Amazon.de,https://www.amazon.de/s?k=Aktiver+K%C3%BChlk%C3%B6rper+L%C3%BCfter+Raspberry+Pi+5
+compute,microSD card SanDisk Extreme 128 GB A2,1,10.00,SanDisk Extreme / Samsung Pro,Ubuntu 24.04 Server,ordered,1,27.24,EUR,Amazon.de B09X7BK27V,https://www.amazon.de/dp/B09X7BK27V
+sensing,BNO055 9-DoF IMU DFRobot SEN0374 (19 x 21 mm),1,20.00,DFRobot SEN0374,I2C 0x28 (or UART); driver imu_bno055; mount flat in the body with x forward,ordered,1,19.90,CHF,Bastelgarage 424023,https://www.bastelgarage.ch/bno055-intelligent-9-axis-sensor
+sensing,Jumper wires 120 pcs (m-f / m-m / f-f),1,6.00,,IMU to Pi GPIO,ordered,1,,EUR,Amazon.de,https://www.amazon.de/s?k=120pin+Jumper+Wire+40x+10cm
+power,LiPo 3S Gens Ace G-Tech Soaring 2200 mAh 30C XT60 (106 x 34 x 21 mm / 168 g),2,20.00,Gens Ace GEA223S30X6GT,Design was made for <= 75 x 35 x 25 mm / 120 g (model/import.yaml). Check the battery bay,ordered (differs),2,17.90,CHF,Digitec 45389796,https://www.digitec.ch/en/s1/product/gens-ace-g-tech-soaring-30c-3s1p-lipo-2200-mah-1110-v-rc-batteries-45389796
+power,LiPo balance charger ToolkitRC C6 AC 50 W 1-6S,1,40.00,ISDT / ToolkitRC,,ordered,1,33.50,CHF,Digitec 37622139,https://www.digitec.ch/en/s1/product/toolkitrc-charger-c6-ac-50w-1-6s-rc-chargers-37622139
+power,LiPo safety bag ToolkitRC small 230 x 180 mm,1,8.00,,charge and store in it,ordered,1,6.50,CHF,Digitec 47216726,https://www.digitec.ch/en/s1/product/toolkitrc-lipo-bag-small-230-x-180-mm-depth-230-rc-lipo-bag-47216726
+power,5 V / 5 A buck converter (USB-C out or 5 V pins),1,25.00,Pololu D36V50F5 or 5 V/5 A USB-C buck module,only if the Driver HAT cannot power the Pi 5,optional,,,,,
+power,Inline blade fuse holder 2-40 A,1,4.00,Swaytronic,directly after the battery connector,ordered,1,5.40,CHF,Digitec 17830380,https://www.digitec.ch/en/s1/product/swaytronic-fuse-holder-solar-energy-equipment-17830380
+power,Blade fuse 15 A ATO,2,1.00,Offgridtec,one spare,ordered,2,1.70,CHF,Digitec 38725185,https://www.digitec.ch/en/s1/product/offgridtec-15a-car-flat-fuse-6-32v-solar-energy-equipment-38725185
+power,Main switch >= 20 A or XT60 loop key,1,5.00,,emergency power cut; without it unplug the XT60,optional,,,,,
+power,XT60 connector pair,3,1.50,,,ordered,2,4.90,CHF,Bastelgarage 422219,https://www.bastelgarage.ch/xt60-connectors-male-and-female
+power,Wire 1.5 mm2 / 16 AWG black halogen-free (per m),2,2.50,,battery -> fuse -> switch -> power board; only black ordered,ordered,2,1.30,CHF,Bastelgarage 420746,https://www.bastelgarage.ch/strand-1-5mm-16awg-black-halogen-free
+power,Silicone wire 22 AWG red + black (1 m each),1,3.00,,star point -> legs; 16 AWG works as well,optional,,,,,
+power,Heat-shrink tubing assortment,1,8.00,Eventronic,,ordered,1,7.71,EUR,Amazon.de,https://www.amazon.de/s?k=Eventronic+Schrumpfschlauch+Set
+bus,Servo extension cable 3-pin 5264 (20-30 cm),4,0.80,,body -> legs; only if the servo cables are too short,optional,,,,,
+bus,Star point X1/X2 (2x 5-way lever terminal or perfboard),1,3.00,WAGO 221-415,one V+/GND pair per leg; see schematic.svg,to buy,,,,,
+mechanical,Ball bearing MR126ZZ 6 x 12 x 4 mm,4,0.50,RowGlow 20 pcs,"hip, one per leg",ordered,20,9.07,EUR,Amazon.de B0GWPWZ3C1,https://www.amazon.de/dp/B0GWPWZ3C1
+mechanical,STS3215 idler disc (rear horn) spare,0,1.70,ArmDojo 6 main + 6 rear horn sets,ships with every servo; spares only,,,20.00,CHF,ArmDojo,https://armdojo.com/products/feetech-sts3215-metal-servo-horns-25t
+optional,Gamepad (Xbox / 8BitDo),1,30.00,,teleoperation over Bluetooth,to buy,,,,,
+optional,LiPo voltage alarm 1-8S,1,3.00,,,to buy,,,,,
+tools,Bench power supply 12 V >= 5 A with current limit,1,30.00,,servo setup and first tests without LiPo,to buy,,,,,
+tools,Soldering iron with heat-set insert tips,1,,,,on hand,,,,,
+print,PLA filament (structural parts),1,20.00,1 kg spool,"0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 5 top/bottom, 30 % gyroid",,,,,,
+print,TPU 95A filament (feet),1,5.00,~50 g,100 % infill,,,,,,
+fasteners,M2x8 self-tapping screw (servo mounting),72,0.03,,ordered M2x6 (250 pcs): check the grip,ordered (differs),250,,EUR,Amazon.de B0CH9ZXMSK,https://www.amazon.de/dp/B0CH9ZXMSK
+fasteners,M2x8 machine screw (cradle covers),48,0.03,,,on hand,,,,,
+fasteners,M2 heat-set insert,52,0.05,,48 cradle covers + 4 lid; from the 360 pcs M2-M6 assortment,ordered,360,10.80,EUR,Amazon.de B0F2TGGBMC,https://www.amazon.de/dp/B0F2TGGBMC
+fasteners,M2x6 machine screw (lid),4,0.03,,,on hand,,,,,
+fasteners,M3x10 machine screw (horn discs),48,0.04,,,on hand,,,,,
+fasteners,M3x18 machine screw (idler discs),48,0.05,,,on hand,,,,,
+fasteners,M3x50 machine screw (thigh web),8,0.10,,,on hand,,,,,
+fasteners,M3x30 machine screw (fork to tray),4,0.06,,,on hand,,,,,
+fasteners,M3 heat-set insert,4,0.06,,from the insert assortment,ordered,,,,,
+fasteners,M3x8 cap screw black,60,0.08,SWTYExt 60 pcs,no fixed place in the design yet,ordered,60,4.52,EUR,Amazon.de B0CYGVYBK3,https://www.amazon.de/dp/B0CYGVYBK3
