@@ -30,12 +30,12 @@ mcdog-servo center 3          # holds servo 3 at 2048 until you press Enter
 ```
 
 So the zero pose lands within a few degrees of the middle of the servo range, and
-the full ±144° knee range is reachable without the encoder wrapping. The remaining
+the full knee range (±135°) is reachable without the encoder wrapping. The remaining
 error is removed by the calibration.
 
 ## 3. Legs and body
 
-Follow the joint construction in [model/generator/README.md](../model/generator/README.md#joint-construction):
+Follow the CAD assembly in `model/cad/` (`assembly.SLDASM`):
 
 1. Screw each servo to its cover strips, slide it into its cradle from the front.
 2. Horn side first, then the idler side on its 9.8 mm standoff. Route the cables

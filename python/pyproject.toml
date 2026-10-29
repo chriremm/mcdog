@@ -15,6 +15,7 @@ dependencies = ["numpy>=1.24", "pyyaml>=6.0", "pyserial>=3.5"]
 [project.optional-dependencies]
 policy = ["onnxruntime>=1.17"]
 plot = ["matplotlib>=3.7"]
+sim = ["mujoco>=3.1"]
 dev = ["pytest>=7", "ruff>=0.5"]
 
 [project.scripts]

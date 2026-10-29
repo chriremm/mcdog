@@ -14,4 +14,4 @@
 
 # Generated files - collapsed in GitHub diffs
 ros2/mcdog_description/urdf/*.urdf linguist-generated=true
-model/generator/urdf/*.urdf       linguist-generated=true
+sim/mujoco/mcdog.xml              linguist-generated=true

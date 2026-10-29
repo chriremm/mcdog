@@ -11,11 +11,8 @@ import model/export/urdf/assembly.urdf with model/import.yaml
   ok    13 mesh reference(s) -> package://mcdog_description/meshes/
   ok    added imu_link at xyz [0.0, 0.0, 0.016] rpy [0.0, 0.0, 0.0]
   ok    all 17 links and 12 actuated joints present
-  WARN  LH_thigh: frame rotated 0.83 deg against base_link at q=0 (should be parallel)
-  WARN  LH_shank: frame rotated 0.83 deg against base_link at q=0 (should be parallel)
-  WARN  LH_foot: frame rotated 0.83 deg against base_link at q=0 (should be parallel)
-  WARN  leg frame symmetry: max deviation 3.08 mm (LH_foot)
+  ok    leg frame symmetry: max deviation 0.00 mm
   ok    total mass 1.380 kg
         hip 122 g  thigh 31 g  shank 74 g  foot 2 g  base_link 466 g
 
-0 error(s), 4 warning(s)
+0 error(s), 0 warning(s)

@@ -44,7 +44,7 @@ git clone https://github.com/isaac-sim/IsaacLab.git
 
 # mcdog: servo / sysid tools and the Isaac Lab extension
 cd mcdog
-pip install -e "python[dev,plot]" -e sim/isaaclab
+pip install -e "python[dev,plot,sim]" -e sim/isaaclab
 ```
 
 Version numbers move. If a step fails, follow the official
@@ -67,6 +67,7 @@ You need `isaacsim` 5.x, `isaaclab` 2.x, and `True` for CUDA.
 conda activate mcdog_lab && cd <your-workspace>/mcdog
 pytest python/tests tools/tests                       # mcdog tools, < 10 s
 mcdog-servo --virtual scan                            # servo CLI without hardware
+python sim/mujoco/stand_test.py                       # robot stands in MuJoCo (seconds)
 python sim/isaaclab/scripts/check_asset.py --headless # robot stands in Isaac Sim
 ```
 
@@ -75,15 +76,8 @@ must end with `[mcdog] OK - ready to train`.
 
 ## 4. Train
 
-```bash
-python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
-tensorboard --logdir logs/rsl_rl                      # in a second terminal
-python sim/isaaclab/scripts/play.py --task Mcdog-Velocity-Flat-Play-v0   # viewer + export
-```
-
-With a pip-installed Isaac Sim, `python` inside the environment is all you need.
-With a source/binary install, prefix the scripts with `<path-to-IsaacLab>/isaaclab.sh -p`
-as shown in [simulation.md](simulation.md).
+Step by step, with what to look at in TensorBoard:
+[simulation.md → Your first training run](simulation.md#your-first-training-run).
 
 ## Troubleshooting
 

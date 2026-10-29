@@ -9,7 +9,7 @@ CAD improvements and code are all welcome.
   (`ros2/mcdog_description/urdf/mcdog.urdf`), hardware mapping and actuator
   model in `config/robot.yaml`. Do not copy numbers from these into code.
 - **Generated files are generated.** Change the source (CAD export or
-  `model/generator/params.py`) and re-run `tools/import_urdf.py` instead of
+  `model/import.yaml`) and re-run `tools/import_urdf.py` instead of
   editing `mcdog.urdf` by hand.
 - **Never commit a robot's calibration** (`config/calibration.yaml` is git-ignored).
 - Follow the [conventions](docs/conventions.md): REP-103 frames, joint names
@@ -21,7 +21,8 @@ CAD improvements and code are all welcome.
 pip install -e "python[dev]" pre-commit
 pre-commit install            # ruff + basic checks on every commit
 pytest python/tests tools/tests
-python tools/import_urdf.py model/generator/urdf/quadruped_meshes.urdf --check-only
+python tools/import_urdf.py --check-only
+python sim/mujoco/stand_test.py
 ```
 
 ROS 2 packages (Ubuntu 24.04 + ROS 2 Jazzy):

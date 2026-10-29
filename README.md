@@ -10,21 +10,19 @@ locomotion learned in Isaac Lab and run with ROS 2.**
 [![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E.svg)](https://docs.ros.org/en/jazzy/)
 [![Isaac Lab](https://img.shields.io/badge/Isaac%20Lab-2.x-76B900.svg)](https://isaac-sim.github.io/IsaacLab/)
 
-<img src="model/generator/build/assembly_stand.png" width="520" alt="mcdog in its stand pose">
-
 </div>
 
-> **Status: v0.1, pre-hardware.** The mechanical design, the simulation and the robot
-> software are in place. The final CAD model is still in progress. The servo tools have
-> been tested against simulated servos, not yet on a built robot. See the [roadmap](#roadmap).
+> **Status: v0.1, pre-hardware.** The CAD model, the simulation (Isaac Lab, MuJoCo) and the
+> robot software are in place. Masses are still partly estimated. The servo tools have been
+> tested against simulated servos, not yet on a built robot. See the [roadmap](#roadmap).
 
 ## Highlights
 
 | | |
 |---|---|
-| Size / mass | 279 × 247 × 258 mm, ≈ 2.05 kg, 0.18 m body height standing |
+| Size / mass | ≈ 270 × 250 mm footprint, ≈ 1.4 kg (CAD + estimated electronics), body ≈ 0.16 m above ground standing |
 | Actuators | 12 × Feetech **STS3215 C018 (12 V, 30 kg·cm)** on one serial bus, 3 DoF per leg (HAA / HFE / KFE) |
-| Range of motion | HAA −84…+90°, HFE −129…+132°, KFE ±144°, collision-checked |
+| Range of motion | HAA ±45°, HFE ±90°, KFE ±135° (from the CAD export) |
 | Frame | all load-bearing parts printed in PLA, every joint supported on both sides of the servo (horn + idler) |
 | Brain | Raspberry Pi 5, BNO085 IMU, USB servo bus adapter, 3S LiPo |
 | Software | `mcdog-servo` CLI for setup and calibration · ROS 2 Jazzy driver and controller · Isaac Lab RL tasks → ONNX policy on the Pi |
@@ -35,16 +33,17 @@ locomotion learned in Isaac Lab and run with ROS 2.**
 mcdog/
 ├── config/              robot.yaml: servo IDs, signs, limits, poses, actuator model (single source of truth)
 ├── model/               mechanical design
-│   ├── generator/       parametric v1 design in Python → URDF, STEP, STL, analysis
-│   ├── cad/             native CAD sources (SolidWorks)
-│   ├── export/          drop zone for the final CAD → URDF export
+│   ├── cad/             SolidWorks sources
+│   ├── export/          raw SolidWorks → URDF export
+│   ├── import.yaml      recipe: names, masses, limits, collisions applied on import
 │   ├── print/           print-ready plates (3MF)
 │   └── vendor/          official STS3215 STEP
 ├── hardware/            BOM, wiring, servo map
 ├── python/              `mcdog` package: STS3215 driver, calibration CLI, policy runtime
 ├── ros2/                ROS 2 packages (description, driver, control, bringup)
 ├── sim/isaaclab/        Isaac Lab extension `mcdog_lab`: tasks, training, export
-├── tools/               import_urdf.py (CAD URDF → description package, with checks)
+├── sim/mujoco/          generated MuJoCo model with actuated joints, stand test
+├── tools/               import_urdf.py (CAD export → description + MuJoCo), urdf_to_mjcf.py
 └── docs/                guides: conventions, servo setup, simulation, deployment, safety
 ```
 
@@ -66,13 +65,14 @@ Set up the conda environment with Isaac Sim 5.x + Isaac Lab once
 ([docs/setup-workstation.md](docs/setup-workstation.md)), then:
 
 ```bash
-conda activate mcdog_lab && pip install -e "python[dev]" -e sim/isaaclab
+conda activate mcdog_lab && pip install -e "python[dev,sim]" -e sim/isaaclab
+python sim/mujoco/stand_test.py                          # quick check in MuJoCo
 python sim/isaaclab/scripts/check_asset.py --headless
 python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
 python sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
 ```
 
-→ [docs/simulation.md](docs/simulation.md)
+→ [docs/simulation.md: your first training run](docs/simulation.md#your-first-training-run)
 
 ### 3. Build the robot and run it
 
@@ -94,8 +94,9 @@ ros2 launch mcdog_bringup teleop.launch.py      # gamepad: A stand, B walk, X si
 
 ```mermaid
 flowchart LR
-    CAD["model/ (CAD or generator)"] -->|URDF export| IMP[tools/import_urdf.py]
+    CAD["model/export + model/import.yaml"] --> IMP[tools/import_urdf.py]
     IMP --> DESC[ros2/mcdog_description<br/>mcdog.urdf + meshes]
+    IMP --> MJ[sim/mujoco<br/>mcdog.xml]
     CFG[config/robot.yaml] --> SIM
     CFG --> DRV
     DESC --> SIM[Isaac Lab<br/>sim/isaaclab]
@@ -145,7 +146,7 @@ Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and
 
 ## License
 
-- **Software** (`python/`, `ros2/`, `sim/`, `tools/`, `config/`, `model/generator/*.py`):
+- **Software** (`python/`, `ros2/`, `sim/`, `tools/`, `config/`):
   [Apache License 2.0](LICENSE)
 - **Hardware** (CAD, meshes, print files, BOM, wiring in `model/` and `hardware/`):
   [CERN-OHL-P-2.0](LICENSE-HARDWARE)
