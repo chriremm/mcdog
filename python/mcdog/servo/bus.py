@@ -1,4 +1,4 @@
-"""Half-duplex servo bus (USB adapter such as Waveshare Bus Servo Adapter or FE-URT-1)."""
+"""Half-duplex servo bus over a USB-UART (Waveshare Bus Servo Driver HAT / Adapter, FE-URT-1)."""
 from __future__ import annotations
 
 import time

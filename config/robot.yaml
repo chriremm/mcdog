@@ -18,6 +18,7 @@ description:
   foot_links: [LF_foot, RF_foot, LH_foot, RH_foot]
 
 bus:
+  # Bus Servo Driver HAT (A), its bus USB-C port on a Pi USB-A port (CH343, ttyACM).
   # Prefer the stable by-id path on the robot, e.g.
   # /dev/serial/by-id/usb-1a86_USB_Single_Serial_XXXXXXXX-if00
   port: /dev/ttyACM0
