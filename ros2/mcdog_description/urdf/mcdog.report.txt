@@ -1,10 +1,21 @@
-import model/generator/urdf/quadruped_meshes.urdf
-  ok    17 mesh reference(s) -> package://mcdog_description/meshes/
-  ok    collision geometry of 17 link(s) taken from quadruped.urdf
-  ok    effort 2.94 Nm / velocity 4.4 rad/s on all revolute joints (config/robot.yaml)
+import model/export/urdf/assembly.urdf with model/import.yaml
+  ok    renamed 12 link(s) and 12 joint(s)
+  ok    flipped axis (+ mirrored limits) of 7 joint(s): RF_HAA, RF_KFE, LF_HAA, LF_HFE, LF_KFE, LH_HFE, LH_KFE
+  ok    position limits: 0 joint(s) from the recipe, the rest from the export
+  ok    effort 2.94 Nm / velocity 4.4 rad/s / friction 0.02 Nm (config/robot.yaml)
+  ok    added battery 0.120 kg to base_link
+  ok    added electronics 0.100 kg to base_link
+  ok    added wiring 0.060 kg to base_link
+  ok    added foot contact links (LF, RF, LH, RH) at [0.0, 0.0, -0.094] in the shank, r = 10 mm
+  ok    collisions: 13 box(es) from the mesh bounding boxes (x0.9), sphere per foot
+  ok    13 mesh reference(s) -> package://mcdog_description/meshes/
   ok    added imu_link at xyz [0.0, 0.0, 0.016] rpy [0.0, 0.0, 0.0]
   ok    all 17 links and 12 actuated joints present
-  ok    leg frame symmetry: max deviation 0.00 mm
-  ok    total mass 2.045 kg
+  WARN  LH_thigh: frame rotated 0.83 deg against base_link at q=0 (should be parallel)
+  WARN  LH_shank: frame rotated 0.83 deg against base_link at q=0 (should be parallel)
+  WARN  LH_foot: frame rotated 0.83 deg against base_link at q=0 (should be parallel)
+  WARN  leg frame symmetry: max deviation 3.08 mm (LH_foot)
+  ok    total mass 1.380 kg
+        hip 122 g  thigh 31 g  shank 74 g  foot 2 g  base_link 466 g
 
-0 error(s), 0 warning(s)
+0 error(s), 4 warning(s)

@@ -66,7 +66,7 @@ MCDOG_CFG = ArticulationCfg(
         ),
     ),
     init_state=ArticulationCfg.InitialStateCfg(
-        pos=(0.0, 0.0, 0.21),
+        pos=(0.0, 0.0, 0.18),  # stand height ~0.158 m (base_link origin = tray bottom)
         joint_pos=STAND_POSE,
         joint_vel={".*": 0.0},
     ),

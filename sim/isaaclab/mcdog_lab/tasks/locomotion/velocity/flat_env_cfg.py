@@ -8,8 +8,8 @@ from isaaclab_tasks.manager_based.locomotion.velocity import mdp
 
 from .rough_env_cfg import BASE, McdogRoughEnvCfg
 
-# base_link height in the stand pose is ~0.18 m; walking slightly lower is fine
-TARGET_BASE_HEIGHT = 0.17
+# base_link height in the stand pose is ~0.158 m (sim/mujoco/stand_test.py); walking slightly lower is fine
+TARGET_BASE_HEIGHT = 0.15
 
 
 @configclass

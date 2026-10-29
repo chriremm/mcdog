@@ -72,7 +72,7 @@ joints:
 # (HAA / HFE / KFE) that applies to all four legs. Full names win.
 poses:
   zero:   {HAA: 0.0, HFE: 0.0, KFE: 0.0}       # legs straight down (calibration pose)
-  stand:  {HAA: 0.0, HFE: 0.70, KFE: -1.40}    # ~0.18 m body height, also the RL default pose
+  stand:  {HAA: 0.0, HFE: 0.70, KFE: -1.40}    # base_link ~0.158 m above ground, also the RL default pose
   crouch: {HAA: 0.0, HFE: 1.10, KFE: -2.20}    # low, used to sit down / stand up
 
 imu:

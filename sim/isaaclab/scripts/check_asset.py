@@ -16,7 +16,7 @@ from isaaclab.app import AppLauncher
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--num_envs", type=int, default=4)
 parser.add_argument("--seconds", type=float, default=4.0)
-parser.add_argument("--expected_height", type=float, default=0.18, help="m, design stand height")
+parser.add_argument("--expected_height", type=float, default=0.158, help="m, base_link height in the stand pose")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 app_launcher = AppLauncher(args_cli)
