@@ -14,12 +14,12 @@ setup(
     zip_safe=True,
     maintainer="Christian Remmelberger",
     maintainer_email="cremmelberge@student.ethz.ch",
-    description="STS3215 servo bus bridge and BNO085 IMU node for mcdog",
+    description="STS3215 servo bus bridge and BNO055 IMU node for mcdog",
     license="Apache-2.0",
     entry_points={
         "console_scripts": [
             "servo_bridge = mcdog_driver.servo_bridge:main",
-            "imu_bno085 = mcdog_driver.imu_bno085:main",
+            "imu_bno055 = mcdog_driver.imu_bno055:main",
         ],
     },
 )

@@ -6,7 +6,7 @@
   Set hostname (`mcdog`), user, Wi-Fi and SSH in the imager.
 - `sudo apt update && sudo apt full-upgrade`
 - Enable I2C: add `dtparam=i2c_arm=on` to `/boot/firmware/config.txt`, reboot, check with
-  `sudo i2cdetect -y 1` (BNO085 at `0x4a`).
+  `sudo i2cdetect -y 1` (BNO055 at `0x28`).
 - Groups for serial and I2C: `sudo usermod -aG dialout,i2c $USER`
 
 ## 2. ROS 2 Jazzy
@@ -26,7 +26,7 @@ sudo rosdep init && rosdep update
 git clone https://github.com/chriremm/mcdog.git ~/mcdog && cd ~/mcdog
 # the robot is a dedicated device, so installing into the system Python is fine:
 pip3 install --break-system-packages -e "python[policy]"
-pip3 install --break-system-packages adafruit-circuitpython-bno08x adafruit-blinka
+pip3 install --break-system-packages adafruit-circuitpython-bno055 adafruit-blinka
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths ros2 --ignore-src -y --skip-keys "joint_state_publisher_gui rviz2"
 cd ros2 && colcon build --symlink-install
@@ -74,7 +74,7 @@ Whole stack without hardware (laptop): `ros2 launch mcdog_bringup robot.launch.p
 | Node | Publishes | Subscribes | Services |
 |---|---|---|---|
 | `servo_bridge` | `/joint_states`, `/diagnostics` | `/joint_commands` | `~/enable` (SetBool) |
-| `imu_bno085` | `/imu/data` | | |
+| `imu_bno055` | `/imu/data` | | |
 | `policy_node` | `/joint_commands`, `~/mode` | `/joint_states`, `/imu/data`, `/cmd_vel` | `~/stand`, `~/walk`, `~/sit`, `~/stop` |
 | `joy_modes` | | `/joy` | calls `policy_node/*` |
 | `robot_state_publisher` | `/tf`, `/robot_description` | `/joint_states` | |

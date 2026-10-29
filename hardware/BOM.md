@@ -12,7 +12,7 @@ optional items. Links are examples, not endorsements.
 | 1 | USB bus servo adapter: Waveshare Bus Servo Adapter (A) or Feetech FE-URT-1 | half-duplex TTL, 1 Mbit/s |
 | 1 | Raspberry Pi 5, 4 GB + Active Cooler | |
 | 1 | microSD 32 GB A2 | Ubuntu 24.04 Server (arm64) |
-| 1 | BNO085 IMU breakout (Adafruit 4754) + STEMMA QT cable | I2C |
+| 1 | BNO055 IMU breakout (e.g. Adafruit 4646) + STEMMA QT cable | I2C 0x28 (or UART) |
 | 2 | LiPo 3S 1300 mAh ≥ 50C, XT60, max 75 × 35 × 25 mm | one spare |
 | 1 | 5 V / 5 A buck converter (e.g. Pololu D36V50F5) | Pi 5 power |
 | 1 | blade fuse holder + 15 A fuse | right after the battery |

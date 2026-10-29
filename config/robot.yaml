@@ -76,11 +76,13 @@ poses:
   crouch: {HAA: 0.0, HFE: 1.10, KFE: -2.20}    # low, used to sit down / stand up
 
 imu:
-  model: BNO085
+  model: BNO055
   frame: imu_link
-  i2c_bus: 1
-  i2c_address: 0x4A
-  rate: 100                # Hz
+  interface: i2c           # i2c | uart (UART if I2C clock stretching causes read errors)
+  i2c_address: 0x28        # 0x29 with ADR pulled high
+  uart_port: /dev/ttyAMA0  # only for interface: uart
+  mode: IMUPLUS            # accel + gyro fusion, no magnetometer (servo magnets disturb it)
+  rate: 100                # Hz (BNO055 fusion output rate)
   # Pose of imu_link in base_link. Mount the board flat with its x axis
   # pointing forward, then only xyz changes.
   xyz: [0.0, 0.0, 0.016]

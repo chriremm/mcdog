@@ -1,7 +1,7 @@
 """Run the robot: stand up, walk with the RL policy, sit down.
 
 Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
-            /imu/data     (sensor_msgs/Imu)          from imu_bno085
+            /imu/data     (sensor_msgs/Imu)          from imu_bno055
             /cmd_vel      (geometry_msgs/Twist)      from teleop / nav
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
             ~/mode          (std_msgs/String)

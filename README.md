@@ -24,7 +24,7 @@ locomotion learned in Isaac Lab and run with ROS 2.**
 | Actuators | 12 × Feetech **STS3215 C018 (12 V, 30 kg·cm)** on one serial bus, 3 DoF per leg (HAA / HFE / KFE) |
 | Range of motion | HAA ±45°, HFE ±90°, KFE ±135° (from the CAD export) |
 | Frame | all load-bearing parts printed in PLA, every joint supported on both sides of the servo (horn + idler) |
-| Brain | Raspberry Pi 5, BNO085 IMU, USB servo bus adapter, 3S LiPo |
+| Brain | Raspberry Pi 5, BNO055 IMU, USB servo bus adapter, 3S LiPo |
 | Software | `mcdog-servo` CLI for setup and calibration · ROS 2 Jazzy driver and controller · Isaac Lab RL tasks → ONNX policy on the Pi |
 
 ## Repository layout
@@ -107,7 +107,7 @@ flowchart LR
     DESC --> RSP[robot_state_publisher]
     CTRL -->|/joint_commands| DRV[mcdog_driver<br/>servo_bridge]
     DRV -->|/joint_states| CTRL
-    IMU[imu_bno085] -->|/imu/data| CTRL
+    IMU[imu_bno055] -->|/imu/data| CTRL
     DRV <-->|STS protocol 1 Mbit/s| SERVOS[12 × STS3215]
 ```
 

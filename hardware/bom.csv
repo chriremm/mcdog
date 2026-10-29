@@ -4,7 +4,7 @@ actuation,USB serial bus servo adapter (TTL half duplex),1,8.00,Waveshare Bus Se
 compute,Raspberry Pi 5 (4 GB),1,65.00,raspberrypi.com resellers,8 GB is not needed for the policy
 compute,Raspberry Pi 5 Active Cooler,1,6.00,official,
 compute,microSD card 32 GB A2,1,10.00,SanDisk Extreme / Samsung Pro,Ubuntu 24.04 Server
-sensing,BNO085 9-DoF IMU breakout,1,25.00,Adafruit 4754,I2C 0x4A; mount flat in the body with x forward
+sensing,BNO055 9-DoF IMU breakout,1,35.00,Adafruit 4646,I2C 0x28 (or UART); mount flat in the body with x forward
 sensing,STEMMA QT / Qwiic to female jumper cable,1,1.50,Adafruit 4397,IMU to Pi GPIO
 power,LiPo 3S 1300 mAh >= 50C XT60,2,20.00,any RC brand,"75 x 35 x 25 mm max (battery bay), one spare"
 power,LiPo balance charger 3S,1,40.00,ISDT / ToolkitRC,

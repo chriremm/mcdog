@@ -3,7 +3,7 @@
 <package format="3">
   <name>mcdog_driver</name>
   <version>0.1.0</version>
-  <description>Hardware nodes of the mcdog quadruped: STS3215 servo bus bridge and BNO085 IMU.</description>
+  <description>Hardware nodes of the mcdog quadruped: STS3215 servo bus bridge and BNO055 IMU.</description>
   <maintainer email="cremmelberge@student.ethz.ch">Christian Remmelberger</maintainer>
   <license>Apache-2.0</license>
 

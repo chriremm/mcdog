@@ -13,7 +13,7 @@ flowchart LR
     PB -->|leg RF| RF1[4 RF_HAA] --> RF2[5 RF_HFE] --> RF3[6 RF_KFE]
     PB -->|leg LH| LH1[7 LH_HAA] --> LH2[8 LH_HFE] --> LH3[9 LH_KFE]
     PB -->|leg RH| RH1[10 RH_HAA] --> RH2[11 RH_HFE] --> RH3[12 RH_KFE]
-    PI ---|I2C| IMU[BNO085]
+    PI ---|I2C| IMU[BNO055]
 ```
 
 ## Power
@@ -40,18 +40,19 @@ flowchart LR
 |---|---|---|
 | USB-C | 5 V / 5 A | buck converter |
 | USB-A | USB | bus servo adapter |
-| 1 | 3V3 | BNO085 VIN |
-| 3 (GPIO2) | SDA | BNO085 SDA |
-| 5 (GPIO3) | SCL | BNO085 SCL |
-| 6 | GND | BNO085 GND |
+| 1 | 3V3 | BNO055 VIN |
+| 3 (GPIO2) | SDA | BNO055 SDA |
+| 5 (GPIO3) | SCL | BNO055 SCL |
+| 6 | GND | BNO055 GND |
 
-Enable I2C (`dtparam=i2c_arm=on` in `/boot/firmware/config.txt`). The BNO085 uses I2C
-clock stretching. If reads fail, set `dtparam=i2c_arm_baudrate=400000`, or wire the
-IMU in UART-RVC mode.
+Enable I2C (`dtparam=i2c_arm=on` in `/boot/firmware/config.txt`). The BNO055 uses I2C
+clock stretching, which some Raspberry Pi I2C controllers handle badly. If reads fail, try a
+lower bus speed (`dtparam=i2c_arm_baudrate=50000`) or use UART: PS1 pin high on the breakout,
+BNO055 TX/RX to Pi GPIO15/GPIO14 (RXD/TXD), `imu.interface: uart` in `config/robot.yaml`.
 
 ## IMU mounting
 
-Mount the BNO085 flat on the electronics plate, **x arrow forward, z up**, close to the
+Mount the BNO055 flat on the electronics plate, **x arrow forward, z up**, close to the
 body center. Enter the position in `config/robot.yaml → imu.xyz`. If it has to be rotated,
 enter that in `imu.rpy`. The policy only uses the gyro and the gravity direction.
 

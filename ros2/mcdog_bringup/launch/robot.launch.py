@@ -35,7 +35,7 @@ def generate_launch_description():
         Node(package="mcdog_driver", executable="servo_bridge", name="servo_bridge", output="screen",
              parameters=[{"config": text("config"), "calibration": text("calibration"), "port": text("port"),
                           "virtual": ParameterValue(arg("virtual"), value_type=bool)}]),
-        Node(package="mcdog_driver", executable="imu_bno085", name="imu_bno085", output="screen",
+        Node(package="mcdog_driver", executable="imu_bno055", name="imu_bno055", output="screen",
              parameters=[{"config": text("config"), "fake": ParameterValue(arg("virtual"), value_type=bool)}]),
         Node(package="mcdog_control", executable="policy_node", name="policy_node", output="screen",
              parameters=[{"config": text("config"), "deploy": text("deploy"), "policy": text("policy")}]),
