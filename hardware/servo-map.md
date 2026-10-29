@@ -20,7 +20,7 @@ Label every servo with **ID and joint name** while running `mcdog-servo assign`.
 
 - **Sign**: `q_servo = sign · q_urdf`. All horns point inward (toward the body or the leg
   center) and the cable plugs outward, so mirrored joints have opposite signs. The values
-  come from the design (`model/generator/params.py → SERVO_SIGN`). `mcdog-servo verify-signs`
+  come from the horn orientation of the design (all horns inward). `mcdog-servo verify-signs`
   checks them on the real robot and fixes them in the calibration file.
 - **Chain per leg**: distribution board → HAA → HFE → KFE.
 - **Zero pose** (q = 0): all legs straight down. Before mounting a horn, center the

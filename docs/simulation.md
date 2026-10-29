@@ -13,7 +13,7 @@ Step by step, including the conda environment and the RTX 50xx notes:
 conda create -n mcdog_lab python=3.11 -y && conda activate mcdog_lab
 pip install "isaacsim[all,extscache]==5.*" --extra-index-url https://pypi.nvidia.com
 git clone https://github.com/isaac-sim/IsaacLab.git && (cd IsaacLab && ./isaaclab.sh --install)
-pip install -e "mcdog/python[dev,plot]" -e mcdog/sim/isaaclab
+pip install -e "mcdog/python[dev,plot,sim]" -e mcdog/sim/isaaclab
 ```
 
 The commands below use `./isaaclab.sh -p` (source install of Isaac Lab). With the pip
@@ -39,26 +39,89 @@ What the policy sees and does (sim-to-real by design):
 | commands | vx −0.3…0.4 m/s, vy ±0.2 m/s, wz ±0.8 rad/s (conservative start, raise once it walks) |
 | rewards | Isaac Lab locomotion set (velocity tracking, air time, orientation, smoothness) + mcdog terms: larger torque penalty for small servos, joint speed, deviation from the stand pose, stand still at zero command, base height (flat) |
 
-## Workflow
+## Your first training run
+
+All commands from the **repository root** with the Isaac environment active
+(`conda activate mcdog_lab`, see [setup-workstation.md](setup-workstation.md)). Logs and
+checkpoints are written to `logs/` in the current directory.
+
+**1. Up to date and imported?**
 
 ```bash
-# 1. does the asset stand? (after every URDF import)
-./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/check_asset.py --headless
-
-# 2. train (~1500 iterations flat, 4096 envs: about 20-40 min on an RTX 4090)
-./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
-
-# 3. watch it and export policy.onnx + deploy.yaml
-./isaaclab.sh -p /path/to/mcdog/sim/isaaclab/scripts/play.py --task Mcdog-Velocity-Flat-Play-v0
-
-# resume / fine-tune on rough terrain
-./isaaclab.sh -p .../train.py --task Mcdog-Velocity-Rough-v0 --headless --resume --load_run <run>
+git pull
+python tools/import_urdf.py --check-only      # 0 error(s)? If model/ changed: run it without --check-only
 ```
 
-Logs: `logs/rsl_rl/mcdog_flat/<date>/` (TensorBoard: `tensorboard --logdir logs/rsl_rl`).
-Export: `logs/rsl_rl/mcdog_flat/<date>/exported/{policy.onnx, deploy.yaml}`.
+**2. Does the robot stand?** First in MuJoCo (seconds, no GPU), then in Isaac Lab:
 
-Training numbers in this guide are expectations, not measurements. Please report yours.
+```bash
+python sim/mujoco/stand_test.py                          # must end with "OK - the model stands"
+python sim/isaaclab/scripts/check_asset.py --headless    # must end with "[mcdog] OK - ready to train"
+```
+
+`check_asset.py` prints joints, bodies and masses. Check that there are 12 joints and four
+`*_foot` bodies. The first Isaac start takes several minutes (caches).
+
+**3. Train on flat ground**
+
+```bash
+python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-v0 --headless
+```
+
+Defaults: 4096 parallel robots, 1500 iterations. Lower `--num_envs 2048` on GPUs with < 12 GB.
+For a quick test of the whole chain: `--max_iterations 50`.
+
+**4. Watch the training** (second terminal): `tensorboard --logdir logs/rsl_rl`
+
+| Curve | Good sign |
+|---|---|
+| `Train/mean_episode_length` | rises toward 1000 (= 20 s without falling) |
+| `Episode_Reward/track_lin_vel_xy_exp` | rises, ≥ ~1.0 tracks the commands well (weight 1.5) |
+| `Episode_Termination/base_contact` | falls toward 0 |
+| penalty terms (`dof_torques_l2`, `action_rate_l2`, …) | stay small compared to the tracking rewards |
+
+**5. Look at it and export**
+
+```bash
+python sim/isaaclab/scripts/play.py --task Mcdog-Velocity-Flat-Play-v0      # latest run, with viewer
+```
+
+This also writes `logs/rsl_rl/mcdog_flat/<run>/exported/policy.onnx` and `deploy.yaml`,
+the two files the robot needs ([deployment.md](deployment.md)). Pick another run with
+`--load_run <folder name>`.
+
+**6. Next steps**
+
+```bash
+# rough terrain, starting from the flat policy
+python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Rough-v0 --headless --resume --load_run <flat run>
+```
+
+With a source install of Isaac Lab, prefix every `python` with `<path-to-IsaacLab>/isaaclab.sh -p`.
+
+### When it does not learn
+
+| What you see | What to do |
+|---|---|
+| episode length stays short, robot falls at once | `check_asset.py` / `stand_test.py` first: masses, collisions, stand pose |
+| stands still, does not start walking | penalties too strong: halve `dof_torques_l2` or `stand_still` in `rough_env_cfg.py` |
+| hectic trotting, jitter | `action_rate_l2` to −0.05 |
+| drags its feet | `feet_air_time` weight up (0.5) |
+| odd knee posture | `joint_deviation_all` to −0.05 |
+| `CUDA out of memory` | `--num_envs 2048` or 1024 |
+
+Report your curves and numbers in an issue. The training times here are expectations, not measurements.
+
+## MuJoCo
+
+`sim/mujoco/mcdog.xml` is generated together with the URDF (`tools/import_urdf.py`) and has a
+position actuator per joint with the servo gains and torque limit, IMU sensors and a `stand`
+keyframe. Use it for quick checks without a GPU:
+
+```bash
+python sim/mujoco/stand_test.py --view         # stand test with viewer
+python -m mujoco.viewer --mjcf sim/mujoco/scene.xml   # free play: actuator sliders in the right panel
+```
 
 ## What deploy.yaml contains
 
@@ -67,7 +130,7 @@ default pose, action scale and clip, control dt, the observation terms with thei
 dimensions/scales/clips, command ranges and the actuator gains. `play.py` refuses to export
 an observation the robot cannot produce.
 
-## Tuning hints for a 2 kg robot
+## Tuning hints for a small robot
 
 - Foot air time threshold is 0.25 s (default 0.5 s is for large robots).
 - If it walks on its knees or splays the legs, increase `joint_deviation_haa` / `flat_orientation_l2`.

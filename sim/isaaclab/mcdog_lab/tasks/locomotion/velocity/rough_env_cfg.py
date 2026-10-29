@@ -1,4 +1,4 @@
-"""Velocity tracking on rough terrain, scaled down to a 2 kg, 0.18 m tall robot.
+"""Velocity tracking on rough terrain, scaled down to a ~1.4 kg robot standing ~0.16 m tall.
 
 Built on Isaac Lab's ``LocomotionVelocityRoughEnvCfg`` (same as ANYmal / Go1).
 Sim-to-real choices:

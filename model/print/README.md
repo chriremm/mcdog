@@ -1,7 +1,7 @@
 # Print files
 
 - `3mf/`: ready-to-slice plates (PrusaSlicer / Bambu Studio / OrcaSlicer) including settings.
-- `stl/`: single parts (optional). The generator writes them to `model/generator/cad_out/parts/`.
+- `stl/`: single parts for other slicers (optional, export them from `model/cad/`).
 
 | Plate | Content (going by the file name, check in the slicer) |
 |---|---|

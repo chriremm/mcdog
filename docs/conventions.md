@@ -1,6 +1,6 @@
 # Conventions
 
-Every tool in this repository (generator, import, Isaac Lab, ROS 2, servo tools) relies
+Every tool in this repository (import, Isaac Lab, MuJoCo, ROS 2, servo tools) relies
 on these conventions. Do not deviate without updating all of them.
 
 ## Units
@@ -10,7 +10,7 @@ command line. Files always use radians.
 
 ## Frames (REP-103 / REP-105)
 
-- `base_link`: center of the body tray. **+x forward, +y left, +z up.**
+- `base_link`: body frame from the CAD (centered, at the bottom of the body tray). **+x forward, +y left, +z up.**
 - At the zero pose every link frame is **parallel to `base_link`** (all joint `rpy = 0`)
   and lies on its joint axis, in the mid-plane of the servo case.
 - `imu_link`: fixed to `base_link`, pose in `config/robot.yaml → imu`.
@@ -41,7 +41,7 @@ uses HAA = 0 and the same HFE/KFE on all legs, and an outward splay is +HAA left
 ## Zero pose and stand pose
 
 - **Zero** (q = 0): all legs straight down. This is the calibration pose.
-- **Stand**: HAA 0, HFE +0.70, KFE −1.40 rad (≈ 0.18 m body height), knees pointing
+- **Stand**: HAA 0, HFE +0.70, KFE −1.40 rad (`base_link` ≈ 0.16 m above ground), knees pointing
   backward. This is also the RL default pose.
 - Poses are defined in `config/robot.yaml → poses`.
 
