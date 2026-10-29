@@ -9,7 +9,7 @@ plain git). Unzip them in place; the unzipped `.step` files are in `.gitignore`.
 | File | Part | Source | Kind |
 |---|---|---|---|
 | `sts3215.step` | Feetech STS3215 servo | Feetech | vendor model |
-| `raspberry_pi_5_reference_v1.1.obj` | Raspberry Pi 5 | [Printables 637328](https://www.printables.com/model/637328-raspberry-pi-5-reference-model) "Raspberry Pi 5 Reference Model" V1.1, **CC BY-SA 4.0**, see [License](#license) | third-party model, mesh (OBJ), 85 × 56 mm board, 0.35 MB |
+| `raspberry_pi_5.step` | Raspberry Pi 5 | official model from the [Raspberry Pi Product Information Portal](https://pip.raspberrypi.com/categories/892-raspberry-pi-5) ("rpi-5 3D STEP"), **MIT**, see [License](#license) | vendor model |
 | `waveshare_bus_servo_driver_hat_a.step.zip` | Waveshare Bus Servo Driver HAT (A) | [Waveshare wiki](https://www.waveshare.com/wiki/Bus_Servo_Driver_HAT_(A)) | vendor model, 64 MB |
 | `waveshare_bus_servo_adapter_a.step.zip` | Waveshare Bus Servo Adapter (A) | [Waveshare wiki](https://www.waveshare.com/wiki/Bus_Servo_Adapter_(A)) | vendor model, 27 MB |
 | `MR126ZZ_6x12x4.step` | ball bearing MR126ZZ | ISO 6 × 12 × 4 mm, origin at the center, axis z | envelope |
@@ -26,12 +26,9 @@ No CAD yet for: the third-party Pi 5 heatsink, XT60 connectors, the inline fuse 
 
 The files here are not all under the repository license.
 
-- `raspberry_pi_5_reference_v1.1.obj`: "Raspberry Pi 5 Reference Model" by Katastrophic (@Katastrophic_279072) on
-  [Printables](https://www.printables.com/model/637328-raspberry-pi-5-reference-model),
-  licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
-  Unchanged from the download, except for the file name. Its `.mtl` material file is not
-  included. The author notes that it is a rough model and positions can be off by a
-  couple of millimeters. Anyone sharing a modified version must credit the author and use
-  the same license.
+- Raspberry Pi 5 model: © Raspberry Pi Ltd, MIT license, from the
+  [Raspberry Pi Product Information Portal](https://pip.raspberrypi.com/categories/892-raspberry-pi-5).
+  The license text and disclaimer are in `raspberry_pi_5_LICENSE.txt` and must stay with the
+  model. Raspberry Pi provides it for guidance only, without a guarantee of accuracy.
 - Waveshare and Feetech models: from the vendors' download pages, see the table above.
 - Envelope models: made for this project, under the repository license.
