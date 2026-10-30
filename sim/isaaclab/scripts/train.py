@@ -20,6 +20,10 @@ parser.add_argument("--run_name", default="", help="suffix of the log directory"
 parser.add_argument("--resume", action="store_true")
 parser.add_argument("--load_run", default=".*", help="run directory regex when resuming")
 parser.add_argument("--checkpoint", default="model_.*.pt", help="checkpoint regex when resuming")
+parser.add_argument("--logger", choices=["tensorboard", "wandb"], default=None,
+                    help="default: the agent config (tensorboard). wandb also writes the TensorBoard files")
+parser.add_argument("--wandb_project", default="mcdog",
+                    help="W&B project; kept separate from rsl_rl's default 'isaaclab'")
 AppLauncher.add_app_launcher_args(parser)
 args_cli, hydra_args = parser.parse_known_args()
 sys.argv = [sys.argv[0]] + hydra_args
@@ -56,6 +60,13 @@ def main():
     log_dir = os.path.join(root, datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
                            + (f"_{args_cli.run_name}" if args_cli.run_name else ""))
     print(f"[mcdog] logging to {log_dir}")
+    if args_cli.logger:
+        agent_cfg.logger = args_cli.logger
+    if agent_cfg.logger == "wandb":
+        agent_cfg.wandb_project = args_cli.wandb_project
+        os.environ.setdefault("WANDB_RUN_GROUP", agent_cfg.experiment_name)  # one group per task
+        os.environ.setdefault("WANDB_DIR", os.path.abspath("logs"))         # keep wandb/ out of the repo root
+        print(f"[mcdog] W&B project {agent_cfg.wandb_project}, group {os.environ['WANDB_RUN_GROUP']}")
 
     env = gym.make(args_cli.task, cfg=env_cfg)
     try:

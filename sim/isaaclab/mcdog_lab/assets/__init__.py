@@ -1,1 +1,1 @@
-from .mcdog import MCDOG_CFG  # noqa: F401
+from .mcdog import MCDOG_CFG, actuator_cfg  # noqa: F401

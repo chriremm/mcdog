@@ -1,5 +1,10 @@
 from isaaclab.utils import configclass
-from isaaclab_rl.rsl_rl import RslRlOnPolicyRunnerCfg, RslRlPpoActorCriticCfg, RslRlPpoAlgorithmCfg
+from isaaclab_rl.rsl_rl import (
+    RslRlOnPolicyRunnerCfg,
+    RslRlPpoActorCriticCfg,
+    RslRlPpoActorCriticRecurrentCfg,
+    RslRlPpoAlgorithmCfg,
+)
 
 
 @configclass
@@ -38,3 +43,28 @@ class McdogFlatPPORunnerCfg(McdogRoughPPORunnerCfg):
         super().__post_init__()
         self.max_iterations = 1500
         self.experiment_name = "mcdog_flat"
+
+
+@configclass
+class McdogFlatFastPPORunnerCfg(McdogRoughPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.max_iterations = 3000  # the speed curriculum needs time to climb
+        self.experiment_name = "mcdog_flat_fast"
+
+
+@configclass
+class McdogFlatFastGruPPORunnerCfg(McdogFlatFastPPORunnerCfg):
+    """GRU memory in front of a smaller MLP; the policy keeps a hidden state between steps."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.policy = RslRlPpoActorCriticRecurrentCfg(
+            init_noise_std=1.0,
+            actor_hidden_dims=[128, 64],
+            critic_hidden_dims=[256, 128],
+            activation="elu",
+            rnn_type="gru",
+            rnn_hidden_dim=128,
+            rnn_num_layers=1,
+        )

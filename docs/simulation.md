@@ -25,6 +25,8 @@ install above, plain `python` inside the environment does the same:
 | Task | Terrain | Use |
 |---|---|---|
 | `Mcdog-Velocity-Flat-v0` | plane | **start here**, first robot policy |
+| `Mcdog-Velocity-Flat-Fast-Asym-v0` | plane | faster walking (speed curriculum up to 1 m/s), push recovery while standing, servo delay + torque-speed curve, critic with privileged base velocity. Train with `--max_iterations 4000` |
+| `Mcdog-Velocity-Flat-Fast{,-Hist,-Gru}-v0` | plane | same as Fast-Asym with a plain critic / observation history / GRU memory (comparison variants; Hist and Gru need runtime changes before deployment) |
 | `Mcdog-Velocity-Rough-v0` | scaled-down stairs, boxes, noise, slopes, curriculum | robustness |
 | `...-Play-v0` | same, 50 robots, no pushes, no noise | evaluation / export |
 
