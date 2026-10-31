@@ -8,6 +8,16 @@ _ENTRY = "isaaclab.envs:ManagerBasedRLEnv"
 for name, env_cfg, ppo_cfg in (
     ("Mcdog-Velocity-Flat-v0", "flat_env_cfg:McdogFlatEnvCfg", "McdogFlatPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Play-v0", "flat_env_cfg:McdogFlatEnvCfg_PLAY", "McdogFlatPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-v0", "fast_env_cfg:McdogFlatFastEnvCfg", "McdogFlatFastPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-Play-v0", "fast_env_cfg:McdogFlatFastEnvCfg_PLAY", "McdogFlatFastPPORunnerCfg"),
+    # architecture variants of the fast task
+    ("Mcdog-Velocity-Flat-Fast-Asym-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg", "McdogFlatFastPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-Asym-Play-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg_PLAY", "McdogFlatFastPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-Hist-v0", "fast_env_cfg:McdogFlatFastHistEnvCfg", "McdogFlatFastPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-Hist-Play-v0", "fast_env_cfg:McdogFlatFastHistEnvCfg_PLAY", "McdogFlatFastPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-Gru-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg", "McdogFlatFastGruPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Fast-Gru-Play-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg_PLAY",
+     "McdogFlatFastGruPPORunnerCfg"),
     ("Mcdog-Velocity-Rough-v0", "rough_env_cfg:McdogRoughEnvCfg", "McdogRoughPPORunnerCfg"),
     ("Mcdog-Velocity-Rough-Play-v0", "rough_env_cfg:McdogRoughEnvCfg_PLAY", "McdogRoughPPORunnerCfg"),
 ):

@@ -92,7 +92,7 @@ imu:
 # Actuator model used in simulation. Keep it in sync with what you measure
 # with `mcdog-sysid` (docs/sim2real.md).
 actuator:
-  sim_model: dc_motor      # dc_motor (torque-speed curve) | delayed_pd (random 0..latency command delay)
+  sim_model: dc_motor      # dc_motor (torque-speed curve) | delayed_pd (random 0..latency command delay) | delayed_dc_motor (both)
   stiffness: 8.0           # N*m/rad  (PD gain kp in sim)
   damping: 0.25            # N*m*s/rad
   armature: 0.005          # kg*m^2, reflected rotor inertia (gear ratio ~345)
