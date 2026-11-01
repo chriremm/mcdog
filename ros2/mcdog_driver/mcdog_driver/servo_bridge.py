@@ -23,6 +23,7 @@ from std_srvs.srv import SetBool
 
 from mcdog.config import load_config
 from mcdog.servo import Robot, ServoBus
+from mcdog.servo.temperature import TemperatureFilter
 from mcdog.servo.virtual import VirtualSerial, VirtualServo
 
 
@@ -55,6 +56,8 @@ class ServoBridge(Node):
         self.target_stamp = 0.0
         self.bus_errors = 0
         self.last_state = None
+        self.temp_filter = TemperatureFilter()  # median: Present_Temperature has single glitches
+        self.temperature = None
         self.safety = self.cfg.safety
 
         self.pub_js = self.create_publisher(JointState, "joint_states", qos_profile_sensor_data)
@@ -96,20 +99,22 @@ class ServoBridge(Node):
             self.get_logger().error(f"bus error: {e}", throttle_duration_sec=1.0)
             return
         self.last_state = s
+        self.temperature = self.temp_filter.update(s.temperature)
         msg = JointState()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.name = s.names
         msg.position, msg.velocity, msg.effort = s.position.tolist(), s.velocity.tolist(), s.effort.tolist()
         self.pub_js.publish(msg)
 
-        if self.enabled and s.temperature.max() >= self.safety["max_temperature"]:
-            hot = [n for n, t in zip(s.names, s.temperature) if t >= self.safety["max_temperature"]]
+        temp = self.temperature
+        if self.enabled and self.temp_filter.full and temp.max() >= self.safety["max_temperature"]:
+            hot = [f"{n} {t:.0f} C" for n, t in zip(s.names, temp) if t >= self.safety["max_temperature"]]
             self.get_logger().error(f"over temperature on {hot} - torque OFF")
             self.robot.torque(False)
             self.enabled = False
 
     def publish_diagnostics(self):
-        s = self.last_state
+        s, temp = self.last_state, self.temperature
         arr = DiagnosticArray()
         arr.header.stamp = self.get_clock().now().to_msg()
         if s is None:
@@ -118,7 +123,7 @@ class ServoBridge(Node):
         else:
             for i, n in enumerate(s.names):
                 level, msg = DiagnosticStatus.OK, "ok"
-                if s.temperature[i] >= self.safety["max_temperature"] - 5:
+                if temp[i] >= self.safety["max_temperature"] - 5:
                     level, msg = DiagnosticStatus.WARN, "hot"
                 if s.voltage[i] <= self.safety["min_voltage"]:
                     level, msg = DiagnosticStatus.ERROR, "low voltage - charge the battery"
@@ -128,7 +133,7 @@ class ServoBridge(Node):
                 arr.status.append(DiagnosticStatus(
                     name=f"mcdog/servo/{n}", level=level, message=msg, hardware_id=f"sts3215-id{self.cfg.joint(n).id}",
                     values=[KeyValue(key="voltage", value=f"{s.voltage[i]:.1f}"),
-                            KeyValue(key="temperature", value=f"{s.temperature[i]:.0f}"),
+                            KeyValue(key="temperature", value=f"{temp[i]:.0f}"),
                             KeyValue(key="torque_enabled", value=str(self.enabled))]))
         self.pub_diag.publish(arr)
 

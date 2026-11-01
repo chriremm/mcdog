@@ -7,24 +7,16 @@ from __future__ import annotations
 
 import json
 import time
-from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from ..servo.robot import Robot
+from ..servo.temperature import TemperatureFilter, median_filter
 from . import signals
 
 COLUMNS = ("t", "q_cmd", "q", "dq", "tau", "voltage", "temperature")
-TEMPERATURE_WINDOW = 9  # samples; the servo reports glitches (up to 150 degC at ~30 degC) in bursts of up to 3
-
-
-def median_filter(x: np.ndarray, n: int = TEMPERATURE_WINDOW) -> np.ndarray:
-    """Running median over ``n`` samples (centred, shorter at the ends): removes isolated outliers."""
-    x = np.asarray(x, dtype=float)
-    h = n // 2
-    return np.array([np.median(x[max(0, i - h): i + h + 1]) for i in range(len(x))])
 
 
 @dataclass
@@ -94,7 +86,7 @@ def record(robot: Robot, joint: str, signal: str, duration: float, rate: float =
                          f"[{j.lower:.2f}, {j.upper:.2f}]")
 
     rows = []
-    temps: deque[float] = deque(maxlen=TEMPERATURE_WINDOW)
+    temp_filter = TemperatureFilter()
     stopped = None
     t0 = time.monotonic()
     for ts, off in zip(t_sig, offset):
@@ -105,10 +97,9 @@ def record(robot: Robot, joint: str, signal: str, duration: float, rate: float =
         s = robot.read_state([j])
         rows.append((time.monotonic() - t0, q_cmd, s.position[0], s.velocity[0], s.effort[0],
                      s.voltage[0], s.temperature[0]))
-        temps.append(s.temperature[0])
-        # median, so one glitched reading does not abort the recording
-        if len(temps) == temps.maxlen and np.median(temps) >= cfg.safety["max_temperature"]:
-            stopped = f"temperature {np.median(temps):.0f} C at t = {rows[-1][0]:.2f} s"
+        temp = temp_filter.update(s.temperature)[0]  # a glitched reading does not abort the recording
+        if temp_filter.full and temp >= cfg.safety["max_temperature"]:
+            stopped = f"temperature {temp:.0f} C at t = {rows[-1][0]:.2f} s"
             break
     robot.move_to({joint: q0}, duration=0.5)
     robot.torque(False, [joint])

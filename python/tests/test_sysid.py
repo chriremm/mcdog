@@ -94,3 +94,15 @@ def test_record_stops_on_sustained_temperature_only(tmp_path):
     servo.temperature = cfg.safety["max_temperature"] + 5
     rec = record(robot, "LF_KFE", "step", 0.3, 100.0, q0=-0.5, settle=0.05, amplitude=0.1)
     assert rec.meta["stopped"].startswith("temperature") and len(rec.t) == 9
+
+
+def test_live_temperature_filter_ignores_glitch_bursts():
+    from mcdog.servo.temperature import TemperatureFilter
+
+    f = TemperatureFilter(9)
+    readings = [31, 31, 150, 82, 31, 31, 31, 128, 31, 31, 31]  # bursts as seen on the RH leg
+    out = [f.update(np.array([t, 30.0]))[0] for t in readings]
+    assert f.full and max(out[4:]) == 31.0
+    for _ in range(9):  # a real rise comes through after half the window
+        last = f.update(np.array([75.0, 30.0]))
+    assert last[0] == 75.0 and last[1] == 30.0

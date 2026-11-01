@@ -33,6 +33,7 @@ from . import calibration as C
 from . import registers as R
 from .bus import ServoBus
 from .robot import Robot, TorqueJumpError, tick_limits
+from .temperature import TemperatureFilter
 from .virtual import VirtualSerial, VirtualServo
 
 MOTION_HINT = {
@@ -319,18 +320,20 @@ def cmd_range_test(args) -> None:
 def cmd_monitor(args) -> None:
     cfg, bus = _open(args)
     robot = Robot(cfg, bus)
+    temp_filter = TemperatureFilter()
     widths = (7, 4, 8, 8, 7, 6, 6, 6)
     try:
         while True:
             s = robot.read_state()
+            temp = temp_filter.update(s.temperature)  # median: the servo reports single glitches
             amps = robot.currents()
             lines = [_fmt_row(("joint", "id", "q[deg]", "dq[d/s]", "tau[Nm]", "I[A]", "V", "degC"), widths)]
             for i, j in enumerate(cfg.joints):
-                warn = " !" if s.temperature[i] >= cfg.safety["max_temperature"] or \
+                warn = " !" if temp[i] >= cfg.safety["max_temperature"] or \
                     s.voltage[i] <= cfg.safety["min_voltage"] else ""
                 lines.append(_fmt_row((j.name, j.id, f"{math.degrees(s.position[i]):.1f}",
                                        f"{math.degrees(s.velocity[i]):.0f}", f"{s.effort[i]:.2f}",
-                                       f"{amps[i]:.2f}", f"{s.voltage[i]:.1f}", f"{s.temperature[i]:.0f}"),
+                                       f"{amps[i]:.2f}", f"{s.voltage[i]:.1f}", f"{temp[i]:.0f}"),
                                       widths) + warn)
             lines.append(f"total current {amps.sum():.2f} A")
             sys.stdout.write("\x1b[H\x1b[2J" + "\n".join(lines) + "\n")

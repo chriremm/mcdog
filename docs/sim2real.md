@@ -140,9 +140,9 @@ joints lagging ~100 ms behind their targets. Still to do: the other legs (servo 
 
 The servo's temperature reading has glitches (up to 150 °C reported while the servo stayed
 at 31-32 °C, single samples or bursts of up to 3). The CSV keeps the raw values;
-`mcdog-sysid` uses a running median over 9 samples (`Recording.temperature_filtered`) for the
-`T max` in the summary and for the over-temperature stop, so a glitch neither shows up as a
-hot servo nor aborts a recording.
+`mcdog-sysid`, `mcdog-servo monitor` and the ROS servo bridge use a running median over 9
+samples (`mcdog.servo.temperature`) for what they show and for the over-temperature stop, so a
+glitch neither shows up as a hot servo nor switches the torque off.
 
 ## Deployment checklist
 
