@@ -51,6 +51,7 @@ class PolicyNode(Node):
         else:
             self.get_logger().warn("no deploy.yaml given: stand/sit only")
         self.ctrl = Controller(self.cfg, spec, policy, max_tilt=math.radians(p("max_tilt_deg")))
+        self.policy_uses_imu = spec is not None and spec.uses_imu
         self.cmd_ranges = None
         if spec is not None:
             import yaml
@@ -103,8 +104,11 @@ class PolicyNode(Node):
     def _make_handler(self, name):
         def handler(_req, resp):
             if name == "walk" and not self.have_imu:
-                resp.success, resp.message = False, "no IMU data on imu/data"
-                return resp
+                if self.policy_uses_imu:
+                    resp.success, resp.message = False, "no IMU data on imu/data"
+                    return resp
+                # a policy without IMU inputs walks anyway, but the tilt check sees no tilt
+                self.get_logger().warn("no IMU data: walking without fall detection (max_tilt_deg)")
             resp.success, resp.message = self.ctrl.request(name)
             self.get_logger().info(resp.message)
             return resp

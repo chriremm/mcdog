@@ -39,7 +39,7 @@ servo:
     max_voltage: 14.0      # V. Full 3S LiPo is 12.6 V - check the C018 datasheet
     min_voltage: 9.5       # V. 3.2 V/cell on 3S
     max_torque: 1000       # 0..1000 (= 100 %)
-    p_coefficient: 64      # factory 32 (measured too soft: kp ~3.6 N*m/rad); lower = softer joint, see docs/sim2real.md
+    p_coefficient: 32      # factory default. 64 made the servos hunt / shake on the robot (2026-11-01) for only ~15 % more kp; lower = softer, see docs/sim2real.md
     d_coefficient: 32
     i_coefficient: 0
 
@@ -52,18 +52,19 @@ safety:
 
 # Joint order here is the canonical order (ROS /joint_states, logs, CSVs).
 # Bus IDs: legs in order LF, RF, LH, RH, joints in order HAA, HFE, KFE.
-# sign: q_servo = sign * q_urdf (+ calibration). Derived from the horn
-# orientation of an earlier design (all horns point inward). NOT yet confirmed for
-# the current CAD model: run `mcdog-servo verify-signs` on the robot
+# sign: q_servo = sign * q_urdf (+ calibration). First derived from the horn orientation
+# of an earlier design; checked on the first build (2026-11-01, verify-signs / mirror):
+# all HFE signs were flipped (left legs +1, right legs -1), HAA and KFE were right.
+# Not yet confirmed: LH_HFE, LH_KFE. Run `mcdog-servo verify-signs` on every build
 joints:
   - {name: LF_HAA, id: 1,  sign: -1}
-  - {name: LF_HFE, id: 2,  sign: -1}
+  - {name: LF_HFE, id: 2,  sign: 1}    # confirmed on hardware
   - {name: LF_KFE, id: 3,  sign: -1}
   - {name: RF_HAA, id: 4,  sign: -1}
-  - {name: RF_HFE, id: 5,  sign: 1}
+  - {name: RF_HFE, id: 5,  sign: -1}   # confirmed on hardware
   - {name: RF_KFE, id: 6,  sign: 1}
   - {name: LH_HAA, id: 7,  sign: 1}
-  - {name: LH_HFE, id: 8,  sign: -1}
+  - {name: LH_HFE, id: 8,  sign: 1}    # expected (all other HFE were flipped), not yet confirmed
   - {name: LH_KFE, id: 9,  sign: -1}
   - {name: RH_HAA, id: 10, sign: 1}
   - {name: RH_HFE, id: 11, sign: -1}   # confirmed on hardware

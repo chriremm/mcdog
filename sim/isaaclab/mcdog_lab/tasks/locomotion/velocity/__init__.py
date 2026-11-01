@@ -8,6 +8,8 @@ _ENTRY = "isaaclab.envs:ManagerBasedRLEnv"
 for name, env_cfg, ppo_cfg in (
     ("Mcdog-Velocity-Flat-v0", "flat_env_cfg:McdogFlatEnvCfg", "McdogFlatPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Play-v0", "flat_env_cfg:McdogFlatEnvCfg_PLAY", "McdogFlatPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-NoImu-v0", "flat_env_cfg:McdogFlatNoImuEnvCfg", "McdogFlatNoImuPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-NoImu-Play-v0", "flat_env_cfg:McdogFlatNoImuEnvCfg_PLAY", "McdogFlatNoImuPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Fast-v0", "fast_env_cfg:McdogFlatFastEnvCfg", "McdogFlatFastPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Fast-Play-v0", "fast_env_cfg:McdogFlatFastEnvCfg_PLAY", "McdogFlatFastPPORunnerCfg"),
     # architecture variants of the fast task

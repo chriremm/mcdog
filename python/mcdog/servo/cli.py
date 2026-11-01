@@ -24,14 +24,14 @@ import signal
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
-
-import numpy as np
 
 from ..config import RobotConfig, load_config, repo_root, save_calibration
 from . import calibration as C
 from . import registers as R
 from .bus import ServoBus
+from .protocol import ProtocolError, TimeoutError_
 from .robot import Robot, TorqueJumpError, tick_limits
 from .temperature import TemperatureFilter
 from .virtual import VirtualSerial, VirtualServo
@@ -262,11 +262,13 @@ def cmd_verify_signs(args) -> None:
                 j.sign = -j.sign
                 C.write_position_limits(bus, j, ticks_per_rev=robot.tpr)
                 changed = True
-                print(f"  sign of {j.name} flipped to {j.sign:+d}")
+                # saved right away, so an abort (Ctrl-C, power off) does not lose the answers so far
+                save_calibration(cfg, args.calibration)
+                print(f"  sign of {j.name} flipped to {j.sign:+d} (saved)")
             break
         robot.torque(False, [j.name])
     if changed:
-        print(f"wrote {save_calibration(cfg, args.calibration)}. Update config/robot.yaml signs too "
+        print(f"wrote {cfg.calibration_path}. Update config/robot.yaml signs too "
               "if this robot is the reference build.")
     else:
         print("all signs confirmed")
@@ -350,9 +352,10 @@ def cmd_mirror(args) -> None:
 
     Default: torque off, move the legs by hand and watch the model follow. If a joint
     turns the other way than in the model, its sign is wrong (``verify-signs``).
-    ``--control``: the actuator sliders (right panel, "Control") drive the real joints,
-    rate limited to ``--speed`` and at ``--torque-limit``. Torque goes off when the
-    window closes."""
+    ``--control``: the actuator sliders (right panel, "Control") drive the real joints at
+    ``--torque-limit``. The goal goes straight to the servos, which ramp to it with their own
+    speed / acceleration profile (``--speed``, ``--accel``): smooth, unlike stepping the goal
+    from here at the loop rate. Torque goes off when the window closes."""
     import mujoco
     from mujoco import viewer as mj_viewer
 
@@ -369,20 +372,23 @@ def cmd_mirror(args) -> None:
         m.actuator_ctrlrange[a] = (robot.clamp(j.name, j.lower), robot.clamp(j.name, j.upper))
     q = robot.read_state().position
     d.ctrl[act] = q  # sliders start where the joints are, nothing jumps
-    target = q.copy()
     if args.control:
         robot.set_torque_limit(args.torque_limit)
-        robot.set_profile(0, 0)  # no servo-internal ramp, --speed is the only limit
+        tick = robot.tpr / (2 * math.pi)
+        robot.set_profile(velocity=max(1, min(32767, round(args.speed * tick))),  # tick/s
+                          acceleration=max(1, min(254, round(args.accel * tick / 100))))  # 100 tick/s^2
         robot.torque(True)
         print(f"CONTROL {', '.join(cfg.joint_names)}: drag the sliders in the right panel (Control). "
-              f"Torque {args.torque_limit:.0%}, max {math.degrees(args.speed):.0f} deg/s. "
-              "Close the window to stop (torque OFF).")
+              f"Torque {args.torque_limit:.0%}, max {math.degrees(args.speed):.0f} deg/s, "
+              f"{math.degrees(args.accel):.0f} deg/s^2. Close the window to stop (torque OFF).")
     else:
         robot.torque(False)
         print(f"MIRROR {', '.join(cfg.joint_names)}: torque OFF, move the legs by hand. Close the window to stop.")
     dt = 1.0 / args.rate
     stop = []  # Ctrl+C ends the loop like closing the window; an exception would hang the viewer thread
     signal.signal(signal.SIGINT, lambda *_: stop.append(True))
+    code = 1
+    bad = bus_errors = 0
     try:
         with mj_viewer.launch_passive(m, d) as v:
             while v.is_running() and not stop:
@@ -390,9 +396,17 @@ def cmd_mirror(args) -> None:
                 if args.control:
                     with v.lock():
                         goal = d.ctrl[act].copy()
-                    target += np.clip(goal - target, -args.speed * dt, args.speed * dt)
-                    robot.command(dict(zip(cfg.joint_names, target.tolist())))
-                s = robot.read_state()
+                    robot.command(dict(zip(cfg.joint_names, goal.tolist())))
+                try:
+                    s = robot.read_state()
+                    bad = 0
+                except (ProtocolError, TimeoutError_) as e:
+                    # single corrupted replies happen (noise on the bus): skip, stop only if it persists
+                    bad, bus_errors = bad + 1, bus_errors + 1
+                    print(f"bus error ({bad} in a row, {bus_errors} total): {e}", file=sys.stderr)
+                    if bad >= 5:
+                        raise
+                    continue
                 with v.lock():
                     d.qpos[qadr] = s.position
                     if not args.control:
@@ -404,13 +418,22 @@ def cmd_mirror(args) -> None:
                 v.set_texts((None, None, "\n".join(cfg.joint_names), "\n".join(lines)))
                 v.sync()
                 time.sleep(max(0.0, dt - (time.monotonic() - t0)))
+    except Exception:  # noqa: BLE001 - os._exit below would swallow it
+        traceback.print_exc()
+        code = 1
+    else:
+        code = 0
     finally:
         if args.control:
-            robot.torque(False)
-            print("torque OFF")
+            try:
+                robot.torque(False)
+                print("torque OFF")
+            except Exception as e:  # noqa: BLE001
+                print(f"could not switch the torque off: {e} - cut the servo power", file=sys.stderr)
         # the MuJoCo viewer can hang or segfault at interpreter shutdown (seen on Wayland)
         sys.stdout.flush()
-        os._exit(0)
+        sys.stderr.flush()
+        os._exit(code)
 
 
 def cmd_torque(args) -> None:
@@ -503,6 +526,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--control", action="store_true", help="the sliders in MuJoCo drive the real joints")
     sp.add_argument("--speed", type=float, default=1.0,
                     help="--control: max joint speed in rad/s (the STS3215 does ~5 at 12 V)")
+    sp.add_argument("--accel", type=float, default=10.0,
+                    help="--control: joint acceleration in rad/s^2 (servo profile, max ~39)")
     sp.add_argument("--torque-limit", type=float, default=0.35, help="--control: fraction of max torque")
     sp.add_argument("--force", action="store_true", help="run without calibration")
     sp = add("torque", cmd_torque, "torque on/off")

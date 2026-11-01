@@ -46,6 +46,13 @@ class McdogFlatPPORunnerCfg(McdogRoughPPORunnerCfg):
 
 
 @configclass
+class McdogFlatNoImuPPORunnerCfg(McdogFlatPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.experiment_name = "mcdog_flat_noimu"
+
+
+@configclass
 class McdogFlatFastPPORunnerCfg(McdogRoughPPORunnerCfg):
     def __post_init__(self):
         super().__post_init__()
