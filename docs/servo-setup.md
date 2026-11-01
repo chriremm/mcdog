@@ -29,10 +29,66 @@ The full control table: `python/mcdog/servo/registers.py`, live values: `mcdog-s
 | `calibrate [joints]` | zero pose → homing offsets + angle limits → `config/calibration.yaml` |
 | `verify-signs [joints]` | move every joint +15°, you confirm the direction, wrong signs are fixed |
 | `range-test [joints]` | slow sweep through 80 % of each range at 35 % torque, detects blocking |
-| `monitor` | live table: angle, speed, torque, voltage, temperature |
+| `monitor` | live table: angle, speed, torque estimate, motor current, voltage, temperature |
 | `torque on/off [joints]`, `move <joint> <deg>`, `pose <name>` | manual control |
 
 Joint selections accept names (`LF_KFE`), legs (`LF`), types (`KFE`) or IDs (`3`).
+
+## One leg at a time
+
+The robot does not have to be complete. Every command that works on joints only uses the
+servos that answer, and says so (`note: 3/12 servos answer, working with LF_HAA, …`).
+Calibrating a leg later keeps the calibration of the legs done before.
+
+Example: only the left front leg is built, servos still brand new (all ID 1).
+
+```bash
+# 0. bench supply 12 V, current limit ~3 A; adapter / HAT bus port on USB
+mcdog-servo scan --all-bauds          # new servos answer as ID 1 at 1 Mbit/s
+
+# 1. IDs: connect ONE servo at a time (unplug the chain), the wizard asks for each joint
+mcdog-servo assign LF                 # LF_HAA -> 1, LF_HFE -> 2, LF_KFE -> 3, EEPROM defaults
+
+# 2. reconnect the chain, all three should answer
+mcdog-servo scan                      # ids 1, 2, 3
+
+# 3. zero pose: hold the leg straight down (HAA 0), then
+mcdog-servo calibrate LF
+
+# 4. directions, range, live values (leg hanging free!)
+mcdog-servo verify-signs LF
+mcdog-servo range-test LF --base-pose zero
+mcdog-servo monitor
+mcdog-servo move LF_KFE -45           # single moves
+mcdog-sysid suite LF_KFE --q0 -45     # actuator identification for the simulation
+```
+
+`--base-pose zero` keeps the other joints of the leg straight while one joint sweeps.
+The horns do not have to be mounted at exactly the center tick: the homing offset can
+compensate any mounting angle. Mounting near the center (`mcdog-servo center`) only keeps the
+offset small. Try the whole sequence without hardware: add `--virtual --virtual-legs LF`.
+
+## Motor current and current-based calibration
+
+The STS3215 reports its motor current (`Present_Current`, 6.5 mA per unit, shown in
+`mcdog-servo monitor` in A) and a load estimate (`Present_Load`, 0.1 % of maximum, shown as
+`tau[Nm]`). Both are servo-internal estimates, good for plausibility, protection and
+system identification, not a precise torque sensor.
+
+**Calibrating with the current (hard-stop homing)** would work like this: drive each joint
+slowly with a low torque limit against a mechanical end stop, detect the current/load rise,
+and set the zero from the known angle of that stop. It is **not the default here** because:
+
+- the encoder is absolute (12 bit, single turn): the zero only has to be found **once** per
+  servo and stays in the EEPROM through power cycles; there is no drift to re-home,
+- it needs a defined, stiff end stop per joint with a known angle in the CAD, while the joint
+  limits in the URDF are motion limits, not physical stops,
+- pressing printed PLA parts against a stop repeatedly costs accuracy (the parts flex, a few
+  degrees at 20-30 % torque) and wears the parts.
+
+The zero-pose calibration with the leg held straight (ideally with a printed jig) is simpler and
+at least as accurate. Hard-stop homing becomes worthwhile if the robot gets real end stops,
+e.g. to re-check the calibration automatically after a horn slipped.
 
 ## Calibration in detail
 

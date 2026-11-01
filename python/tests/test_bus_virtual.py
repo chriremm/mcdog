@@ -73,3 +73,32 @@ def test_robot_moves_and_reads(tmp_path):
             break
         time.sleep(0.02)
     assert err < 0.02
+
+
+def test_one_leg_only_and_calibration_merge(tmp_path):
+    """A partly built robot: commands work on the servos that answer, and calibrating
+    a second leg later keeps the first leg's calibration."""
+    from mcdog.config import save_calibration
+    from mcdog.servo import calibration as C
+
+    cal = tmp_path / "cal.yaml"
+    for leg, ids in (("LF", (1, 2, 3)), ("RF", (4, 5, 6))):
+        cfg = load_config(calibration=cal)
+        bus = ServoBus(VirtualSerial.with_ids(ids), timeout=0.01)
+        present = [j.id for j in cfg.joints if bus.ping(j.id)]
+        cfg.restrict(present)
+        assert [j.leg for j in cfg.joints] == [leg] * 3
+        assert set(cfg.pose("stand")) == set(cfg.joint_names)
+        for j in cfg.joints:
+            C.calibrate_zero(bus, j)
+        save_calibration(cfg, cal)
+    full = load_config(calibration=cal)
+    assert [j.calibrated for j in full.joints] == [True] * 6 + [False] * 6
+
+
+def test_motor_current_reading(tmp_path):
+    cfg = load_config(calibration=tmp_path / "none.yaml")
+    bus = ServoBus(VirtualSerial.with_ids(cfg.ids), timeout=0.01)
+    robot = Robot(cfg, bus)
+    amps = robot.currents()
+    assert amps.shape == (12,) and (amps >= 0).all()

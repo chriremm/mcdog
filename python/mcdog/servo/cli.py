@@ -49,7 +49,9 @@ def _ask(prompt: str, args, default: str = "y") -> str:
 _OPEN_BUSES: list[tuple[ServoBus, list[int]]] = []  # for the Ctrl-C torque-off in main()
 
 
-def _open(args) -> tuple[RobotConfig, ServoBus]:
+def _open(args, detect: bool = True) -> tuple[RobotConfig, ServoBus]:
+    """Load the config and open the bus. With ``detect`` the joint list is reduced to the
+    servos that answer, so single legs can be set up and tested before the robot is complete."""
     if args.virtual and not args.calibration:
         # never touch the real robot's calibration from a simulated session
         args.calibration = str(Path(tempfile.gettempdir()) / "mcdog_virtual_calibration.yaml")
@@ -60,8 +62,11 @@ def _open(args) -> tuple[RobotConfig, ServoBus]:
     if args.virtual:
         rng = random.Random(0)  # same "assembly errors" in every run
         servos = []
+        legs = {leg.strip().upper() for leg in (getattr(args, "virtual_legs", None) or "").split(",") if leg.strip()}
         for j in cfg.joints:
             s = VirtualServo(j.id, shaft_tick=2048 + rng.randint(-150, 150))
+            if legs and j.leg not in legs:
+                continue
             if j.calibrated:  # restore what a previous virtual run wrote to the EEPROM
                 lo, hi = tick_limits(j)
                 s.set("HOMING_OFFSET", j.homing_offset)
@@ -72,6 +77,17 @@ def _open(args) -> tuple[RobotConfig, ServoBus]:
     else:
         bus = ServoBus(args.port or cfg.bus["port"], args.baud or int(cfg.bus["baudrate"]),
                        float(cfg.bus.get("timeout", 0.02)))
+    if detect:
+        timeout, bus.timeout = bus.timeout, 0.005
+        present = [j.id for j in cfg.joints if bus.ping(j.id)]
+        bus.timeout = timeout
+        if not present:
+            sys.exit("no configured servo answers - power on? right port? IDs assigned? (mcdog-servo scan)")
+        if len(present) < len(cfg.joints):
+            missing = [j.name for j in cfg.joints if j.id not in present]
+            cfg.restrict(present)
+            print(f"note: {len(present)}/{len(present) + len(missing)} servos answer, working with "
+                  f"{', '.join(cfg.joint_names)}", file=sys.stderr)
     _OPEN_BUSES.append((bus, cfg.ids))
     return cfg, bus
 
@@ -104,7 +120,7 @@ def _fmt_row(cols, widths):
 
 # --------------------------------------------------------------------------- commands
 def cmd_scan(args) -> None:
-    cfg, bus = _open(args)
+    cfg, bus = _open(args, detect=False)
     bauds = list(R.BAUD_RATES) if args.all_bauds else [args.baud or int(cfg.bus["baudrate"])]
     for baud in bauds:
         if not args.virtual and hasattr(bus.ser, "baudrate"):
@@ -121,12 +137,12 @@ def cmd_scan(args) -> None:
 
 
 def cmd_ping(args) -> None:
-    _, bus = _open(args)
+    _, bus = _open(args, detect=False)
     sys.exit(0 if bus.ping(args.id) else f"servo {args.id} does not answer")
 
 
 def cmd_dump(args) -> None:
-    _, bus = _open(args)
+    _, bus = _open(args, detect=False)
     for reg in R.REGISTERS.values():
         try:
             v = bus.read(args.id, reg)
@@ -136,7 +152,7 @@ def cmd_dump(args) -> None:
 
 
 def cmd_set_id(args) -> None:
-    _, bus = _open(args)
+    _, bus = _open(args, detect=False)
     if not bus.ping(args.old):
         sys.exit(f"servo {args.old} does not answer")
     if bus.ping(args.new):
@@ -146,7 +162,7 @@ def cmd_set_id(args) -> None:
 
 
 def cmd_set_baud(args) -> None:
-    _, bus = _open(args)
+    _, bus = _open(args, detect=False)
     code = R.BAUD_RATES[args.rate]
     bus.write_eeprom(args.id, {"BAUD_RATE": code})
     print(f"servo {args.id}: baud rate {args.rate} (code {code}). Reconnect at the new rate.")
@@ -161,7 +177,7 @@ def cmd_configure(args) -> None:
 
 def cmd_center(args) -> None:
     """Drive servos to the middle of their range so the horn can be mounted at q = 0."""
-    cfg, bus = _open(args)
+    cfg, bus = _open(args, detect=False)
     ids = args.ids or cfg.ids
     for sid in ids:
         C.reset_limits(bus, sid)
@@ -177,7 +193,7 @@ def cmd_center(args) -> None:
 
 def cmd_assign(args) -> None:
     """Interactive: give every new servo its joint id, EEPROM defaults and center it."""
-    cfg, bus = _open(args)
+    cfg, bus = _open(args, detect=False)
     for j in _select(cfg, args.joints):
         if args.virtual:  # simulate "plug in the next brand-new servo"
             bus.ser.servos = [VirtualServo(1)]
@@ -301,17 +317,20 @@ def cmd_range_test(args) -> None:
 def cmd_monitor(args) -> None:
     cfg, bus = _open(args)
     robot = Robot(cfg, bus)
-    widths = (7, 4, 8, 8, 7, 6, 6)
+    widths = (7, 4, 8, 8, 7, 6, 6, 6)
     try:
         while True:
             s = robot.read_state()
-            lines = [_fmt_row(("joint", "id", "q[deg]", "dq[d/s]", "tau[Nm]", "V", "degC"), widths)]
+            amps = robot.currents()
+            lines = [_fmt_row(("joint", "id", "q[deg]", "dq[d/s]", "tau[Nm]", "I[A]", "V", "degC"), widths)]
             for i, j in enumerate(cfg.joints):
                 warn = " !" if s.temperature[i] >= cfg.safety["max_temperature"] or \
                     s.voltage[i] <= cfg.safety["min_voltage"] else ""
                 lines.append(_fmt_row((j.name, j.id, f"{math.degrees(s.position[i]):.1f}",
                                        f"{math.degrees(s.velocity[i]):.0f}", f"{s.effort[i]:.2f}",
-                                       f"{s.voltage[i]:.1f}", f"{s.temperature[i]:.0f}"), widths) + warn)
+                                       f"{amps[i]:.2f}", f"{s.voltage[i]:.1f}", f"{s.temperature[i]:.0f}"),
+                                      widths) + warn)
+            lines.append(f"total current {amps.sum():.2f} A")
             sys.stdout.write("\x1b[H\x1b[2J" + "\n".join(lines) + "\n")
             sys.stdout.flush()
             if args.once:
@@ -361,6 +380,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", help="serial port (default: bus.port from robot.yaml)")
     p.add_argument("--baud", type=int, help="baud rate (default: bus.baudrate from robot.yaml)")
     p.add_argument("--virtual", action="store_true", help="use simulated servos, no hardware")
+    p.add_argument("--virtual-legs", metavar="LEGS",
+                   help="with --virtual: simulate only these legs, e.g. LF or LF,RF (a partly built robot)")
     p.add_argument("--yes", action="store_true", help="answer prompts with the default (scripts/tests)")
     sub = p.add_subparsers(dest="cmd", required=True)
 

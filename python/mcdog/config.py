@@ -99,6 +99,13 @@ class RobotConfig:
     def is_calibrated(self) -> bool:
         return all(j.calibrated for j in self.joints)
 
+    def restrict(self, ids) -> None:
+        """Keep only the joints whose servo ids are in ``ids`` (e.g. one assembled leg)."""
+        ids = set(ids)
+        self.joints = [j for j in self.joints if j.id in ids]
+        names = set(self.joint_names)
+        self.poses = {k: {n: v for n, v in p.items() if n in names} for k, p in self.poses.items()}
+
 
 def expand_pose(spec: dict, joint_names: list[str]) -> dict[str, float]:
     """``{HAA: 0, HFE: 0.7, LF_KFE: -1.3}`` -> one value per joint (full names win)."""
@@ -164,14 +171,20 @@ def load_config(path: str | Path | None = None, calibration: str | Path | None =
 
 
 def save_calibration(cfg: RobotConfig, path: str | Path | None = None) -> Path:
+    """Write the calibration of ``cfg.joints``; joints already in the file but not in
+    ``cfg`` (e.g. other legs when only one leg is connected) are kept."""
     path = Path(path or cfg.calibration_path or default_calibration_path())
+    joints = {}
+    if path.is_file():
+        joints = (yaml.safe_load(path.read_text()) or {}).get("joints") or {}
+    for j in cfg.joints:
+        if j.calibrated:
+            joints[j.name] = {"id": j.id, "sign": j.sign, "homing_offset": j.homing_offset, "zero_tick": j.zero_tick}
+    order = [n for n in (jj["name"] for jj in cfg.raw["joints"]) if n in joints]
     data = {
         "calibrated_at": _dt.datetime.now().isoformat(timespec="seconds"),
         "robot": cfg.raw.get("robot", "mcdog"),
-        "joints": {
-            j.name: {"id": j.id, "sign": j.sign, "homing_offset": j.homing_offset, "zero_tick": j.zero_tick}
-            for j in cfg.joints
-        },
+        "joints": {n: joints[n] for n in order},
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     header = "# Written by `mcdog-servo calibrate`. Belongs to ONE physical robot.\n"

@@ -14,6 +14,7 @@ from .bus import ServoBus
 from .protocol import decode_sm
 
 TWO_PI = 2.0 * math.pi
+CURRENT_UNIT = 0.0065  # A per Present_Current unit
 
 
 def ticks_to_rad(tick: float, j: JointConfig, ticks_per_rev: int = 4096) -> float:
@@ -71,6 +72,12 @@ class Robot:
             volt[i] = d[6] / 10.0
             temp[i] = d[7]
         return JointState([j.name for j in joints], pos, vel, eff, volt, temp, time.monotonic())
+
+    def currents(self, joints: list[JointConfig] | None = None) -> np.ndarray:
+        """Motor current per joint in A (Present_Current, 6.5 mA per unit)."""
+        joints = joints or self.cfg.joints
+        raw = self.bus.sync_read("PRESENT_CURRENT", [j.id for j in joints])
+        return np.array([abs(raw[j.id]) * CURRENT_UNIT for j in joints])
 
     # -------------------------------------------------------------- command
     def clamp(self, name: str, q: float) -> float:

@@ -88,8 +88,13 @@ def cmd_suite(args):
         path = rec.save(out_dir / f"{name}.csv")
         print(f"{path}: {_summary(rec)}")
         if name == "step":
+            try:
+                metrics = step_metrics(rec)
+            except ValueError as e:  # e.g. --time-scale so small that the step never happened
+                print(f"   no step metrics: {e}")
+                continue
             print("   " + ", ".join(f"{k} {v*1e3:.0f} ms" if k.startswith(("dead", "t")) else f"{k} {v:.2f}"
-                                    for k, v in step_metrics(rec).items()))
+                                    for k, v in metrics.items()))
 
 
 def cmd_frf(args):
@@ -207,6 +212,7 @@ def build_parser():
     p.add_argument("--port")
     p.add_argument("--baud", type=int)
     p.add_argument("--virtual", action="store_true")
+    p.add_argument("--virtual-legs", metavar="LEGS", help="with --virtual: only these legs, e.g. LF")
     p.add_argument("--force", action="store_true", help="allow uncalibrated robot")
     sub = p.add_subparsers(dest="cmd", required=True)
 
