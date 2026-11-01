@@ -59,7 +59,8 @@ def _summary(rec: Recording) -> str:
     err = np.degrees(rec.q - rec.q_cmd)
     return (f"{len(rec.t)} samples at {rec.rate:.0f} Hz, |err| max {np.abs(err).max():.1f} deg, "
             f"rms {np.sqrt(np.mean(err**2)):.2f} deg, |tau| max {np.abs(rec.tau).max():.2f} Nm, "
-            f"T max {rec.temperature.max():.0f} C")
+            f"T max {rec.temperature_filtered.max():.0f} C"
+            + (f"  STOPPED: {rec.meta['stopped']}" if rec.meta.get("stopped") else ""))
 
 
 # ----------------------------------------------------------------------------- commands

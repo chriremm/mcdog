@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from mcdog.sysid import SIGNALS, ServoModel, fit_model, frequency_response, generate, step_metrics
-from mcdog.sysid.recording import Recording
+from mcdog.sysid.recording import Recording, median_filter
 
 
 @pytest.mark.parametrize("name", sorted(SIGNALS))
@@ -68,3 +68,29 @@ def test_recording_roundtrip(tmp_path):
     p = rec.save(tmp_path / "x.csv")
     r2 = Recording.load(p)
     assert np.allclose(r2.q, rec.q, atol=1e-5) and r2.meta["signal"] == "sine"
+
+
+def test_temperature_glitches_are_filtered():
+    T = np.full(200, 31.0)
+    T[[20, 21, 90, 150]] = [150, 82, 128, 67]  # isolated glitches as seen on the RH leg
+    T[180:] = 33.0
+    f = median_filter(T)
+    assert f.max() == 33.0 and f[0] == 31.0 and len(f) == len(T)
+
+
+def test_record_stops_on_sustained_temperature_only(tmp_path):
+    from mcdog.config import load_config
+    from mcdog.servo.bus import ServoBus
+    from mcdog.servo.robot import Robot
+    from mcdog.servo.virtual import VirtualSerial, VirtualServo
+    from mcdog.sysid.recording import record
+
+    cfg = load_config(calibration=tmp_path / "none.yaml")
+    cfg.restrict([3])
+    servo = VirtualServo(3)
+    robot = Robot(cfg, ServoBus(VirtualSerial([servo]), timeout=0.01))
+    rec = record(robot, "LF_KFE", "step", 0.3, 100.0, q0=-0.5, settle=0.05, amplitude=0.1)
+    assert "stopped" not in rec.meta and len(rec.t) == 30
+    servo.temperature = cfg.safety["max_temperature"] + 5
+    rec = record(robot, "LF_KFE", "step", 0.3, 100.0, q0=-0.5, settle=0.05, amplitude=0.1)
+    assert rec.meta["stopped"].startswith("temperature") and len(rec.t) == 9

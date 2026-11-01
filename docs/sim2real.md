@@ -138,8 +138,11 @@ Comparison with other projects: SO-101 arm models with the same servo use armatu
 joints lagging ~100 ms behind their targets. Still to do: the other legs (servo spread), a
 `sysid_replay.py` check in Isaac Lab, and a measurement under load (leg on the ground).
 
-The temperature column has single-sample glitches (up to 150 °C reported while the servo
-stayed at 30-48 °C): look at the median, not the maximum `T max` in the summary line.
+The servo's temperature reading has glitches (up to 150 °C reported while the servo stayed
+at 31-32 °C, single samples or bursts of up to 3). The CSV keeps the raw values;
+`mcdog-sysid` uses a running median over 9 samples (`Recording.temperature_filtered`) for the
+`T max` in the summary and for the over-temperature stop, so a glitch neither shows up as a
+hot servo nor aborts a recording.
 
 ## Deployment checklist
 
