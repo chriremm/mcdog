@@ -34,23 +34,27 @@ fixes:
   fixed_to_revolute: true
 
 # ------------------------------------------------------------------------- limits
-# Used when the export has no limits (exporters write 0..0). Set override: true
-# to always use these values. Collision-checked values of the v1 design.
+# Used when the export has no limits (exporters write 0..0). override: true uses these
+# values for every joint, a list of joint names only for those joints.
+# Collision-checked values of the v1 design, except the knees (below).
 joint_limits:
-  override: false
+  # knees: +-175 deg (CAD export: +-135). The robot sits with the hind knees at ~170 deg and
+  # has to stand up from there (2026-11-02). The encoder reads one turn, +-180 deg around
+  # the zero pose, so keep a few degrees to the wrap.
+  override: [LF_KFE, RF_KFE, LH_KFE, RH_KFE]
   values:
     LF_HAA: [-1.4661, 1.5708]
     LF_HFE: [-2.2515, 2.3038]
-    LF_KFE: [-2.5133, 2.5133]
+    LF_KFE: [-3.0543, 3.0543]
     RF_HAA: [-1.5708, 1.4661]
     RF_HFE: [-2.2515, 2.3038]
-    RF_KFE: [-2.5133, 2.5133]
+    RF_KFE: [-3.0543, 3.0543]
     LH_HAA: [-1.4661, 1.5708]
     LH_HFE: [-2.3038, 2.2515]
-    LH_KFE: [-2.5133, 2.5133]
+    LH_KFE: [-3.0543, 3.0543]
     RH_HAA: [-1.5708, 1.4661]
     RH_HFE: [-2.3038, 2.2515]
-    RH_KFE: [-2.5133, 2.5133]
+    RH_KFE: [-3.0543, 3.0543]
 
 # ------------------------------------------------------------------------- feet
 # The foot ball is part of the shank mesh. The import adds a small fixed

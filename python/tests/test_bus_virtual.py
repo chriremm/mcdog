@@ -149,3 +149,24 @@ def test_torque_on_refuses_joint_outside_limits(tmp_path):
     with pytest.raises(TorqueJumpError, match="outside their angle limits"):
         robot.torque(True)
     assert robot.bus.read(3, "TORQUE_ENABLE") == 0
+
+
+def test_supply_percent_and_warnings():
+    import io
+
+    from mcdog.servo.supply import SupplyMonitor, lipo_percent
+
+    assert lipo_percent(12.6) == 100 and lipo_percent(9.0) == 0 and 25 < lipo_percent(11.4) < 35
+    out = io.StringIO()
+    mon = SupplyMonitor(warn=11.1, stop=10.0, every=0.0, out=out)
+    for _ in range(5):
+        mon.update([12.0, 11.9])
+    assert out.getvalue() == ""
+    mon.update([9.6, 12.0])  # one sagging reading is not enough (median)
+    assert out.getvalue() == ""
+    for _ in range(9):
+        mon.update([10.8, 11.0])
+    assert "battery low" in out.getvalue()
+    for _ in range(9):
+        mon.update([9.8, 9.9])
+    assert "STOP" in out.getvalue()

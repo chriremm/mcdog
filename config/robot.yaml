@@ -46,6 +46,7 @@ servo:
 safety:
   max_temperature: 65      # degC, software stops the robot below the servo cut-off
   min_voltage: 10.0        # V, warn + stop (3.33 V/cell)
+  low_voltage: 11.1        # V, "battery low" warning in the servo tools (3S ~15 %)
   command_timeout: 0.25    # s without a command -> hold position
   test_torque_limit: 0.35  # fraction of max torque used by test/calibration moves
   soft_limit_margin: 0.05  # rad kept away from the URDF limits when commanding

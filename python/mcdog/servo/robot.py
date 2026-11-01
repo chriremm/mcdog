@@ -12,6 +12,7 @@ from ..config import JointConfig, RobotConfig
 from . import registers as R
 from .bus import ServoBus
 from .protocol import decode_sm
+from .supply import SupplyMonitor
 
 TWO_PI = 2.0 * math.pi
 CURRENT_UNIT = 0.0065  # A per Present_Current unit
@@ -61,6 +62,10 @@ class Robot:
         self.stall = float(cfg.servo["stall_torque"])
         self.load_fs = float(cfg.servo.get("load_full_scale", 1000))
         self.margin = float(cfg.safety.get("soft_limit_margin", 0.0))
+        # low-voltage warnings on stderr from every read_state (the ROS bridge sets this to None
+        # and reports the voltage in /diagnostics instead)
+        self.supply: SupplyMonitor | None = SupplyMonitor(
+            warn=float(cfg.safety.get("low_voltage", 11.1)), stop=float(cfg.safety["min_voltage"]))
 
     # ---------------------------------------------------------------- state
     def read_state(self, joints: list[JointConfig] | None = None) -> JointState:
@@ -75,6 +80,8 @@ class Robot:
             eff[i] = j.sign * decode_sm(d[4:6], 10) / self.load_fs * self.stall
             volt[i] = d[6] / 10.0
             temp[i] = d[7]
+        if self.supply is not None:
+            self.supply.update(volt)
         return JointState([j.name for j in joints], pos, vel, eff, volt, temp, time.monotonic())
 
     def currents(self, joints: list[JointConfig] | None = None) -> np.ndarray:

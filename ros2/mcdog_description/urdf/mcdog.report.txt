@@ -1,8 +1,8 @@
 import model/export/urdf/assembly.urdf with model/import.yaml
   ok    renamed 12 link(s) and 12 joint(s)
   ok    flipped axis (+ mirrored limits) of 7 joint(s): RF_HAA, RF_KFE, LF_HAA, LF_HFE, LF_KFE, LH_HFE, LH_KFE
-  ok    position limits: 0 joint(s) from the recipe, the rest from the export
-  ok    effort 2.94 Nm / velocity 4.4 rad/s / friction 0.02 Nm (config/robot.yaml)
+  ok    position limits: 4 joint(s) from the recipe, the rest from the export
+  ok    effort 2.94 Nm / velocity 4.4 rad/s / friction 0.0065 Nm (config/robot.yaml)
   ok    added battery 0.120 kg to base_link
   ok    added electronics 0.100 kg to base_link
   ok    added wiring 0.060 kg to base_link

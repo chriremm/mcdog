@@ -47,6 +47,7 @@ class ServoBridge(Node):
             bus = ServoBus(p("port") or self.cfg.bus["port"], int(self.cfg.bus["baudrate"]),
                            float(self.cfg.bus.get("timeout", 0.02)))
         self.robot = Robot(self.cfg, bus)
+        self.robot.supply = None  # voltage goes to /diagnostics
         self.robot.torque(False)
         self.robot.set_torque_limit(float(p("torque_limit")))
         self.robot.set_profile(0, 0)

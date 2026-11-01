@@ -33,6 +33,7 @@ from . import registers as R
 from .bus import ServoBus
 from .protocol import ProtocolError, TimeoutError_
 from .robot import Robot, TorqueJumpError, tick_limits
+from .supply import describe
 from .temperature import TemperatureFilter
 from .virtual import VirtualSerial, VirtualServo
 
@@ -94,6 +95,14 @@ def _open(args, detect: bool = True) -> tuple[RobotConfig, ServoBus]:
             cfg.restrict(present)
             print(f"note: {len(present)}/{len(present) + len(missing)} servos answer, working with "
                   f"{', '.join(cfg.joint_names)}", file=sys.stderr)
+    if detect:
+        try:  # every command says what the supply is at
+            volts = min(bus.sync_read("PRESENT_VOLTAGE", cfg.ids).values()) / 10.0
+            low = volts < float(cfg.safety.get("low_voltage", 11.1))
+            print(f"{'WARNING ' if low else ''}supply {describe(volts)}"
+                  + (" - charge the battery" if low else ""), file=sys.stderr)
+        except (ProtocolError, TimeoutError_):
+            pass
     _OPEN_BUSES.append((bus, cfg.ids))
     return cfg, bus
 

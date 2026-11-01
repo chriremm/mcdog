@@ -253,7 +253,7 @@ def set_limits(robot, cfg, spec, rep):
     vel = float(cfg["servo"]["max_velocity"])
     fric = float(cfg.get("actuator", {}).get("friction", 0.0))
     values = (spec or {}).get("values") or {}
-    override = bool((spec or {}).get("override"))
+    override = (spec or {}).get("override")  # true / false, or a list of joint names
     from_recipe = []
     for j in robot.iter("joint"):
         if j.get("type") not in ("revolute", "continuous"):
@@ -262,7 +262,8 @@ def set_limits(robot, cfg, spec, rep):
         if lim is None:
             lim = ET.SubElement(j, "limit")
         lo, hi = float(lim.get("lower", 0)), float(lim.get("upper", 0))
-        if (override or hi <= lo) and j.get("name") in values:
+        forced = j.get("name") in override if isinstance(override, list) else bool(override)
+        if (forced or hi <= lo) and j.get("name") in values:
             lo, hi = values[j.get("name")]
             from_recipe.append(j.get("name"))
         lim.set("lower", f"{lo:.4f}")
