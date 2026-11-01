@@ -3,7 +3,7 @@
 Typical order (details in docs/servo-setup.md)::
 
     mcdog-servo scan                      # what is on the bus?
-    mcdog-servo assign                    # new servos one by one: ID + EEPROM defaults + center
+    mcdog-servo assign                    # new servos one by one: ID + EEPROM defaults
     # mount the horns, assemble the legs
     mcdog-servo calibrate                 # legs straight down -> homing offsets + angle limits
     mcdog-servo verify-signs              # does +q move the way the URDF says?
@@ -192,7 +192,8 @@ def cmd_center(args) -> None:
 
 
 def cmd_assign(args) -> None:
-    """Interactive: give every new servo its joint id, EEPROM defaults and center it."""
+    """Interactive: give every new servo its joint id and EEPROM defaults. Nothing moves,
+    so it is safe on an assembled leg (``center`` is a separate command)."""
     cfg, bus = _open(args, detect=False)
     for j in _select(cfg, args.joints):
         if args.virtual:  # simulate "plug in the next brand-new servo"
@@ -209,13 +210,6 @@ def cmd_assign(args) -> None:
         vals = C.apply_eeprom_defaults(bus, j.id, cfg)
         C.reset_limits(bus, j.id)
         print(f"  id {found[0]} -> {j.id}, EEPROM {vals}")
-        if args.center:
-            bus.write(j.id, "TORQUE_LIMIT", int(1000 * cfg.safety["test_torque_limit"]))
-            bus.write(j.id, "GOAL_POSITION", int(cfg.servo["center_tick"]))
-            bus.write(j.id, "TORQUE_ENABLE", 1)
-            time.sleep(0.5)
-            bus.write(j.id, "TORQUE_ENABLE", 0)
-            print(f"  centered at tick {cfg.servo['center_tick']}")
         print(f"  -> put a label '{j.id} {j.name}' on the servo case")
 
 
@@ -405,10 +399,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("joints", nargs="*", help="joint names, legs (LF), types (KFE) or ids; default all")
     add("center", cmd_center, "hold servos at the center tick to mount the horns").add_argument(
         "ids", nargs="*", type=int)
-    sp = add("assign", cmd_assign, "wizard: new servos one by one -> id, EEPROM defaults, center")
+    sp = add("assign", cmd_assign, "wizard: new servos one by one -> id, EEPROM defaults")
     sp.add_argument("joints", nargs="*")
     sp.add_argument("--max-id", type=int, default=20)
-    sp.add_argument("--no-center", dest="center", action="store_false")
     sp = add("calibrate", cmd_calibrate, "zero pose -> homing offsets + angle limits -> calibration.yaml")
     sp.add_argument("joints", nargs="*")
     for name, fn, help_ in (("verify-signs", cmd_verify_signs, "check the direction of every joint"),

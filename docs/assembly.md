@@ -12,13 +12,13 @@
 ## 1. Servos, before mechanical assembly
 
 ```bash
-mcdog-servo assign            # one servo at a time: id, EEPROM defaults, center
+mcdog-servo assign            # one servo at a time: id, EEPROM defaults
 ```
 
 The wizard asks for each joint in order (LF_HAA = 1 … RH_KFE = 12):
 connect **only that servo**, press Enter. It sets the ID, writes the EEPROM defaults
-(return delay 0, voltage and temperature limits, PID) and moves the shaft to the
-center tick 2048. **Label the servo** with ID and joint name right away.
+(return delay 0, voltage and temperature limits, PID). It does not move the servo.
+**Label the servo** with ID and joint name right away.
 
 ## 2. Horns at the center position
 

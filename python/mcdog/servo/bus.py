@@ -142,19 +142,35 @@ class ServoBus:
     @contextmanager
     def eeprom_unlocked(self, servo_id: int):
         """Unlock EEPROM writes for one servo, lock again afterwards."""
-        self.write(servo_id, "LOCK", 0)
+        self._write_slow(servo_id, "LOCK", 0)
         try:
             yield
         finally:
-            self.write(servo_id, "LOCK", 1)
+            self._write_slow(servo_id, "LOCK", 1)
 
     def write_eeprom(self, servo_id: int, values: Mapping[str, int]) -> None:
         with self.eeprom_unlocked(servo_id):
             for name, v in values.items():
                 if not R.get(name).eeprom:
                     raise ValueError(f"{name} is not an EEPROM register")
-                self.write(servo_id, name, v)
+                self._write_slow(servo_id, name, v)
                 time.sleep(0.01)  # EEPROM write time
+
+    def _write_slow(self, servo_id: int, name: str, value: int, attempts: int = 3) -> None:
+        """Write with a longer timeout and retries: while a servo is still busy
+        storing the previous EEPROM value it may answer late or not at all."""
+        timeout, self.timeout = self.timeout, max(self.timeout, 0.1)
+        try:
+            for i in range(attempts):
+                try:
+                    self.write(servo_id, name, value)
+                    return
+                except TimeoutError_:
+                    if i == attempts - 1:
+                        raise
+                    time.sleep(0.05)
+        finally:
+            self.timeout = timeout
 
     def change_id(self, old_id: int, new_id: int) -> None:
         if not 0 <= new_id < BROADCAST_ID:
@@ -167,7 +183,7 @@ class ServoBus:
             self._receive(None)
         except (TimeoutError_, ProtocolError):
             pass
-        time.sleep(0.02)
-        self.write(new_id, "LOCK", 1)
+        time.sleep(0.05)
+        self._write_slow(new_id, "LOCK", 1)
         if not self.ping(new_id):
             raise ProtocolError(f"servo did not answer on new id {new_id}")

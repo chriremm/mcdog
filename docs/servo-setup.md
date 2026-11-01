@@ -23,7 +23,7 @@ The full control table: `python/mcdog/servo/registers.py`, live values: `mcdog-s
 | `scan [--all-bauds]` | list servos (ID, model, position, voltage) |
 | `ping <id>`, `dump <id>` | check one servo / print its whole control table |
 | `set-id <old> <new>`, `set-baud <id> <rate>` | low-level, only one servo on the bus |
-| `assign [joints]` | wizard for new servos: ID, EEPROM defaults, center |
+| `assign [joints]` | wizard for new servos: ID, EEPROM defaults (nothing moves) |
 | `configure [joints]` | write the EEPROM defaults from `robot.yaml → servo.eeprom` again |
 | `center [ids]` | hold the center tick (2048) to mount the horns |
 | `calibrate [joints]` | zero pose → homing offsets + angle limits → `config/calibration.yaml` |
