@@ -37,6 +37,10 @@ def main():
     env_cfg = parse_env_cfg(TASK, device=args_cli.device, num_envs=args_cli.num_envs)
     env_cfg.events.reset_base.params["pose_range"] = {"x": (0, 0), "y": (0, 0), "yaw": (0, 0)}
     env_cfg.events.reset_robot_joints.params["position_range"] = (1.0, 1.0)
+    # show the masses of the model, not the randomised ones of the training
+    for term in ("add_base_mass", "base_com", "leg_mass", "leg_com"):
+        if getattr(env_cfg.events, term, None) is not None:
+            setattr(env_cfg.events, term, None)
     env_cfg.commands.base_velocity.ranges.lin_vel_x = (0.0, 0.0)
     env_cfg.commands.base_velocity.ranges.lin_vel_y = (0.0, 0.0)
     env_cfg.commands.base_velocity.ranges.ang_vel_z = (0.0, 0.0)

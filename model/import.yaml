@@ -74,12 +74,11 @@ masses:
   #  base_link: 0.25
   #  thigh: 0.045
 
-  # Parts that are not in the CAD, lumped into a link as a solid box.
-  # PLACEHOLDERS until the real parts are weighed.
-  extra:
-    - {name: battery,     link: base_link, mass: 0.120, xyz: [0, 0, 0.012], size: [0.075, 0.035, 0.025]}
-    - {name: electronics, link: base_link, mass: 0.100, xyz: [0, 0, 0.032], size: [0.085, 0.056, 0.020]}
-    - {name: wiring,      link: base_link, mass: 0.060, xyz: [0, 0, 0.020], size: [0.150, 0.080, 0.030]}
+  # Parts that are not in the CAD, lumped into a link as a solid box, e.g.
+  #   - {name: battery, link: base_link, mass: 0.120, xyz: [0, 0, 0.012], size: [0.075, 0.035, 0.025]}
+  # Empty since 2026-11-02: all parts were weighed and their masses entered in the CAD
+  # (battery, electronics and wiring included), so nothing is added here.
+  extra: []
 
   # Finally scale every mass so the total equals the weighed robot (null = off).
   total: null

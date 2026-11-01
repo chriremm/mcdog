@@ -35,22 +35,22 @@
   <worldbody>
     <body name="base_link" childclass="mcdog">
       <freejoint name="root" />
-      <inertial pos="1.56144e-06 -3.49305e-18 0.0202303" mass="0.466235" fullinertia="0.000359835 0.00111693 0.00136494 5.67773e-09 1.24974e-08 -3.55087e-19" />
+      <inertial pos="-0.0083775 -0.00133471 0.0317837" mass="0.497992" fullinertia="0.000283945 0.00102457 0.00124994 5.34183e-10 4.75247e-08 2.14095e-06" />
       <geom class="visual" mesh="base_link" name="base_link_visual0" />
-      <geom class="collision" name="base_link_collision0" pos="0 0 0.021" type="box" size="0.12213 0.05742 0.0207" />
+      <geom class="collision" name="base_link_collision0" pos="0 0 0.0315" type="box" size="0.12213 0.05742 0.03105" />
       <body name="RF_hip" pos="0.106 -0.052 0.018">
         <joint class="mcdog" name="RF_HAA" type="hinge" axis="1 -0 -0" range="-0.7854 0.7854" />
-        <inertial pos="0.000320528 -0.011948 0.00150009" mass="0.121755" fullinertia="6.81323e-05 2.83306e-05 6.26431e-05 -1.32925e-06 1.89511e-07 1.9272e-06" />
+        <inertial pos="0.000174949 -0.0124536 -0.000939749" mass="0.141596" fullinertia="5.60502e-05 2.90599e-05 4.97948e-05 -7.89902e-07 1.10109e-07 1.07086e-06" />
         <geom class="visual" mesh="rf_abduction" name="RF_hip_visual0" />
-        <geom class="collision" name="RF_hip_collision0" pos="0.0018185 -0.0117185 -0.0039" type="box" size="0.0172967 0.0436667 0.02367" />
+        <geom class="collision" name="RF_hip_collision0" pos="0.00115 -0.0117185 -0.0039" type="box" size="0.016695 0.0436667 0.02367" />
         <body name="RF_thigh" pos="0 -0.0392 -0.02">
           <joint class="mcdog" name="RF_HFE" type="hinge" axis="0 1 0" range="-1.5708 1.5708" />
-          <inertial pos="2.1406e-11 -4.91396e-05 -0.05" mass="0.0308045" fullinertia="3.95357e-05 4.06781e-05 1.33398e-06 3.43528e-17 3.27323e-13 1.93449e-17" />
+          <inertial pos="6.28233e-11 0.00056896 -0.0501121" mass="0.0294234" fullinertia="3.06705e-05 3.16722e-05 1.15587e-06 1.01032e-16 9.63065e-13 1.37955e-09" />
           <geom class="visual" mesh="rf_hip" name="RF_thigh_visual0" />
-          <geom class="collision" name="RF_thigh_collision0" pos="0 9.31323e-10 -0.05" type="box" size="0.0125385 0.0234 0.0576" />
+          <geom class="collision" name="RF_thigh_collision0" pos="0 9.31323e-10 -0.05" type="box" size="0.0125852 0.0234 0.0576" />
           <body name="RF_shank" pos="0 0 -0.1">
             <joint class="mcdog" name="RF_KFE" type="hinge" axis="-0 1 -0" range="-3.0543 3.0543" />
-            <inertial pos="-1.13875e-09 0.000167187 -0.0321037" mass="0.074146" fullinertia="3.23927e-05 3.18175e-05 1.19791e-05 1.02711e-11 -1.10504e-12 -2.62214e-07" />
+            <inertial pos="-1.66626e-09 0.00015606 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 9.45602e-12 -1.7594e-12 -1.44984e-07" />
             <geom class="visual" mesh="rf_knee" name="RF_shank_visual0" />
             <geom class="collision" name="RF_shank_collision0" pos="0 -0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
             <body name="RF_foot" pos="0 0 -0.094">
@@ -62,17 +62,17 @@
       </body>
       <body name="LF_hip" pos="0.106 0.052 0.018">
         <joint class="mcdog" name="LF_HAA" type="hinge" axis="1 -0 -0" range="-0.7854 0.7854" />
-        <inertial pos="0.000320528 0.011948 0.00150009" mass="0.121755" fullinertia="6.81323e-05 2.83306e-05 6.26431e-05 1.32925e-06 1.8951e-07 -1.92719e-06" />
+        <inertial pos="0.0001151 0.0123537 -0.000936127" mass="0.142144" fullinertia="5.63622e-05 2.90169e-05 4.9983e-05 7.49487e-07 1.10112e-07 -1.07086e-06" />
         <geom class="visual" mesh="lf_abduction" name="LF_hip_visual0" />
         <geom class="collision" name="LF_hip_collision0" pos="0.0018185 0.0117185 -0.0039" type="box" size="0.0172967 0.0436667 0.02367" />
         <body name="LF_thigh" pos="0 0.0392 -0.02">
           <joint class="mcdog" name="LF_HFE" type="hinge" axis="-0 1 -0" range="-1.5708 1.5708" />
-          <inertial pos="-6.93889e-17 -0.000160916 -0.05" mass="0.0305252" fullinertia="3.91347e-05 4.02665e-05 1.32125e-06 -3.24882e-24 5.37122e-13 -2.78114e-21" />
+          <inertial pos="7.29e-14 -0.000568959 -0.0501121" mass="0.0294234" fullinertia="3.06705e-05 3.16722e-05 1.15587e-06 -4.8438e-18 1.48151e-12 -1.37955e-09" />
           <geom class="visual" mesh="lf_hip" name="LF_thigh_visual0" />
-          <geom class="collision" name="LF_thigh_collision0" pos="0 -9.31323e-10 -0.05" type="box" size="0.0125385 0.0234 0.0576" />
+          <geom class="collision" name="LF_thigh_collision0" pos="0 -9.31323e-10 -0.05" type="box" size="0.0125852 0.0234 0.0576" />
           <body name="LF_shank" pos="0 0 -0.1">
             <joint class="mcdog" name="LF_KFE" type="hinge" axis="-0 1 -0" range="-3.0543 3.0543" />
-            <inertial pos="-1.90931e-09 -0.000167193 -0.0321037" mass="0.074146" fullinertia="3.23927e-05 3.18175e-05 1.19791e-05 1.5681e-13 -1.3945e-12 2.62214e-07" />
+            <inertial pos="-2.43363e-09 -0.000156064 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 -2.19429e-12 -2.33947e-12 1.44982e-07" />
             <geom class="visual" mesh="lf_knee" name="LF_shank_visual0" />
             <geom class="collision" name="LF_shank_collision0" pos="0 0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
             <body name="LF_foot" pos="0 0 -0.094">
@@ -84,17 +84,17 @@
       </body>
       <body name="RH_hip" pos="-0.106 -0.052 0.018">
         <joint class="mcdog" name="RH_HAA" type="hinge" axis="1 0 0" range="-0.7854 0.7854" />
-        <inertial pos="-0.000320528 -0.011948 0.00150009" mass="0.121755" fullinertia="6.81323e-05 2.83306e-05 6.26431e-05 1.32925e-06 -1.8951e-07 1.92719e-06" />
+        <inertial pos="-0.0001151 -0.0123537 -0.000936127" mass="0.142144" fullinertia="5.63622e-05 2.90169e-05 4.9983e-05 7.49487e-07 -1.10112e-07 1.07086e-06" />
         <geom class="visual" mesh="rb_abduction" name="RH_hip_visual0" />
         <geom class="collision" name="RH_hip_collision0" pos="-0.0018185 -0.0117185 -0.0039" type="box" size="0.0172967 0.0436667 0.02367" />
         <body name="RH_thigh" pos="0 -0.0392 -0.02">
           <joint class="mcdog" name="RH_HFE" type="hinge" axis="0 1 0" range="-1.5708 1.5708" />
-          <inertial pos="6.93889e-17 0.000160916 -0.05" mass="0.0305252" fullinertia="3.91347e-05 4.02665e-05 1.32125e-06 -3.91377e-23 -5.37122e-13 -6.07995e-21" />
+          <inertial pos="-7.29555e-14 0.000568959 -0.0501121" mass="0.0294234" fullinertia="3.06705e-05 3.16722e-05 1.15587e-06 -4.8437e-18 -1.48151e-12 1.37955e-09" />
           <geom class="visual" mesh="rb_hip" name="RH_thigh_visual0" />
-          <geom class="collision" name="RH_thigh_collision0" pos="0 9.31323e-10 -0.05" type="box" size="0.0125385 0.0234 0.0576" />
+          <geom class="collision" name="RH_thigh_collision0" pos="0 9.31323e-10 -0.05" type="box" size="0.0125852 0.0234 0.0576" />
           <body name="RH_shank" pos="0 0 -0.1">
             <joint class="mcdog" name="RH_KFE" type="hinge" axis="0 1 0" range="-3.0543 3.0543" />
-            <inertial pos="1.90931e-09 0.000167193 -0.0321037" mass="0.074146" fullinertia="3.23927e-05 3.18175e-05 1.19791e-05 1.5681e-13 1.3945e-12 -2.62214e-07" />
+            <inertial pos="2.43363e-09 0.000156064 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 -2.19429e-12 2.33947e-12 -1.44982e-07" />
             <geom class="visual" mesh="rb_knee" name="RH_shank_visual0" />
             <geom class="collision" name="RH_shank_collision0" pos="0 -0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
             <body name="RH_foot" pos="0 0 -0.094">
@@ -106,17 +106,17 @@
       </body>
       <body name="LH_hip" pos="-0.106 0.052 0.018">
         <joint class="mcdog" name="LH_HAA" type="hinge" axis="1 0 0" range="-0.7854 0.7854" />
-        <inertial pos="-0.000320528 0.011948 0.00150009" mass="0.121755" fullinertia="6.81323e-05 2.83306e-05 6.26431e-05 -1.32925e-06 -1.89511e-07 -1.9272e-06" />
+        <inertial pos="-0.000174949 0.0125036 -0.000939749" mass="0.141596" fullinertia="5.60502e-05 2.90599e-05 4.97948e-05 -7.89902e-07 -1.10109e-07 -1.07086e-06" />
         <geom class="visual" mesh="lb_abduction" name="LH_hip_visual0" />
-        <geom class="collision" name="LH_hip_collision0" pos="-0.0018185 0.0117185 -0.0039" type="box" size="0.0172967 0.0436667 0.02367" />
-        <body name="LH_thigh" pos="0 0.0392 -0.02">
+        <geom class="collision" name="LH_hip_collision0" pos="-0.00115 0.0117685 -0.0039" type="box" size="0.016695 0.0436667 0.02367" />
+        <body name="LH_thigh" pos="0 0.03925 -0.02">
           <joint class="mcdog" name="LH_HFE" type="hinge" axis="-0 1 -0" range="-1.5708 1.5708" />
-          <inertial pos="3.25168e-10 4.91409e-05 -0.05" mass="0.0308045" fullinertia="3.95357e-05 4.06781e-05 1.33398e-06 6.43801e-15 -2.69516e-13 -4.92515e-15" />
+          <inertial pos="7.59344e-10 -0.000568957 -0.0501121" mass="0.0294234" fullinertia="3.06705e-05 3.16722e-05 1.15587e-06 1.29915e-14 -8.20779e-13 -1.37956e-09" />
           <geom class="visual" mesh="lb_hip" name="LH_thigh_visual0" />
-          <geom class="collision" name="LH_thigh_collision0" pos="0 -9.31323e-10 -0.05" type="box" size="0.0125385 0.0234 0.0576" />
+          <geom class="collision" name="LH_thigh_collision0" pos="0 -9.31323e-10 -0.05" type="box" size="0.0125852 0.0234 0.0576" />
           <body name="LH_shank" pos="0 0 -0.1">
             <joint class="mcdog" name="LH_KFE" type="hinge" axis="-0 1 -0" range="-3.0543 3.0543" />
-            <inertial pos="1.13875e-09 -0.000167187 -0.0321037" mass="0.074146" fullinertia="3.23927e-05 3.18175e-05 1.19791e-05 1.02711e-11 1.10504e-12 2.62214e-07" />
+            <inertial pos="1.66626e-09 -0.00015606 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 9.45602e-12 1.7594e-12 1.44984e-07" />
             <geom class="visual" mesh="lb_knee" name="LH_shank_visual0" />
             <geom class="collision" name="LH_shank_collision0" pos="0 0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
             <body name="LH_foot" pos="0 0 -0.094">

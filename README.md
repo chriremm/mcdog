@@ -13,14 +13,14 @@ locomotion learned in Isaac Lab and run with ROS 2.**
 </div>
 
 > **Status: v0.1, pre-hardware.** The CAD model, the simulation (Isaac Lab, MuJoCo) and the
-> robot software are in place. Masses are still partly estimated. The servo tools have been
+> robot software are in place. All masses are weighed and entered in the CAD. The servo tools have been
 > tested against simulated servos, not yet on a built robot. See the [roadmap](#roadmap).
 
 ## Highlights
 
 | | |
 |---|---|
-| Size / mass | ≈ 270 × 250 mm footprint, ≈ 1.4 kg (CAD + estimated electronics), body ≈ 0.16 m above ground standing |
+| Size / mass | ≈ 270 × 250 mm footprint, ≈ 1.55 kg (all parts weighed), body ≈ 0.16 m above ground standing |
 | Actuators | 12 × Feetech **STS3215 C018 (12 V, 30 kg·cm)** on one serial bus, 3 DoF per leg (HAA / HFE / KFE) |
 | Range of motion | HAA ±45°, HFE ±90°, KFE ±135° (from the CAD export) |
 | Frame | all load-bearing parts printed in PLA, every joint supported on both sides of the servo (horn + idler) |

@@ -3,16 +3,13 @@ import model/export/urdf/assembly.urdf with model/import.yaml
   ok    flipped axis (+ mirrored limits) of 7 joint(s): RF_HAA, RF_KFE, LF_HAA, LF_HFE, LF_KFE, LH_HFE, LH_KFE
   ok    position limits: 4 joint(s) from the recipe, the rest from the export
   ok    effort 2.94 Nm / velocity 4.4 rad/s / friction 0.0065 Nm (config/robot.yaml)
-  ok    added battery 0.120 kg to base_link
-  ok    added electronics 0.100 kg to base_link
-  ok    added wiring 0.060 kg to base_link
   ok    added foot contact links (LF, RF, LH, RH) at [0.0, 0.0, -0.094] in the shank, r = 10 mm
   ok    collisions: 13 box(es) from the mesh bounding boxes (x0.9), sphere per foot
   ok    13 mesh reference(s) -> package://mcdog_description/meshes/
   ok    added imu_link at xyz [0.0, 0.0, 0.016] rpy [0.0, 0.0, 0.0]
   ok    all 17 links and 12 actuated joints present
-  ok    leg frame symmetry: max deviation 0.00 mm
-  ok    total mass 1.380 kg
-        hip 122 g  thigh 31 g  shank 74 g  foot 2 g  base_link 466 g
+  ok    leg frame symmetry: max deviation 0.05 mm
+  ok    total mass 1.553 kg
+        hip 142 g  thigh 29 g  shank 90 g  foot 2 g  base_link 498 g
 
 0 error(s), 0 warning(s)
