@@ -170,3 +170,21 @@ def test_supply_percent_and_warnings():
     for _ in range(9):
         mon.update([9.8, 9.9])
     assert "STOP" in out.getvalue()
+
+
+def test_read_state_retries_a_corrupted_reply(tmp_path):
+    from mcdog.servo.protocol import ProtocolError
+
+    cfg = load_config(calibration=tmp_path / "none.yaml")
+    cfg.restrict([1, 2])
+    robot = Robot(cfg, ServoBus(VirtualSerial.with_ids([1, 2]), timeout=0.01))
+    real, calls = robot.bus.sync_read_raw, []
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ProtocolError("checksum mismatch")
+        return real(*a, **k)
+
+    robot.bus.sync_read_raw = flaky
+    assert len(robot.read_state().position) == 2 and robot.read_errors == 1

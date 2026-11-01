@@ -27,6 +27,8 @@ import time
 import traceback
 from pathlib import Path
 
+import numpy as np
+
 from ..config import RobotConfig, load_config, repo_root, save_calibration
 from . import calibration as C
 from . import registers as R
@@ -445,6 +447,138 @@ def cmd_mirror(args) -> None:
         os._exit(code)
 
 
+class _Keyboard:
+    """Single key presses from the terminal without Enter (cbreak mode), restored on exit."""
+
+    def __enter__(self):
+        import termios
+        import tty
+
+        self.fd = sys.stdin.fileno()
+        self.old = termios.tcgetattr(self.fd)
+        tty.setcbreak(self.fd)
+        return self
+
+    def __exit__(self, *exc):
+        import termios
+
+        termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
+
+    def key(self) -> str | None:
+        import select
+
+        if select.select([sys.stdin], [], [], 0)[0]:
+            return sys.stdin.read(1)
+        return None
+
+
+WALK_HELP = """keys:  1 stand up   2 walk   3 sit down   0 / x torque OFF   Ctrl-C quit (torque OFF)
+       w/s forward/back   a/d left/right   q/e turn   space zero velocity"""
+
+
+def cmd_walk(args) -> None:
+    """Run an exported policy on the robot from this computer, without ROS and without IMU.
+
+    The same mode machine as the ROS policy node (mcdog.controller): stand up through the
+    crouch pose, walk with the policy, sit down. Keyboard for the velocity command. Only
+    policies without IMU inputs (Mcdog-Velocity-Flat-NoImu-v0): there is no IMU here, so there
+    is also no fall detection. First runs: robot on its stand, legs in the air."""
+    from ..controller import Controller, Mode
+    from ..policy import DeploySpec, OnnxPolicy, RobotObservation
+
+    deploy = Path(args.deploy)
+    spec = DeploySpec.load(deploy)
+    if spec.uses_imu:
+        sys.exit(f"{deploy} uses IMU observations; this tool has no IMU. Train/export "
+                 "Mcdog-Velocity-Flat-NoImu-v0, or run the policy on the Pi with ROS.")
+    import yaml
+
+    ranges = yaml.safe_load(deploy.read_text()).get("command_ranges") or {}
+    lim = [ranges.get(k, [-0.3, 0.3]) for k in ("lin_vel_x", "lin_vel_y", "ang_vel_z")]
+    policy = OnnxPolicy(args.policy or deploy.with_name("policy.onnx"))
+
+    cfg, bus = _open(args)
+    missing = [n for n in spec.joint_names if n not in cfg.joint_names]
+    if missing:
+        sys.exit(f"the policy needs all 12 joints, not answering: {', '.join(missing)}")
+    _require_calibration(cfg, args.force)
+    robot = Robot(cfg, bus)
+    robot.torque(False)
+    robot.set_torque_limit(args.torque_limit)
+    robot.set_profile(0, 0)  # like the ROS bridge: no servo-internal ramp under the policy
+    ctrl = Controller(cfg, spec, policy)
+    cmd = [0.0, 0.0, 0.0]
+    steps = {"w": (0, args.step), "s": (0, -args.step), "a": (1, args.step), "d": (1, -args.step),
+             "q": (2, 2 * args.step), "e": (2, -2 * args.step)}
+    dt = spec.control_dt
+    print(f"policy {deploy.parent.parent.name}: {spec.obs_dim} obs, {dt*1e3:.0f} ms, torque limit "
+          f"{args.torque_limit:.0%}, commands vx {lim[0]}, vy {lim[1]}, wz {lim[2]}")
+    print("NO IMU: no fall detection. Robot on its stand for the first runs, hand on the power.")
+    print(WALK_HELP)
+    torque = False
+    last_print = 0.0
+    msg = ""
+    s, bad = None, 0
+    try:
+        with _Keyboard() as kb:
+            t_next = time.monotonic()
+            while True:
+                k = kb.key()
+                try:
+                    s = robot.read_state()
+                    bad = 0
+                except (ProtocolError, TimeoutError_):
+                    bad += 1  # keep the last state (and targets) for a few cycles
+                    if bad >= 5 or s is None:
+                        raise
+                q = dict(zip(s.names, s.position.tolist()))
+                if k in steps:
+                    i, d = steps[k]
+                    cmd[i] = float(min(max(cmd[i] + d, lim[i][0]), lim[i][1]))
+                elif k == " ":
+                    cmd = [0.0, 0.0, 0.0]
+                elif k in ("1", "2", "3", "0", "x"):
+                    what = {"1": "stand", "2": "walk", "3": "sit", "0": "stop", "x": "stop"}[k]
+                    if what == "stand" and ctrl.mode == Mode.IDLE:
+                        # the stand-up ramp goes straight to the crouch pose: from far away (e.g. the
+                        # hind knees folded to +170 deg while sitting) the legs would swing through the floor
+                        crouch = cfg.pose("crouch")
+                        far = [f"{n} {math.degrees(q[n]):+.0f} deg (crouch {math.degrees(crouch[n]):+.0f})"
+                               for n in crouch if abs(q[n] - crouch[n]) > args.max_start_error]
+                        if far:
+                            msg = "stand refused, move by hand toward the crouch pose first: " + ", ".join(far)
+                            what = None
+                    if what:
+                        ok, msg = ctrl.request(what)
+                obs = RobotObservation(np.zeros(3), np.eye(3), q, dict(zip(s.names, s.velocity.tolist())),
+                                       np.array(cmd, dtype=np.float32))
+                out = ctrl.step(time.monotonic(), obs)
+                if out.torque is True and not torque:
+                    robot.torque(True)
+                    torque = True
+                elif out.torque is False and torque:
+                    robot.torque(False)
+                    torque = False
+                if out.targets is not None and torque:
+                    robot.command(out.targets)
+                now = time.monotonic()
+                if now - last_print > 0.25 or k:
+                    last_print = now
+                    sys.stdout.write(f"\r\x1b[K{ctrl.mode.value:12s} cmd vx {cmd[0]:+.2f} vy {cmd[1]:+.2f} "
+                                     f"wz {cmd[2]:+.2f}  {s.voltage.min():.1f} V  {s.temperature.max():.0f} C  "
+                                     f"bus err {robot.read_errors}  {msg}")
+                    sys.stdout.flush()
+                t_next += dt
+                sleep = t_next - time.monotonic()
+                if sleep > 0:
+                    time.sleep(sleep)
+                else:
+                    t_next = time.monotonic()  # overrun: do not try to catch up
+    finally:
+        robot.torque(False)
+        print("\ntorque OFF")
+
+
 def cmd_torque(args) -> None:
     cfg, bus = _open(args)
     robot = Robot(cfg, bus)
@@ -538,6 +672,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--accel", type=float, default=10.0,
                     help="--control: joint acceleration in rad/s^2 (servo profile, max ~39)")
     sp.add_argument("--torque-limit", type=float, default=0.35, help="--control: fraction of max torque")
+    sp.add_argument("--force", action="store_true", help="run without calibration")
+    sp = add("walk", cmd_walk, "run an exported no-IMU policy from this computer (keyboard, no ROS)")
+    sp.add_argument("deploy", help="exported deploy.yaml (policy.onnx next to it)")
+    sp.add_argument("--policy", help="policy.onnx (default: next to deploy.yaml)")
+    sp.add_argument("--torque-limit", type=float, default=0.6, help="fraction of max torque")
+    sp.add_argument("--step", type=float, default=0.05, help="m/s per key press (turn: 2x in rad/s)")
+    sp.add_argument("--max-start-error", type=float, default=math.radians(150),
+                    help="rad; stand up only if every joint is this close to the crouch pose")
     sp.add_argument("--force", action="store_true", help="run without calibration")
     sp = add("torque", cmd_torque, "torque on/off")
     sp.add_argument("state", choices=["on", "off"])

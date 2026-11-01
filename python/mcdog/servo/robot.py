@@ -11,7 +11,7 @@ import numpy as np
 from ..config import JointConfig, RobotConfig
 from . import registers as R
 from .bus import ServoBus
-from .protocol import decode_sm
+from .protocol import ProtocolError, TimeoutError_, decode_sm
 from .supply import SupplyMonitor
 
 TWO_PI = 2.0 * math.pi
@@ -62,15 +62,25 @@ class Robot:
         self.stall = float(cfg.servo["stall_torque"])
         self.load_fs = float(cfg.servo.get("load_full_scale", 1000))
         self.margin = float(cfg.safety.get("soft_limit_margin", 0.0))
+        self.read_errors = 0  # corrupted / missing state replies (retried), for diagnostics
         # low-voltage warnings on stderr from every read_state (the ROS bridge sets this to None
         # and reports the voltage in /diagnostics instead)
         self.supply: SupplyMonitor | None = SupplyMonitor(
             warn=float(cfg.safety.get("low_voltage", 11.1)), stop=float(cfg.safety["min_voltage"]))
 
     # ---------------------------------------------------------------- state
-    def read_state(self, joints: list[JointConfig] | None = None) -> JointState:
+    def read_state(self, joints: list[JointConfig] | None = None, retries: int = 1) -> JointState:
+        """``retries``: read again right away after a corrupted / missing reply. Seen on one
+        servo whose replies lose the last bits of the checksum now and then (2026-11-02)."""
         joints = joints or self.cfg.joints
-        raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, R.STATE_BLOCK_SIZE, [j.id for j in joints])
+        for attempt in range(retries + 1):
+            try:
+                raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, R.STATE_BLOCK_SIZE, [j.id for j in joints])
+                break
+            except (ProtocolError, TimeoutError_):
+                self.read_errors += 1
+                if attempt == retries:
+                    raise
         n = len(joints)
         pos, vel, eff, volt, temp = (np.zeros(n) for _ in range(5))
         for i, j in enumerate(joints):
