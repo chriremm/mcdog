@@ -137,3 +137,15 @@ def test_torque_on_no_jump_restores_limit(tmp_path):
     robot.torque(True)
     assert robot.bus.read(1, "TORQUE_ENABLE") == 1
     assert robot.bus.read(1, "TORQUE_LIMIT") == 350
+
+
+def test_torque_on_refuses_joint_outside_limits(tmp_path):
+    cfg = load_config(calibration=tmp_path / "none.yaml")
+    cfg.restrict([3])
+    servo = VirtualServo(3, shaft_tick=3900)
+    servo.set("MIN_POSITION_LIMIT", 512)
+    servo.set("MAX_POSITION_LIMIT", 3584)
+    robot = Robot(cfg, ServoBus(VirtualSerial([servo]), timeout=0.01))
+    with pytest.raises(TorqueJumpError, match="outside their angle limits"):
+        robot.torque(True)
+    assert robot.bus.read(3, "TORQUE_ENABLE") == 0

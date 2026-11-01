@@ -84,6 +84,10 @@ class DeploySpec:
         )
 
     @property
+    def uses_imu(self) -> bool:
+        return any(t.name in ("base_ang_vel", "projected_gravity") for t in self.obs_terms)
+
+    @property
     def obs_dim(self) -> int:
         return sum(t.dim for t in self.obs_terms)
 

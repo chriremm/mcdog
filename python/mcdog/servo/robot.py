@@ -107,6 +107,19 @@ class Robot:
             self.bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
             return
         present = self.bus.sync_read("PRESENT_POSITION", ids)
+        # outside its EEPROM angle limits the servo drives straight to the limit when the torque
+        # comes on (e.g. a knee folded further than the URDF range while the robot sat on it)
+        outside = []
+        for i in ids:
+            lo, hi = self.bus.read(i, "MIN_POSITION_LIMIT"), self.bus.read(i, "MAX_POSITION_LIMIT")
+            if (lo or hi != self.tpr - 1) and not lo <= present[i] <= hi:
+                j = self.cfg.joint(i)
+                q = math.degrees(ticks_to_rad(present[i], j, self.tpr))
+                outside.append(f"  {j.name} (id {i}): {q:+.0f} deg, allowed {math.degrees(j.lower):+.0f}.."
+                               f"{math.degrees(j.upper):+.0f} deg (tick {present[i]}, limits [{lo}, {hi}])")
+        if outside:
+            raise TorqueJumpError("joints outside their angle limits - torque stays OFF. Move them into "
+                                  "their range by hand first:\n" + "\n".join(outside))
         self.bus.sync_write("GOAL_POSITION", present)
         limits = self.bus.sync_read("TORQUE_LIMIT", ids)
         self.bus.sync_write("TORQUE_LIMIT", {i: min(v, check_torque) for i, v in limits.items()})
@@ -121,7 +134,7 @@ class Robot:
                      for i in moved]
             raise TorqueJumpError(
                 "joints moved when the torque was switched on - torque OFF again:\n" + "\n".join(lines)
-                + "\nAfter writing homing offsets (calibrate), power-cycle the servos once.")
+                + "\nRight after `calibrate`: power-cycle the servos once (new homing offset).")
         self.bus.sync_write("TORQUE_LIMIT", limits)
 
     def set_torque_limit(self, fraction: float, names: list[str] | None = None) -> None:

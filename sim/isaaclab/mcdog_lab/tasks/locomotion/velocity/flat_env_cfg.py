@@ -1,6 +1,8 @@
 """Velocity tracking on flat ground - the first policy to train and deploy."""
 from __future__ import annotations
 
+from isaaclab.managers import ObservationGroupCfg as ObsGroup
+from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
@@ -29,13 +31,53 @@ class McdogFlatEnvCfg(McdogRoughEnvCfg):
         )
 
 
+def _play(cfg) -> None:
+    cfg.scene.num_envs = 50
+    cfg.scene.env_spacing = 1.0
+    cfg.episode_length_s = 40.0
+    cfg.observations.policy.enable_corruption = False
+    cfg.events.base_external_force_torque = None
+    cfg.events.push_robot = None
+
+
 @configclass
 class McdogFlatEnvCfg_PLAY(McdogFlatEnvCfg):
     def __post_init__(self):
         super().__post_init__()
-        self.scene.num_envs = 50
-        self.scene.env_spacing = 1.0
-        self.episode_length_s = 40.0
-        self.observations.policy.enable_corruption = False
-        self.events.base_external_force_torque = None
-        self.events.push_robot = None
+        _play(self)
+
+
+@configclass
+class ImuCriticCfg(ObsGroup):
+    """What the flat policy sees (IMU included), without noise. For the critic only, which is
+    not exported, so a policy without IMU is compared against the same value function inputs."""
+
+    base_ang_vel = ObsTerm(func=mdp.base_ang_vel)
+    projected_gravity = ObsTerm(func=mdp.projected_gravity)
+    velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
+    joint_pos = ObsTerm(func=mdp.joint_pos_rel)
+    joint_vel = ObsTerm(func=mdp.joint_vel_rel)
+    actions = ObsTerm(func=mdp.last_action)
+
+    def __post_init__(self):
+        self.enable_corruption = False
+        self.concatenate_terms = True
+
+
+@configclass
+class McdogFlatNoImuEnvCfg(McdogFlatEnvCfg):
+    """Flat task, the policy without IMU: velocity command, joint positions / velocities and the
+    last action only. How much does the IMU help on flat ground?"""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.observations.policy.base_ang_vel = None
+        self.observations.policy.projected_gravity = None
+        self.observations.critic = ImuCriticCfg()
+
+
+@configclass
+class McdogFlatNoImuEnvCfg_PLAY(McdogFlatNoImuEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
