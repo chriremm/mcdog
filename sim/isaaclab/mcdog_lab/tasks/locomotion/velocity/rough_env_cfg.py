@@ -5,11 +5,13 @@ Sim-to-real choices:
   * observations only contain what the robot can measure: IMU gyro, gravity
     direction, joint encoders, last action and the velocity command
     (no base linear velocity, no height scan)
-  * actuator model from config/robot.yaml (DC motor torque-speed curve)
-  * randomised friction, base mass and pushes
+  * actuator model from config/robot.yaml (measured: DC motor torque-speed curve + command delay)
+  * randomised friction, pushes, base mass / CoM and leg link masses / CoMs (CAD masses are
+    partly estimated)
 """
 from __future__ import annotations
 
+from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
@@ -22,6 +24,7 @@ from . import rewards as mcdog_rewards
 
 BASE = "base_link"
 FEET = ".*_foot"
+LEG_LINKS = ".*_(hip|thigh|shank)"  # each carries a servo; the feet are 2 g helper links
 
 
 @configclass
@@ -69,6 +72,21 @@ class McdogRoughEnvCfg(LocomotionVelocityRoughEnvCfg):
         if getattr(self.events, "base_com", None) is not None:
             self.events.base_com.params["asset_cfg"].body_names = BASE
             self.events.base_com.params["com_range"] = {"x": (-0.01, 0.01), "y": (-0.01, 0.01), "z": (-0.005, 0.005)}
+        # leg links: masses +-15 % (inertia scaled with them), CoM +-5 mm. Hwangbo et al. 2019
+        # (ANYmal): +-15 % and +-2 cm; the CoM range is scaled down to the ~10x smaller legs
+        self.events.leg_mass = EventTerm(
+            func=mdp.randomize_rigid_body_mass,
+            mode="startup",
+            params={"asset_cfg": SceneEntityCfg("robot", body_names=LEG_LINKS),
+                    "mass_distribution_params": (0.85, 1.15), "operation": "scale", "recompute_inertia": True},
+        )
+        if hasattr(mdp, "randomize_rigid_body_com"):  # Isaac Lab >= 2.1
+            self.events.leg_com = EventTerm(
+                func=mdp.randomize_rigid_body_com,
+                mode="startup",
+                params={"asset_cfg": SceneEntityCfg("robot", body_names=LEG_LINKS),
+                        "com_range": {"x": (-0.005, 0.005), "y": (-0.005, 0.005), "z": (-0.005, 0.005)}},
+            )
         self.events.base_external_force_torque.params["asset_cfg"].body_names = BASE
         self.events.reset_robot_joints.params["position_range"] = (0.8, 1.2)
         self.events.reset_base.params = {

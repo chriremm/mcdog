@@ -36,8 +36,8 @@ What the policy sees and does (sim-to-real by design):
 |---|---|
 | observations | base angular velocity (IMU gyro), projected gravity (IMU), velocity command (vx, vy, wz), joint positions − stand pose, joint velocities, last action. **No** base linear velocity, **no** height scan |
 | actions | 12 joint position offsets × 0.25 rad around the stand pose, 50 Hz (dt 5 ms × decimation 4) |
-| actuator | `DCMotorCfg`: PD (kp, kd from `robot.yaml`) clipped to the STS3215 torque-speed curve (2.94 Nm stall, 4.4 rad/s). Optionally `delayed_pd` with the measured latency |
-| randomization | friction, base mass (−0.1…+0.3 kg), CoM, joint reset, pushes |
+| actuator | `delayed_dc_motor`: PD (kp 3.64, kd 0.64, armature 0.048, measured on the RH leg, [sim2real.md](sim2real.md#measured-values-rh-leg)) clipped to the STS3215 torque-speed curve (2.94 Nm stall, 4.4 rad/s), command delay 30-70 ms per episode |
+| randomization | friction, base mass (−0.1…+0.3 kg) and CoM (±1 cm), leg link masses (±15 %, inertia scaled) and CoMs (±5 mm), joint reset, pushes |
 | commands | vx −0.3…0.4 m/s, vy ±0.2 m/s, wz ±0.8 rad/s (conservative start, raise once it walks) |
 | rewards | Isaac Lab locomotion set (velocity tracking, air time, orientation, smoothness) + mcdog terms: larger torque penalty for small servos, joint speed, deviation from the stand pose, stand still at zero command, base height (flat) |
 
