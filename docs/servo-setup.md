@@ -30,6 +30,7 @@ The full control table: `python/mcdog/servo/registers.py`, live values: `mcdog-s
 | `verify-signs [joints]` | move every joint +15°, you confirm the direction, wrong signs are fixed |
 | `range-test [joints]` | slow sweep through 80 % of each range at 35 % torque, detects blocking |
 | `monitor` | live table: angle, speed, torque estimate, motor current, voltage, temperature |
+| `mirror [--control]` | torque off, the MuJoCo model follows the legs you move by hand. `--control`: the actuator sliders in MuJoCo drive the real joints (35 % torque, 1 rad/s). Needs `pip install -e "python[sim]"` |
 | `torque on/off [joints]`, `move <joint> <deg>`, `pose <name>` | manual control |
 
 Joint selections accept names (`LF_KFE`), legs (`LF`), types (`KFE`) or IDs (`3`).
@@ -59,6 +60,8 @@ mcdog-servo calibrate LF
 mcdog-servo verify-signs LF
 mcdog-servo range-test LF --base-pose zero
 mcdog-servo monitor
+mcdog-servo mirror                    # move the leg by hand, the MuJoCo model must follow
+mcdog-servo mirror --control          # the other way round: sliders in MuJoCo move the leg
 mcdog-servo move LF_KFE -45           # single moves
 mcdog-sysid suite LF_KFE --q0 -45     # actuator identification for the simulation
 ```
@@ -123,6 +126,7 @@ with new limits. Calibrate a single joint with `mcdog-servo calibrate LF_KFE`.
 | several servos with ID 1 | new servos all have ID 1: connect them one at a time (`assign`) |
 | timeouts on some IDs | cable chain, connector seated? `RETURN_DELAY` set to 0 on all? (`configure`) |
 | `calibrate` says reading ≠ 2048 | firmware with a different offset convention: report your `FIRMWARE_MAJOR/MINOR` (`dump`) in an issue |
+| "joints moved when the torque was switched on" | right after `calibrate`: the firmware applies the new homing offset to the goal only after a restart. Switch the servo power off and on once |
 | joint stops early in `range-test` | collision or cable, horn mounted one tooth off, wrong sign (`verify-signs`) |
 | voltage error bit / servo limp | supply below `min_voltage` (9.5 V) or above `max_voltage`, check under load |
 | hot servos (> 60 °C) | PLA near the case softens: reduce stand time, check for mechanical binding |

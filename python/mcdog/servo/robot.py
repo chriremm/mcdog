@@ -17,6 +17,10 @@ TWO_PI = 2.0 * math.pi
 CURRENT_UNIT = 0.0065  # A per Present_Current unit
 
 
+class TorqueJumpError(RuntimeError):
+    """A joint moved when the torque was switched on although goal = present was written."""
+
+
 def ticks_to_rad(tick: float, j: JointConfig, ticks_per_rev: int = 4096) -> float:
     return j.sign * (tick - j.zero_tick) * TWO_PI / ticks_per_rev
 
@@ -92,13 +96,33 @@ class Robot:
             values[j.id] = rad_to_ticks(self.clamp(name, q), j, self.tpr)
         self.bus.sync_write("GOAL_POSITION", values)
 
-    def torque(self, enable: bool, names: list[str] | None = None) -> None:
+    def torque(self, enable: bool, names: list[str] | None = None,
+               max_jump: int = 45, check_time: float = 0.3, check_torque: int = 150) -> None:
+        """Switch the torque on/off. On: goal = present first, then a check at low torque
+        (``check_torque``, 0.1 %) that no joint moves more than ``max_jump`` ticks (~4 deg).
+        A jump means the servo uses another frame for the goal than for the present position,
+        seen right after writing a new homing offset (gone after a power cycle)."""
         ids = [self.cfg.joint(n).id for n in names] if names else self.cfg.ids
-        if enable:
-            # start from where the joint is, otherwise it jumps to an old goal
-            present = self.bus.sync_read("PRESENT_POSITION", ids)
-            self.bus.sync_write("GOAL_POSITION", present)
-        self.bus.sync_write("TORQUE_ENABLE", {i: int(enable) for i in ids})
+        if not enable:
+            self.bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
+            return
+        present = self.bus.sync_read("PRESENT_POSITION", ids)
+        self.bus.sync_write("GOAL_POSITION", present)
+        limits = self.bus.sync_read("TORQUE_LIMIT", ids)
+        self.bus.sync_write("TORQUE_LIMIT", {i: min(v, check_torque) for i, v in limits.items()})
+        self.bus.sync_write("TORQUE_ENABLE", {i: 1 for i in ids})
+        time.sleep(check_time)
+        now = self.bus.sync_read("PRESENT_POSITION", ids)
+        moved = [i for i in ids if abs(now[i] - present[i]) > max_jump]
+        if moved:
+            self.bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
+            lines = [f"  {self.cfg.joint(i).name} (id {i}): present {present[i]} -> {now[i]}, "
+                     f"goal {self.bus.read(i, 'GOAL_POSITION')}, homing offset {self.bus.read(i, 'HOMING_OFFSET')}"
+                     for i in moved]
+            raise TorqueJumpError(
+                "joints moved when the torque was switched on - torque OFF again:\n" + "\n".join(lines)
+                + "\nAfter writing homing offsets (calibrate), power-cycle the servos once.")
+        self.bus.sync_write("TORQUE_LIMIT", limits)
 
     def set_torque_limit(self, fraction: float, names: list[str] | None = None) -> None:
         ids = [self.cfg.joint(n).id for n in names] if names else self.cfg.ids

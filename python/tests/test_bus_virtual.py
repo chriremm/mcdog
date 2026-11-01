@@ -1,10 +1,12 @@
 import math
 import time
 
+import pytest
+
 from mcdog.config import load_config
 from mcdog.servo import calibration as C
 from mcdog.servo.bus import ServoBus
-from mcdog.servo.robot import Robot, rad_to_ticks, ticks_to_rad
+from mcdog.servo.robot import Robot, TorqueJumpError, rad_to_ticks, ticks_to_rad
 from mcdog.servo.virtual import VirtualSerial, VirtualServo
 
 
@@ -102,3 +104,36 @@ def test_motor_current_reading(tmp_path):
     robot = Robot(cfg, bus)
     amps = robot.currents()
     assert amps.shape == (12,) and (amps >= 0).all()
+
+
+class StaleOffsetServo(VirtualServo):
+    """Firmware that still uses homing offset 0 for the goal (until a power cycle)."""
+
+    def step(self) -> None:
+        offset = self.get("HOMING_OFFSET")
+        self.set("HOMING_OFFSET", 0)
+        super().step()
+        self.set("HOMING_OFFSET", offset)
+        self._update_present()
+
+
+def test_torque_on_detects_jump(tmp_path):
+    cfg = load_config(calibration=tmp_path / "none.yaml")
+    cfg.restrict([1])
+    servo = StaleOffsetServo(1, shaft_tick=2048 + 600)
+    servo.set("HOMING_OFFSET", 600)  # present reads 2048, the goal frame is off by 600 ticks
+    robot = Robot(cfg, ServoBus(VirtualSerial([servo]), timeout=0.01))
+    robot.set_torque_limit(0.35)
+    with pytest.raises(TorqueJumpError, match="LF_HAA"):
+        robot.torque(True)
+    assert robot.bus.read(1, "TORQUE_ENABLE") == 0
+
+
+def test_torque_on_no_jump_restores_limit(tmp_path):
+    cfg = load_config(calibration=tmp_path / "none.yaml")
+    cfg.restrict([1])
+    robot = Robot(cfg, ServoBus(VirtualSerial([VirtualServo(1)]), timeout=0.01))
+    robot.set_torque_limit(0.35)
+    robot.torque(True)
+    assert robot.bus.read(1, "TORQUE_ENABLE") == 1
+    assert robot.bus.read(1, "TORQUE_LIMIT") == 350

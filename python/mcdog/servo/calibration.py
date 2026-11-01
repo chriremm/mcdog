@@ -48,6 +48,7 @@ def calibrate_zero(bus: ServoBus, j: JointConfig, center_tick: int = 2048, toler
         raise ProtocolError(f"{j.name}: offset {offset} out of range")
     bus.write_eeprom(j.id, {"HOMING_OFFSET": offset})
     after = bus.read(j.id, "PRESENT_POSITION")
+    bus.write(j.id, "GOAL_POSITION", after)  # no stale goal from before the offset change
     if abs(after - center_tick) > tolerance:
         raise ProtocolError(
             f"{j.name}: after writing offset {offset} the servo reads {after}, expected {center_tick}. "
