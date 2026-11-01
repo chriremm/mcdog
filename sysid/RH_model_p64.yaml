@@ -1,0 +1,16 @@
+# One servo model fitted on all 15 recordings of sysid/RH_{HAA,HFE,KFE}_p64 (mcdog-sysid fit,
+# inertia bounded to <= 0.05 kg*m^2, delay to <= 0.15 s). rms 2.55 deg (HAA 2.56, HFE 2.55, KFE 2.53).
+# Copied into config/robot.yaml -> actuator (armature = inertia - ~0.002 link inertia).
+joint: RH_HAA, RH_HFE, RH_KFE
+servo: STS3215-C018, firmware 3.10, P/I/D 64/0/32, acceleration 0, 12 V bench supply (15 A)
+measured: 2026-11-01
+model:
+  kp: 3.64
+  kd: 0.644
+  inertia: 0.050
+  friction: 0.0065
+  viscous: 0.0
+  delay: 0.050
+  stall: 2.94
+  v_max: 4.4
+  tau_ext: 0.0

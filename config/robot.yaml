@@ -39,7 +39,7 @@ servo:
     max_voltage: 14.0      # V. Full 3S LiPo is 12.6 V - check the C018 datasheet
     min_voltage: 9.5       # V. 3.2 V/cell on 3S
     max_torque: 1000       # 0..1000 (= 100 %)
-    p_coefficient: 32      # factory default; lower = softer joint, see docs/sim2real.md
+    p_coefficient: 64      # factory 32 (measured too soft: kp ~3.6 N*m/rad); lower = softer joint, see docs/sim2real.md
     d_coefficient: 32
     i_coefficient: 0
 
@@ -91,13 +91,16 @@ imu:
 
 # Actuator model used in simulation. Keep it in sync with what you measure
 # with `mcdog-sysid` (docs/sim2real.md).
+# MEASURED 2026-11-01 on RH_HAA/HFE/KFE (P = 64, 12 V, leg hanging free), one model
+# fitted on all 15 recordings (rms 2.5 deg): docs/sim2real.md#measured-values-rh-leg
 actuator:
-  sim_model: dc_motor      # dc_motor (torque-speed curve) | delayed_pd (random 0..latency command delay) | delayed_dc_motor (both)
-  stiffness: 8.0           # N*m/rad  (PD gain kp in sim)
-  damping: 0.25            # N*m*s/rad
-  armature: 0.005          # kg*m^2, reflected rotor inertia (gear ratio ~345)
-  friction: 0.02           # N*m, joint Coulomb friction
-  latency: 0.01            # s, bus round trip measured on the robot
+  sim_model: delayed_dc_motor  # dc_motor (torque-speed curve) | delayed_pd (random command delay) | delayed_dc_motor (both)
+  stiffness: 3.64          # N*m/rad  (PD gain kp in sim; was 8.0 before the measurement)
+  damping: 0.64            # N*m*s/rad (was 0.25)
+  armature: 0.048          # kg*m^2, reflected rotor inertia (gear ratio ~345; fitted 0.050 minus link ~0.002; was 0.005)
+  friction: 0.0065         # N*m, joint Coulomb friction (was 0.02)
+  latency: 0.05            # s, command -> motion, bus + servo firmware (was a 0.01 guess)
+  latency_spread: 0.02     # s, delayed_* models draw a delay in latency +- spread per episode
 
 control:
   rate: 50                 # Hz, policy rate (sim: dt 0.005 s x decimation 4)

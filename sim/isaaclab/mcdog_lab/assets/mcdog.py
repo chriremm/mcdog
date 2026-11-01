@@ -22,9 +22,12 @@ PHYSICS_DT = 0.005  # s, Isaac Lab locomotion default
 
 
 def actuator_cfg(sim_model: str | None = None, max_latency: float | None = None):
-    """Actuator config from robot.yaml; ``sim_model`` / ``max_latency`` (s) override the yaml."""
+    """Actuator config from robot.yaml; ``sim_model`` / ``max_latency`` (s) override the yaml.
+    The delayed models draw a command delay in ``latency +- latency_spread`` per episode."""
     sim_model = sim_model or _act.get("sim_model", "dc_motor")
-    max_delay = max(1, round((max_latency or float(_act["latency"])) / PHYSICS_DT))
+    latency, spread = float(_act["latency"]), float(_act.get("latency_spread", 0.0))
+    min_delay = max(0, round((latency - spread) / PHYSICS_DT))
+    max_delay = max(1, min_delay, round((max_latency or latency + spread) / PHYSICS_DT))
     common = dict(
         joint_names_expr=[".*_HAA", ".*_HFE", ".*_KFE"],
         effort_limit=float(_servo["stall_torque"]),
@@ -35,12 +38,12 @@ def actuator_cfg(sim_model: str | None = None, max_latency: float | None = None)
         friction=float(_act["friction"]),
     )
     if sim_model == "delayed_pd":
-        # random command delay of 0..latency, no torque-speed curve
-        return DelayedPDActuatorCfg(min_delay=0, max_delay=max_delay, **common)
+        # random command delay, no torque-speed curve
+        return DelayedPDActuatorCfg(min_delay=min_delay, max_delay=max_delay, **common)
     if sim_model == "delayed_dc_motor":
-        # torque-speed curve and random command delay of 0..latency
-        return DelayedDCMotorCfg(saturation_effort=float(_servo["stall_torque"]), min_delay=0, max_delay=max_delay,
-                                 **common)
+        # torque-speed curve and random command delay
+        return DelayedDCMotorCfg(saturation_effort=float(_servo["stall_torque"]), min_delay=min_delay,
+                                 max_delay=max_delay, **common)
     # STS3215: torque-speed curve of a DC motor, position PD like the servo's internal loop
     return DCMotorCfg(saturation_effort=float(_servo["stall_torque"]), **common)
 

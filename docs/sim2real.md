@@ -88,6 +88,59 @@ Notes:
 - With `actuator.sim_model: delayed_pd` the training samples a random command delay of
   0…`latency` (no torque-speed curve). Train both variants if the robot stumbles.
 
+## Measured values (RH leg)
+
+Measured on 2026-11-01 on the right hind leg (RH_HAA, RH_HFE, RH_KFE), bench setup: leg
+hanging free, 12 V lab supply (15 A), STS3215-C018 firmware 3.10, EEPROM P/I/D 64/0/32,
+acceleration and goal speed 0. Recordings: `sysid/RH_*_p64/` (and `sysid/RH_KFE_p32/` with the
+factory P = 32), fitted model: `sysid/RH_model_p64.yaml`.
+
+| Step 15° | dead time | t63 | t90 | peak speed | peak drive (Present_Load) |
+|---|---|---|---|---|---|
+| RH_HAA (q0 0°) | 85 ms | 225 ms | 305 ms | 1.46 rad/s | 29 % |
+| RH_HFE (q0 0°) | 70 ms | 220 ms | 295 ms | 1.38 rad/s | 33 % |
+| RH_KFE (q0 −45°), P = 64 | 85 ms | 225 ms | 300 ms | 1.38 rad/s | 31 % |
+| RH_KFE (q0 −45°), P = 32 | 105 ms | 245 ms | 325 ms | 1.30 rad/s | 29 % |
+
+What this shows:
+
+- **All three joints respond the same**, although HAA and HFE swing the whole leg and KFE
+  only the shank: the dynamics are the servo's own, not the load's. The link inertia about the
+  axes is only 0.0001-0.002 kg·m² (MuJoCo model), the fitted inertia 0.05 kg·m² is the rotor
+  reflected through the ~345:1 gearbox.
+- **The motor reaches the datasheet speed**: joint speed is proportional to the servo drive
+  (correlation 0.95), extrapolated ≈ 4.5 rad/s at 100 % (datasheet ≈ 4.7, `max_velocity` 4.4).
+  In these tests the servo never drove more than 46 %, it is slow because its own loop is soft
+  and the rotor heavy, not because the motor is weak.
+- **P = 64 instead of 32 helps only a little** (fitted kp +15 %, t90 325 → 300 ms).
+  Acceleration 254 instead of 0, and register 85 (= 50) set to 254, changed nothing measurable.
+- The step responses are triangular velocity profiles (speed peaks halfway), with 70-105 ms dead time (first 5 % of the step; the fitted pure delay is ≈ 50 ms)
+  before anything moves.
+
+One model for all joints, fitted on all 15 recordings, inertia bounded to ≤ 0.05 kg·m²:
+
+| | before (pre-hardware guess) | measured |
+|---|---|---|
+| `stiffness` (kp) | 8.0 | **3.64** N·m/rad |
+| `damping` (kd) | 0.25 | **0.64** N·m·s/rad |
+| `armature` | 0.005 | **0.048** kg·m² |
+| `friction` | 0.02 | **0.0065** N·m |
+| `latency` | 0.01 | **0.05** s (training: 30-70 ms, `latency_spread`) |
+| `sim_model` | `dc_motor` | `delayed_dc_motor` |
+
+Fit quality: rms 2.5° (from 5.6° with the old values). Without the inertia bound the fit
+finds kp 60, kd 5, inertia 0.26 at rms 1.3°: better on paper, but 0.26 kg·m² per joint would
+make the legs flywheels against ground impacts, so it was not used. Freeing `v_max` gives
+1.5 rad/s (rms 2.3°), which contradicts the speed measurement above.
+
+Comparison with other projects: SO-101 arm models with the same servo use armature
+0.021-0.028 and damping 0.60 (same order as here). Other quadrupeds with STS3215 report
+joints lagging ~100 ms behind their targets. Still to do: the other legs (servo spread), a
+`sysid_replay.py` check in Isaac Lab, and a measurement under load (leg on the ground).
+
+The temperature column has single-sample glitches (up to 150 °C reported while the servo
+stayed at 30-48 °C): look at the median, not the maximum `T max` in the summary line.
+
 ## Deployment checklist
 
 - [ ] `mcdog-servo calibrate` + `verify-signs` done, `range-test` passes

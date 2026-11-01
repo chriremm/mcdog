@@ -15,3 +15,9 @@ All notable changes to this project are documented here. The format follows
 - `tools/import_urdf.py` to import and validate the CAD export, `tools/urdf_to_mjcf.py` + `sim/mujoco/` for an actuated MuJoCo model.
 - ROS 2 Jazzy packages `mcdog_description`, `mcdog_driver`, `mcdog_control`, `mcdog_bringup`.
 - Isaac Lab extension `mcdog_lab` with flat/rough velocity tasks, training, play and ONNX export.
+- `mcdog-servo mirror [--control]`: MuJoCo model follows the real joints, or drives them.
+
+### Changed
+- Actuator model in `config/robot.yaml` measured on the RH leg (kp 3.64, kd 0.64, armature 0.048,
+  latency 50 ms), training uses `delayed_dc_motor` with 30-70 ms delay. Servo P coefficient 64.
+  Details: docs/sim2real.md#measured-values-rh-leg.

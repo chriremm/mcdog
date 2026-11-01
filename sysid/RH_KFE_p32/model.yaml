@@ -1,0 +1,32 @@
+joint: RH_KFE
+recordings:
+- sysid/RH_KFE_p32/cv_chirp.csv
+- sysid/RH_KFE_p32/multisine.csv
+- sysid/RH_KFE_p32/prbs.csv
+- sysid/RH_KFE_p32/staircase.csv
+- sysid/RH_KFE_p32/step.csv
+model:
+  kp: 3.5810693117452765
+  kd: 0.6545290533841551
+  inertia: 0.04999533610164038
+  friction: 0.0007386577677215093
+  viscous: 0.0
+  delay: 0.06533978849469087
+  stall: 2.94
+  v_max: 4.4
+  tau_ext: 0.0
+fit:
+  rms_before_deg: 5.781215727162778
+  rms_after_deg: 2.4669552754338624
+  free:
+  - kp
+  - kd
+  - inertia
+  - friction
+  - delay
+  recordings:
+  - cv_chirp
+  - multisine
+  - prbs
+  - staircase
+  - step

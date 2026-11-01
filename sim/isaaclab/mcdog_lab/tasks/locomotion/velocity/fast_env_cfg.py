@@ -31,7 +31,6 @@ from .flat_env_cfg import McdogFlatEnvCfg
 from .rough_env_cfg import FEET
 
 SERVO_MAX_VELOCITY = float(robot_config()["servo"]["max_velocity"])  # rad/s, no-load speed
-MAX_LATENCY = 0.02  # s, upper end of the random actuator command delay
 
 MAX_FORWARD_VEL = 1.0  # m/s, upper end of the curriculum; the servo speed limit will stop it earlier
 HISTORY = 5            # policy steps (0.1 s) in the observation-history variant
@@ -78,11 +77,11 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
             params={"limit": SERVO_MAX_VELOCITY, "soft_ratio": 0.9},
         )
 
-        # torque-speed curve AND a random 0..20 ms command delay (2x the pre-hardware latency
-        # guess in robot.yaml): without any delay round 8 escaped the joint speed limit by
+        # torque-speed curve AND a random command delay (robot.yaml: measured 50 +- 20 ms; before
+        # the measurement 0..20 ms): without any delay round 8 escaped the joint speed limit by
         # stepping at up to 6.8 Hz per foot, which a bus servo cannot follow
-        self.scene.robot.actuators = {"legs": actuator_cfg("delayed_dc_motor", max_latency=MAX_LATENCY)}
-        # kp/kd in robot.yaml are not measured yet (pre-hardware): +-20 % per episode
+        self.scene.robot.actuators = {"legs": actuator_cfg("delayed_dc_motor")}
+        # kp/kd in robot.yaml are measured on one leg only: +-20 % per episode for the servo spread
         self.events.actuator_gains = EventTerm(
             func=mdp.randomize_actuator_gains,
             mode="reset",
