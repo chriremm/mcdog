@@ -161,6 +161,24 @@ class McdogFlatFastHistEnvCfg(McdogFlatFastAsymEnvCfg):
 
 
 @configclass
+class McdogFlatFastNoImuEnvCfg(McdogFlatFastAsymEnvCfg):
+    """Fast-Asym without IMU in the policy: velocity command, joint positions / velocities and
+    the last action only. The critic keeps the IMU terms (and base velocity / height)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.observations.policy.base_ang_vel = None
+        self.observations.policy.projected_gravity = None
+
+
+@configclass
+class McdogFlatFastNoImuEnvCfg_PLAY(McdogFlatFastNoImuEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+
+
+@configclass
 class McdogFlatFastAsymEnvCfg_PLAY(McdogFlatFastAsymEnvCfg):
     def __post_init__(self):
         super().__post_init__()

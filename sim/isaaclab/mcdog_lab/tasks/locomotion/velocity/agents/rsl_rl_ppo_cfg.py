@@ -61,6 +61,13 @@ class McdogFlatFastPPORunnerCfg(McdogRoughPPORunnerCfg):
 
 
 @configclass
+class McdogFlatFastNoImuPPORunnerCfg(McdogFlatFastPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.experiment_name = "mcdog_flat_fast_noimu"
+
+
+@configclass
 class McdogFlatFastGruPPORunnerCfg(McdogFlatFastPPORunnerCfg):
     """GRU memory in front of a smaller MLP; the policy keeps a hidden state between steps."""
 
