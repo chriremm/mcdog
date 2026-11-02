@@ -52,7 +52,7 @@
             <joint class="mcdog" name="RF_KFE" type="hinge" axis="-0 1 -0" range="-3.0543 3.0543" />
             <inertial pos="-1.66626e-09 0.00015606 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 9.45602e-12 -1.7594e-12 -1.44984e-07" />
             <geom class="visual" mesh="rf_knee" name="RF_shank_visual0" />
-            <geom class="collision" name="RF_shank_collision0" pos="0 -0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
+            <geom class="collision" name="RF_shank_collision0" pos="0 -0.0010685 -0.0269377" type="box" size="0.01566 0.0179716 0.033424" />
             <body name="RF_foot" pos="0 0 -0.094">
               <inertial pos="0 0 0" mass="0.002" fullinertia="8e-08 8e-08 8e-08 0 0 0" />
               <geom class="foot" name="RF_foot_collision0" type="sphere" size="0.01" />
@@ -74,7 +74,7 @@
             <joint class="mcdog" name="LF_KFE" type="hinge" axis="-0 1 -0" range="-3.0543 3.0543" />
             <inertial pos="-2.43363e-09 -0.000156064 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 -2.19429e-12 -2.33947e-12 1.44982e-07" />
             <geom class="visual" mesh="lf_knee" name="LF_shank_visual0" />
-            <geom class="collision" name="LF_shank_collision0" pos="0 0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
+            <geom class="collision" name="LF_shank_collision0" pos="0 0.0010685 -0.0269377" type="box" size="0.01566 0.0179716 0.033424" />
             <body name="LF_foot" pos="0 0 -0.094">
               <inertial pos="0 0 0" mass="0.002" fullinertia="8e-08 8e-08 8e-08 0 0 0" />
               <geom class="foot" name="LF_foot_collision0" type="sphere" size="0.01" />
@@ -96,7 +96,7 @@
             <joint class="mcdog" name="RH_KFE" type="hinge" axis="0 1 0" range="-3.0543 3.0543" />
             <inertial pos="2.43363e-09 0.000156064 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 -2.19429e-12 2.33947e-12 -1.44982e-07" />
             <geom class="visual" mesh="rb_knee" name="RH_shank_visual0" />
-            <geom class="collision" name="RH_shank_collision0" pos="0 -0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
+            <geom class="collision" name="RH_shank_collision0" pos="0 -0.0010685 -0.0269377" type="box" size="0.01566 0.0179716 0.033424" />
             <body name="RH_foot" pos="0 0 -0.094">
               <inertial pos="0 0 0" mass="0.002" fullinertia="8e-08 8e-08 8e-08 0 0 0" />
               <geom class="foot" name="RH_foot_collision0" type="sphere" size="0.01" />
@@ -118,7 +118,7 @@
             <joint class="mcdog" name="LH_KFE" type="hinge" axis="-0 1 -0" range="-3.0543 3.0543" />
             <inertial pos="1.66626e-09 -0.00015606 -0.031585" mass="0.0904214" fullinertia="2.96645e-05 2.82669e-05 1.24117e-05 9.45602e-12 1.7594e-12 1.44984e-07" />
             <geom class="visual" mesh="lb_knee" name="LH_shank_visual0" />
-            <geom class="collision" name="LH_shank_collision0" pos="0 0.0010685 -0.0391349" type="box" size="0.01566 0.0179716 0.0444015" />
+            <geom class="collision" name="LH_shank_collision0" pos="0 0.0010685 -0.0269377" type="box" size="0.01566 0.0179716 0.033424" />
             <body name="LH_foot" pos="0 0 -0.094">
               <inertial pos="0 0 0" mass="0.002" fullinertia="8e-08 8e-08 8e-08 0 0 0" />
               <geom class="foot" name="LH_foot_collision0" type="sphere" size="0.01" />

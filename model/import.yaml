@@ -89,3 +89,7 @@ masses:
 collisions:
   mode: boxes          # boxes | mesh | keep
   box_scale: 0.9       # shrink the boxes a bit so neighbouring parts do not touch at q = 0
+  # the shank box ends this far (m) above the foot ball center. The shank tapers toward the
+  # ball; a full-width box reaching down to it touches the ground with its corner as soon as
+  # the shank tilts (sitting, crouching), which the real part does not.
+  shank_clearance: 0.025

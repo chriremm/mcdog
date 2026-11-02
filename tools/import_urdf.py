@@ -360,6 +360,9 @@ def make_collisions(robot, spec, feet, src_urdf, mesh_dirs, rep):
         rep.ok("collision geometry kept as exported")
         return
     scale = float(spec.get("box_scale", 0.9))
+    # the shank box ends this far above the foot ball center: the real shank tapers toward the
+    # ball, a full-width box would touch the ground with its corner when the shank is tilted
+    shank_clearance = float(spec.get("shank_clearance", 0.5 * float((feet or {}).get("radius", 0.01))))
     foot_r = float((feet or {}).get("radius", 0.01))
     foot_z = float(((feet or {}).get("xyz") or [0, 0, 0])[2])
     n = 0
@@ -378,7 +381,7 @@ def make_collisions(robot, spec, feet, src_urdf, mesh_dirs, rep):
         if v is None:
             continue
         if name.endswith("_shank") and feet:
-            v = v[v[:, 2] > foot_z + 0.5 * foot_r]   # the foot ball gets its own sphere
+            v = v[v[:, 2] > foot_z + shank_clearance]   # the foot ball gets its own sphere
         if not len(v):
             continue
         lo, hi = v.min(0), v.max(0)
