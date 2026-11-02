@@ -5,6 +5,7 @@
       |                                      |  +----stand----+
       +-------- SITTING_DOWN <-----sit-------+-------sit------+
     any --stop--> IDLE (torque off)          WALK --tilt > max--> FALLEN (torque off)
+    STAND --emote--> EMOTE --(done)--> STAND (keyframes, then back to the stand pose)
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ class Mode(str, Enum):
     WALK = "walk"
     SITTING_DOWN = "sitting_down"
     FALLEN = "fallen"
+    EMOTE = "emote"
 
 
 @dataclass
@@ -64,14 +66,16 @@ class Controller:
         self.mode = Mode.IDLE
         self.ramp: _Ramp | None = None
         self._pending: str | None = None
+        self._pending_emote: tuple[str, list[dict[str, float]], list[float]] | None = None
+        self.emote_name: str | None = None
         self.last_targets: dict[str, float] | None = None
 
     # ---------------------------------------------------------------- requests
     def request(self, what: str) -> tuple[bool, str]:
         allowed = {
-            "stand": (Mode.IDLE, Mode.WALK, Mode.STAND),
+            "stand": (Mode.IDLE, Mode.WALK, Mode.STAND, Mode.EMOTE),
             "walk": (Mode.STAND,),
-            "sit": (Mode.STAND, Mode.WALK, Mode.STANDING_UP),
+            "sit": (Mode.STAND, Mode.WALK, Mode.STANDING_UP, Mode.EMOTE),
             "stop": tuple(Mode),
         }
         if what not in allowed:
@@ -83,15 +87,41 @@ class Controller:
         self._pending = what
         return True, f"{what} requested"
 
+    def request_emote(self, name: str, poses: list[dict[str, float]], durations: list[float],
+                      holds: list[float] | None = None, return_time: float = 0.8) -> tuple[bool, str]:
+        """Play keyframe poses (full joint dicts, rad) from the stand pose, then return to it."""
+        if self.mode != Mode.STAND:
+            return False, f"emotes only from the stand pose (now {self.mode.value})"
+        if not poses or len(poses) != len(durations):
+            return False, "emote needs keyframes with a duration each"
+        points, times = [], []
+        for k, (pose, d) in enumerate(zip(poses, durations)):
+            points.append(pose)
+            times.append(max(0.05, float(d)))
+            hold = (holds or [0.0] * len(poses))[k]
+            if hold > 0:
+                points.append(pose)
+                times.append(float(hold))
+        points.append(self.cfg.pose("stand"))
+        times.append(return_time)
+        self._pending_emote = (name, points, times)
+        return True, f"emote {name} requested"
+
     # -------------------------------------------------------------------- step
     def step(self, t: float, obs: RobotObservation) -> Output:
         req, self._pending = self._pending, None
         current = dict(obs.joint_pos)
         stand, crouch = self.cfg.pose("stand"), self.cfg.pose("crouch")
 
+        emote, self._pending_emote = self._pending_emote, None
         if req == "stop":
-            self.mode, self.ramp, self.last_targets = Mode.IDLE, None, None
+            self.mode, self.ramp, self.last_targets, self.emote_name = Mode.IDLE, None, None, None
             return Output(None, torque=False)
+
+        if emote is not None and self.mode == Mode.STAND:
+            self.emote_name, points, times = emote
+            self.ramp = _Ramp(self.last_targets or stand, points, times, t)
+            self.mode = Mode.EMOTE
 
         if req == "stand":
             start = self.last_targets or current
@@ -117,11 +147,11 @@ class Controller:
         if self.mode == Mode.IDLE or self.mode == Mode.FALLEN:
             return Output(None)
 
-        if self.mode in (Mode.STANDING_UP, Mode.SITTING_DOWN):
+        if self.mode in (Mode.STANDING_UP, Mode.SITTING_DOWN, Mode.EMOTE):
             targets, done = self.ramp(t)
             if done:
-                if self.mode == Mode.STANDING_UP:
-                    self.mode = Mode.STAND
+                if self.mode in (Mode.STANDING_UP, Mode.EMOTE):
+                    self.mode, self.emote_name = Mode.STAND, None
                 else:
                     self.mode, self.ramp, self.last_targets = Mode.IDLE, None, None
                     return Output(None, torque=False)

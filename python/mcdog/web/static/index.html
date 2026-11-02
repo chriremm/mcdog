@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>mcdog</title>
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <span id="conn" class="dot off" title="connection"></span>
+    <span id="mode">offline</span>
+    <span id="control"></span>
+    <span class="spacer"></span>
+    <span id="battery">-- V</span>
+    <span id="temp">-- °C</span>
+    <button id="btn-emotes" class="small">Emotes</button>
+  </header>
+
+  <main>
+    <div class="stick" id="stick-move"><div class="knob"></div><span class="label">move</span></div>
+
+    <section id="center">
+      <div id="video"><span>no video</span></div>
+      <div id="modes">
+        <button data-mode="stand">Stand</button>
+        <button data-mode="walk">Walk</button>
+        <button data-mode="sit">Sit</button>
+      </div>
+      <label id="speed-label">speed <input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"> <span id="speed-val">50%</span></label>
+      <button id="stop">STOP</button>
+    </section>
+
+    <div class="stick" id="stick-turn"><div class="knob"></div><span class="label">turn</span></div>
+  </main>
+
+  <aside id="drawer" hidden>
+    <div class="drawer-head">
+      <h2>Emotes</h2>
+      <button id="stop-drawer" class="stop-small">STOP</button>
+      <button id="close-drawer" class="small">close</button>
+    </div>
+    <ul id="emote-list"></ul>
+
+    <details id="editor">
+      <summary>Record a new emote</summary>
+      <p class="hint">Torque off (Stop) and pose the legs by hand, or use the current pose. Every
+        <b>Add keyframe</b> stores the current joint angles. Played back from the stand pose.</p>
+      <label>name <input id="emote-name" placeholder="my-emote" pattern="[a-z0-9][a-z0-9_-]*"></label>
+      <label>duration per keyframe <input id="emote-duration" type="number" min="0.1" max="10" step="0.1" value="1.0"> s</label>
+      <div class="row">
+        <button id="add-frame">Add keyframe</button>
+        <button id="clear-frames" class="small">clear</button>
+      </div>
+      <ol id="frames"></ol>
+      <button id="save-emote">Save emote</button>
+    </details>
+  </aside>
+
+  <div id="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

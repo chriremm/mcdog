@@ -25,7 +25,7 @@ sudo rosdep init && rosdep update
 ```bash
 git clone https://github.com/chriremm/mcdog.git ~/mcdog && cd ~/mcdog
 # the robot is a dedicated device, so installing into the system Python is fine:
-pip3 install --break-system-packages -e "python[policy]"
+pip3 install --break-system-packages -e "python[policy,web]"
 pip3 install --break-system-packages adafruit-circuitpython-bno055 adafruit-blinka
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths ros2 --ignore-src -y --skip-keys "joint_state_publisher_gui rviz2"

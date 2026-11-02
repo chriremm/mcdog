@@ -89,6 +89,7 @@ python sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
 ```bash
 ros2 launch mcdog_bringup robot.launch.py deploy:=$HOME/policies/flat/deploy.yaml
 ros2 launch mcdog_bringup teleop.launch.py      # gamepad: A stand, B walk, X sit, Y stop
+# or on the phone: http://<robot>:8080  (joysticks, emotes, video)
 ```
 
 → [docs/deployment.md](docs/deployment.md). **Read [docs/safety.md](docs/safety.md) first.**
@@ -127,6 +128,7 @@ servo tools and ROS 2 all read these, so the robot is described once.
 | [Simulation and training](docs/simulation.md) | Isaac Lab install, tasks, training, export |
 | [Sim-to-real](docs/sim2real.md) | actuator identification, latency, gains, deployment checklist |
 | [Deployment](docs/deployment.md) | Raspberry Pi 5, ROS 2 Jazzy, launch, services |
+| [Web remote control](docs/web-control.md) | phone joysticks, modes, emotes, video stream |
 | [Safety](docs/safety.md) | LiPo, stands, e-stop, first power-up |
 | [Hardware](hardware/README.md) | [BOM](hardware/BOM.md), [wiring](hardware/wiring.md), [servo map](hardware/servo-map.md) |
 

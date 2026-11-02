@@ -107,3 +107,16 @@ actuator:
 control:
   rate: 50                 # Hz, policy rate (sim: dt 0.005 s x decimation 4)
   bus_rate: 100            # Hz, servo bridge read/write rate
+
+# Web remote control (mcdog-web / ros2 run mcdog_web web_node), docs/web-control.md
+web:
+  port: 8080
+  deadman: 0.3             # s without a joystick message -> velocity 0
+  lease: 1.0               # s a device keeps the control after its last joystick input
+  token: null              # optional shared secret: open http://<robot>:8080/?token=...
+  # joystick full deflection = these limits (scaled by the speed slider). Keep inside the
+  # command ranges the policy was trained with (deploy.yaml command_ranges).
+  ranges: {lin_vel_x: [-0.3, 0.4], lin_vel_y: [-0.2, 0.2], ang_vel_z: [-0.8, 0.8]}
+  video:
+    url: null              # e.g. http://<robot>:8889/cam (MediaMTX WebRTC) or an MJPEG URL
+    kind: webrtc           # webrtc (embedded page) | mjpeg (image stream)

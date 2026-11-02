@@ -16,14 +16,19 @@ dependencies = ["numpy>=1.24", "pyyaml>=6.0", "pyserial>=3.5"]
 policy = ["onnxruntime>=1.17"]
 plot = ["matplotlib>=3.7"]
 sim = ["mujoco>=3.1"]
+web = ["aiohttp>=3.9"]
 dev = ["pytest>=7", "ruff>=0.5"]
 
 [project.scripts]
 mcdog-servo = "mcdog.servo.cli:main"
 mcdog-sysid = "mcdog.sysid.cli:main"
+mcdog-web = "mcdog.web.server:main"
 
 [tool.setuptools.packages.find]
 include = ["mcdog*"]
+
+[tool.setuptools.package-data]
+"mcdog.web" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,276 @@
+"""Web remote control: phone joysticks, modes, emotes, video, all served by the robot.
+
+    mcdog-web --dummy               # without robot / ROS: simulated state machine
+    ros2 run mcdog_web web_node     # on the robot (ROS 2 backend)
+
+then open http://<robot>:8080 on the phone.
+
+WebSocket /ws (JSON, client -> server):
+    {"t": "joy", "x": fwd, "y": left, "r": yaw_left, "speed": 0..1}   x, y, r in -1..1, ~20 Hz
+    {"t": "mode", "mode": "stand" | "walk" | "sit" | "stop"}
+    {"t": "emote", "name": "bow"}
+server -> client:
+    {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", ...}  (status_rate)
+    {"t": "reply", "ok": bool, "msg": "..."}
+
+Safety: velocity goes back to zero when no joystick message arrives for
+``web.deadman`` seconds (phone locked, Wi-Fi gone, thumb lifted). Only one
+device drives at a time (the last one that moved its joystick, until it is idle
+for ``web.lease`` seconds); stop works from every device.
+REST: /api/config, /api/emotes[/{name}[/play]], /api/pose, /api/mode/{mode}.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import math
+import time
+from importlib import resources
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from ..config import RobotConfig, load_config
+from ..emotes import Emote, EmoteError, EmoteLibrary
+from .backend import Backend, DummyBackend, deg
+
+MODES = ("stand", "walk", "sit", "stop")
+TASKS_KEY = web.AppKey("tasks", list)
+REMOTE_KEY: web.AppKey = web.AppKey("remote")
+DEFAULTS = {
+    "host": "0.0.0.0",
+    "port": 8080,
+    "deadman": 0.3,
+    "lease": 1.0,
+    "status_rate": 5.0,
+    "token": None,
+    "ranges": {"lin_vel_x": [-0.3, 0.4], "lin_vel_y": [-0.2, 0.2], "ang_vel_z": [-0.8, 0.8]},
+    "video": {"url": None, "kind": "webrtc"},
+}
+
+
+def web_config(cfg: RobotConfig) -> dict:
+    out = json.loads(json.dumps(DEFAULTS))
+    for k, v in (cfg.raw.get("web") or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k].update(v)
+        else:
+            out[k] = v
+    return out
+
+
+def scale(v: float, lo: float, hi: float) -> float:
+    """Joystick -1..1 -> command range [lo, hi] (0 stays 0, both directions scaled separately)."""
+    v = max(-1.0, min(1.0, float(v)))
+    return v * hi if v >= 0 else -v * lo
+
+
+class RemoteControl:
+    """Protocol state shared by all connections."""
+
+    def __init__(self, backend: Backend, wcfg: dict):
+        self.backend = backend
+        self.w = wcfg
+        self.clients: set[web.WebSocketResponse] = set()
+        self.driver: web.WebSocketResponse | None = None
+        self.last_joy = 0.0
+        self.moving = False
+
+    def control_of(self, ws) -> str:
+        if self.driver is None or time.monotonic() - self.last_joy > self.w["lease"]:
+            return "free"
+        return "you" if ws is self.driver else "other"
+
+    def joy(self, ws, msg: dict) -> None:
+        now = time.monotonic()
+        if self.control_of(ws) == "other":
+            return
+        r = self.w["ranges"]
+        speed = max(0.0, min(1.0, float(msg.get("speed", 1.0))))
+        vx = scale(msg.get("x", 0), *r["lin_vel_x"]) * speed
+        vy = scale(msg.get("y", 0), *r["lin_vel_y"]) * speed
+        wz = scale(msg.get("r", 0), *r["ang_vel_z"]) * speed
+        if any(abs(v) > 1e-4 for v in (vx, vy, wz)) or ws is self.driver:
+            self.driver = ws
+            self.last_joy = now
+        self.backend.set_velocity(vx, vy, wz)
+        self.moving = True
+
+    async def watchdog(self) -> None:
+        """Deadman: zero velocity when the driving device goes quiet."""
+        while True:
+            await asyncio.sleep(0.05)
+            if self.moving and time.monotonic() - self.last_joy > self.w["deadman"]:
+                self.backend.set_velocity(0.0, 0.0, 0.0)
+                self.moving = False
+
+    async def broadcast_status(self) -> None:
+        period = 1.0 / float(self.w["status_rate"])
+        while True:
+            await asyncio.sleep(period)
+            if not self.clients:
+                continue
+            base = self.backend.status()
+            for ws in list(self.clients):
+                try:
+                    await ws.send_json({"t": "status", **base, "clients": len(self.clients),
+                                        "control": self.control_of(ws)})
+                except (ConnectionError, RuntimeError):
+                    self.clients.discard(ws)
+
+
+def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = None,
+             static_dir: Path | None = None) -> web.Application:
+    wcfg = web_config(cfg)
+    rc = RemoteControl(backend, wcfg)
+    lib = library or EmoteLibrary(cfg)
+    static = Path(static_dir or resources.files("mcdog.web") / "static")
+    token = wcfg.get("token")
+
+    @web.middleware
+    async def auth(request, handler):
+        if token and (request.path.startswith("/api") or request.path == "/ws"):
+            given = request.headers.get("X-Mcdog-Token") or request.query.get("token")
+            if given != str(token):
+                return web.json_response({"ok": False, "msg": "token required"}, status=401)
+        return await handler(request)
+
+    app = web.Application(middlewares=[auth])
+
+    def emote_json(e: Emote) -> dict:
+        return {**e.to_dict(), "builtin": e.builtin, "length": round(e.length, 2)}
+
+    async def index(_):
+        return web.FileResponse(static / "index.html")
+
+    async def api_config(_):
+        return web.json_response({"ranges": wcfg["ranges"], "video": wcfg["video"], "deadman": wcfg["deadman"],
+                                  "joints": cfg.joint_names, "modes": list(MODES),
+                                  "limits_deg": {j.name: [round(math.degrees(j.lower)), round(math.degrees(j.upper))]
+                                                 for j in cfg.joints}})
+
+    async def api_emotes(_):
+        return web.json_response([emote_json(e) for e in lib.all()])
+
+    async def api_emote_get(request):
+        try:
+            return web.json_response(emote_json(lib.get(request.match_info["name"])))
+        except EmoteError as e:
+            return web.json_response({"ok": False, "msg": str(e)}, status=404)
+
+    async def api_emote_put(request):
+        try:
+            data = await request.json()
+            data["name"] = request.match_info["name"]
+            e = Emote.from_dict(data)
+            lib.save(e)
+            return web.json_response({"ok": True, "msg": f"saved {e.name}", "emote": emote_json(lib.get(e.name))})
+        except (EmoteError, ValueError, json.JSONDecodeError) as e:
+            return web.json_response({"ok": False, "msg": str(e)}, status=400)
+
+    async def api_emote_delete(request):
+        try:
+            lib.delete(request.match_info["name"])
+            return web.json_response({"ok": True, "msg": "deleted"})
+        except EmoteError as e:
+            return web.json_response({"ok": False, "msg": str(e)}, status=400)
+
+    def play(name: str) -> tuple[bool, str]:
+        try:
+            e = lib.get(name)
+            e.validate(cfg)
+        except EmoteError as err:
+            return False, str(err)
+        return backend.play_emote(e)
+
+    async def api_emote_play(request):
+        ok, msg = play(request.match_info["name"])
+        return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
+
+    async def api_pose(_):
+        return web.json_response({"pose_deg": deg(backend.joint_positions())})
+
+    async def api_mode(request):
+        mode = request.match_info["mode"]
+        if mode not in MODES:
+            return web.json_response({"ok": False, "msg": f"unknown mode {mode}"}, status=400)
+        ok, msg = backend.request(mode)
+        return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
+
+    async def ws_handler(request):
+        ws = web.WebSocketResponse(heartbeat=5.0)
+        await ws.prepare(request)
+        rc.clients.add(ws)
+        try:
+            async for raw in ws:
+                if raw.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    msg = json.loads(raw.data)
+                except json.JSONDecodeError:
+                    continue
+                kind = msg.get("t")
+                if kind == "joy":
+                    rc.joy(ws, msg)
+                elif kind == "mode" and msg.get("mode") in MODES:
+                    if msg["mode"] == "stop":
+                        backend.set_velocity(0.0, 0.0, 0.0)
+                    ok, text = backend.request(msg["mode"])
+                    await ws.send_json({"t": "reply", "ok": ok, "msg": text})
+                elif kind == "emote":
+                    ok, text = play(str(msg.get("name", "")))
+                    await ws.send_json({"t": "reply", "ok": ok, "msg": text})
+        finally:
+            rc.clients.discard(ws)
+            if rc.driver is ws:   # the driving phone left: stop moving at once
+                rc.driver = None
+                backend.set_velocity(0.0, 0.0, 0.0)
+        return ws
+
+    async def start_tasks(app_):
+        app_[TASKS_KEY] = [asyncio.create_task(rc.watchdog()), asyncio.create_task(rc.broadcast_status())]
+
+    async def stop_tasks(app_):
+        for t in app_[TASKS_KEY]:
+            t.cancel()
+        backend.set_velocity(0.0, 0.0, 0.0)
+
+    app.on_startup.append(start_tasks)
+    app.on_cleanup.append(stop_tasks)
+    app.router.add_get("/", index)
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/api/config", api_config)
+    app.router.add_get("/api/emotes", api_emotes)
+    app.router.add_get("/api/emotes/{name}", api_emote_get)
+    app.router.add_put("/api/emotes/{name}", api_emote_put)
+    app.router.add_delete("/api/emotes/{name}", api_emote_delete)
+    app.router.add_post("/api/emotes/{name}/play", api_emote_play)
+    app.router.add_get("/api/pose", api_pose)
+    app.router.add_post("/api/mode/{mode}", api_mode)
+    app.router.add_static("/static", static)
+    app[REMOTE_KEY] = rc
+    return app
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(prog="mcdog-web", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dummy", action="store_true", help="simulated robot (no ROS, no hardware)")
+    ap.add_argument("--config")
+    ap.add_argument("--host")
+    ap.add_argument("--port", type=int)
+    a = ap.parse_args(argv)
+    if not a.dummy:
+        raise SystemExit("on the robot run the ROS 2 node: ros2 run mcdog_web web_node  "
+                         "(or mcdog-web --dummy to try the app without a robot)")
+    cfg = load_config(a.config)
+    wcfg = web_config(cfg)
+    backend = DummyBackend(cfg)
+    app = make_app(backend, cfg)
+    print(f"mcdog web control (dummy) on http://{a.host or wcfg['host']}:{a.port or wcfg['port']}")
+    web.run_app(app, host=a.host or wcfg["host"], port=a.port or wcfg["port"], print=None)
+
+
+if __name__ == "__main__":
+    main()

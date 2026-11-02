@@ -1,0 +1,14 @@
+name: wave
+description: >-
+  EXPERIMENTAL - try it on the stand first. Shifts the body to the right/back,
+  lifts the left front leg and waves with the lower leg.
+keyframes:
+  # shift the body away from LF: all feet a bit to the left (+HAA)
+  - {duration: 2.0, hold: 0.3, pose_deg: {HAA: 10, HFE: 40, KFE: -80}}
+  # lift LF forward
+  - {duration: 0.8, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -55}}
+  - {duration: 0.4, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -85}}
+  - {duration: 0.4, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -35}}
+  - {duration: 0.4, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -85}}
+  # foot down again, still shifted
+  - {duration: 0.8, hold: 0.2, pose_deg: {HAA: 10, HFE: 40, KFE: -80}}

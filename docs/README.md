@@ -8,6 +8,7 @@
 5. [Simulation and training](simulation.md): Isaac Lab
 6. [Sim-to-real and system identification](sim2real.md): `mcdog-sysid`
 7. [Deployment](deployment.md): Raspberry Pi 5 + ROS 2 Jazzy
-8. [Safety](safety.md)
+8. [Web remote control](web-control.md): phone joysticks, emotes, video
+9. [Safety](safety.md)
 
 Hardware: [BOM](../hardware/BOM.md) · [wiring](../hardware/wiring.md) · [servo map](../hardware/servo-map.md)

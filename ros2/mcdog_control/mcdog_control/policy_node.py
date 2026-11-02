@@ -2,9 +2,10 @@
 
 Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
             /imu/data     (sensor_msgs/Imu)          from imu_bno055
-            /cmd_vel      (geometry_msgs/Twist)      from teleop / nav
+            /cmd_vel      (geometry_msgs/Twist)      from teleop / nav / web app
+            ~/emote       (std_msgs/String)          emote name (config/emotes, saved emotes)
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
-            ~/mode          (std_msgs/String)
+            ~/mode          (std_msgs/String)          idle | stand | walk | emote:<name> | ...
 Services    ~/stand ~/walk ~/sit ~/stop (std_srvs/Trigger)
 Calls       servo_bridge/enable (std_srvs/SetBool)
 
@@ -28,6 +29,7 @@ from std_srvs.srv import SetBool, Trigger
 
 from mcdog.config import load_config
 from mcdog.controller import Controller
+from mcdog.emotes import EmoteError, EmoteLibrary
 from mcdog.policy import DeploySpec, OnnxPolicy, RobotObservation, quat_to_matrix, rpy_to_matrix
 
 
@@ -72,6 +74,8 @@ class PolicyNode(Node):
         self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data)
         self.create_subscription(Imu, "imu/data", self.on_imu, qos_profile_sensor_data)
         self.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
+        self.emotes = EmoteLibrary(self.cfg)
+        self.create_subscription(String, "~/emote", self.on_emote, 10)
         self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
         self.pub_mode = self.create_publisher(String, "~/mode", 10)
         self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
@@ -100,6 +104,17 @@ class PolicyNode(Node):
                 cmd[i] = min(max(cmd[i], lo), hi)
         self.cmd = cmd
         self.cmd_stamp = self.now()
+
+    def on_emote(self, msg: String):
+        try:
+            e = self.emotes.get(msg.data)
+            e.validate(self.cfg)
+        except EmoteError as err:
+            self.get_logger().warn(f"emote {msg.data!r}: {err}")
+            return
+        ok, text = self.ctrl.request_emote(e.name, e.poses(self.cfg), [f.duration for f in e.keyframes],
+                                           [f.hold for f in e.keyframes])
+        (self.get_logger().info if ok else self.get_logger().warn)(text)
 
     def _make_handler(self, name):
         def handler(_req, resp):
@@ -135,7 +150,10 @@ class PolicyNode(Node):
             msg.name = list(out.targets)
             msg.position = [float(v) for v in out.targets.values()]
             self.pub_cmd.publish(msg)
-        self.pub_mode.publish(String(data=self.ctrl.mode.value))
+        mode = self.ctrl.mode.value
+        if self.ctrl.emote_name:
+            mode = f"emote:{self.ctrl.emote_name}"
+        self.pub_mode.publish(String(data=mode))
 
 
 def main():

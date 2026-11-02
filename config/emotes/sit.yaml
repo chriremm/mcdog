@@ -1,0 +1,9 @@
+name: sit
+description: Sit on the hind legs with the front legs straight, then stand up again.
+# sitting rests the hind lower legs on the ground, like a dog on its hocks
+allow_contact: [LH_shank, RH_shank]
+keyframes:
+  - duration: 1.5
+    hold: 2.0
+    pose_deg: {LF_HFE: 25, LF_KFE: -55, RF_HFE: 25, RF_KFE: -55,
+               LH_HFE: 55, LH_KFE: -115, RH_HFE: 55, RH_KFE: -115}

@@ -1,0 +1,8 @@
+name: nod
+description: Nod twice by pitching the body down and up.
+keyframes:
+  - {duration: 0.5, pose_deg: {LF_HFE: 52, LF_KFE: -104, RF_HFE: 52, RF_KFE: -104,
+                               LH_HFE: 30, LH_KFE: -60, RH_HFE: 30, RH_KFE: -60}}
+  - {duration: 0.5, pose_deg: {HFE: 40, KFE: -80}}
+  - {duration: 0.5, pose_deg: {LF_HFE: 52, LF_KFE: -104, RF_HFE: 52, RF_KFE: -104,
+                               LH_HFE: 30, LH_KFE: -60, RH_HFE: 30, RH_KFE: -60}}

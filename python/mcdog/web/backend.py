@@ -1,0 +1,104 @@
+"""What the web server talks to: the robot (ROS 2, see ros2/mcdog_web) or a dummy.
+
+A backend only needs these few calls; everything else (protocol, deadman,
+emote storage) lives in the server.
+"""
+from __future__ import annotations
+
+import math
+import threading
+import time
+from abc import ABC, abstractmethod
+
+import numpy as np
+
+from ..config import RobotConfig
+from ..controller import Controller
+from ..emotes import Emote
+from ..policy import RobotObservation
+
+
+class Backend(ABC):
+    @abstractmethod
+    def set_velocity(self, vx: float, vy: float, wz: float) -> None:
+        """Velocity command in m/s, m/s, rad/s (already clipped to the ranges)."""
+
+    @abstractmethod
+    def request(self, mode: str) -> tuple[bool, str]:
+        """stand | walk | sit | stop"""
+
+    @abstractmethod
+    def play_emote(self, emote: Emote) -> tuple[bool, str]:
+        ...
+
+    @abstractmethod
+    def status(self) -> dict:
+        """mode, battery voltage, max temperature, ... (JSON-serialisable)"""
+
+    @abstractmethod
+    def joint_positions(self) -> dict[str, float]:
+        """Current joint angles in rad (for recording emote keyframes)."""
+
+    def close(self) -> None:  # noqa: B027 - optional hook, not abstract
+        """Release resources (optional)."""
+
+
+class DummyBackend(Backend):
+    """Runs the real mode state machine against a perfect, simulated robot: the joints
+    follow the targets instantly. For developing the web app without hardware."""
+
+    def __init__(self, cfg: RobotConfig, rate: float = 50.0):
+        self.cfg = cfg
+        self.ctrl = Controller(cfg, spec=None, policy=None)
+        self.q = dict(cfg.pose("crouch"))
+        self.cmd = np.zeros(3)
+        self.lock = threading.Lock()
+        self.t0 = time.monotonic()
+        self._stop = threading.Event()
+        self.dt = 1.0 / rate
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def _loop(self):
+        while not self._stop.is_set():
+            with self.lock:
+                obs = RobotObservation(np.zeros(3), np.eye(3), dict(self.q), dict.fromkeys(self.q, 0.0), self.cmd)
+                out = self.ctrl.step(time.monotonic() - self.t0, obs)
+                if out.targets:
+                    self.q.update(out.targets)
+            time.sleep(self.dt)
+
+    def set_velocity(self, vx, vy, wz):
+        with self.lock:
+            self.cmd = np.array([vx, vy, wz])
+
+    def request(self, mode):
+        with self.lock:
+            if mode == "walk":  # no policy in the dummy: pretend walking is standing with a command
+                return False, "dummy backend has no policy (walk not available)"
+            return self.ctrl.request(mode)
+
+    def play_emote(self, emote):
+        poses = emote.poses(self.cfg)
+        with self.lock:
+            return self.ctrl.request_emote(emote.name, poses, [f.duration for f in emote.keyframes],
+                                           [f.hold for f in emote.keyframes])
+
+    def status(self):
+        with self.lock:
+            mode = self.ctrl.mode.value
+            if self.ctrl.emote_name:
+                mode = f"emote:{self.ctrl.emote_name}"
+            return {"mode": mode, "voltage": 12.1, "max_temperature": 31.0, "backend": "dummy",
+                    "command": [round(float(c), 3) for c in self.cmd]}
+
+    def joint_positions(self):
+        with self.lock:
+            return dict(self.q)
+
+    def close(self):
+        self._stop.set()
+
+
+def deg(d: dict[str, float]) -> dict[str, float]:
+    return {k: round(math.degrees(v), 1) for k, v in d.items()}

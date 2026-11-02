@@ -4,13 +4,15 @@
     ros2 launch mcdog_bringup robot.launch.py deploy:=/path/to/deploy.yaml     # + RL policy
     ros2 launch mcdog_bringup robot.launch.py virtual:=true                    # no hardware at all
 
-Then: ros2 service call /policy_node/stand std_srvs/srv/Trigger
+Then: open http://<robot>:8080 on the phone (web remote), or
+      ros2 service call /policy_node/stand std_srvs/srv/Trigger
 """
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -30,6 +32,7 @@ def generate_launch_description():
         DeclareLaunchArgument("virtual", default_value="false", description="simulated servos + fake IMU"),
         DeclareLaunchArgument("deploy", default_value="", description="deploy.yaml of the exported policy"),
         DeclareLaunchArgument("policy", default_value="", description="policy.onnx (default: next to deploy)"),
+        DeclareLaunchArgument("web", default_value="true", description="web remote control on port 8080"),
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              parameters=[{"robot_description": urdf}]),
         Node(package="mcdog_driver", executable="servo_bridge", name="servo_bridge", output="screen",
@@ -39,4 +42,6 @@ def generate_launch_description():
              parameters=[{"config": text("config"), "fake": ParameterValue(arg("virtual"), value_type=bool)}]),
         Node(package="mcdog_control", executable="policy_node", name="policy_node", output="screen",
              parameters=[{"config": text("config"), "deploy": text("deploy"), "policy": text("policy")}]),
+        Node(package="mcdog_web", executable="web_node", name="web_node", output="screen",
+             condition=IfCondition(arg("web"))),
     ])
