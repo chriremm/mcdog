@@ -80,7 +80,7 @@ python sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
 2. Set up the servos *before* assembly: `mcdog-servo assign`
    → [docs/servo-setup.md](docs/servo-setup.md)
 3. Assemble ([docs/assembly.md](docs/assembly.md)), wire up ([hardware/wiring.md](hardware/wiring.md)),
-   then `mcdog-servo calibrate`, `verify-signs` and `range-test`.
+   then `mcdog-servo calibrate` (joint by joint, also per leg: `calibrate LF`), `verify-signs` and `range-test`.
    > **Do not skip `verify-signs`.** The servo directions (`sign`) in `config/robot.yaml` come
    > from the horn orientation of an earlier design and are not yet confirmed on the current
    > CAD model. A wrong sign makes a joint move the opposite way of what the policy commands.

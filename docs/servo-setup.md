@@ -26,7 +26,7 @@ The full control table: `python/mcdog/servo/registers.py`, live values: `mcdog-s
 | `assign [joints]` | wizard for new servos: ID, EEPROM defaults (nothing moves) |
 | `configure [joints]` | write the EEPROM defaults from `robot.yaml → servo.eeprom` again |
 | `center [ids]` | hold the center tick (2048) to mount the horns |
-| `calibrate [joints]` | zero pose → homing offsets + angle limits → `config/calibration.yaml` |
+| `calibrate [joints]` | joint by joint: zero position → homing offset + angle limits → `config/calibration.yaml` |
 | `verify-signs [joints]` | move every joint +15°, you confirm the direction, wrong signs are fixed |
 | `range-test [joints]` | slow sweep through 80 % of each range at 35 % torque, detects blocking |
 | `monitor` | live table: angle, speed, torque estimate, motor current, voltage, temperature |
@@ -53,7 +53,7 @@ mcdog-servo assign LF                 # LF_HAA -> 1, LF_HFE -> 2, LF_KFE -> 3, E
 # 2. reconnect the chain, all three should answer
 mcdog-servo scan                      # ids 1, 2, 3
 
-# 3. zero pose: hold the leg straight down (HAA 0), then
+# 3. zero positions, joint by joint (HAA, HFE, KFE): align, Enter, next joint
 mcdog-servo calibrate LF
 
 # 4. directions, range, live values (leg hanging free!)
@@ -95,18 +95,47 @@ e.g. to re-check the calibration automatically after a horn slipped.
 
 ## Calibration in detail
 
-1. Torque off, robot on its stand.
-2. Hold all legs in the **zero pose**: straight down, hip ab/adduction 0. A printed
-   calibration jig (planned in `model/cad/jigs/`) makes this repeatable. Without one, use
-   a square against the body side and the floor.
-3. `mcdog-servo calibrate`. For each servo it
+`mcdog-servo calibrate` goes **joint by joint**, for the whole dog, one leg or any selection:
+
+```bash
+mcdog-servo calibrate            # all 12 joints, LF_HAA ... RH_KFE
+mcdog-servo calibrate LF         # one leg: LF_HAA, LF_HFE, LF_KFE
+mcdog-servo calibrate KFE        # all knees
+mcdog-servo calibrate LF_KFE     # a single joint
+```
+
+The torque of the selected joints is switched off (robot or leg on its stand, legs hanging
+free). Then, for every joint in turn:
+
+```
+[3/12] LF_KFE (id 3): the LOWER LEG is in line with the thigh (knee fully straight)
+    now   +2.4 deg (current calibration), tick 2075
+```
+
+1. Bring **this joint** to its zero position and hold it. The second line shows the joint
+   angle live (from the previous calibration, if there is one), handy to see whether a
+   recalibration is needed at all.
+
+   | Joint | Zero position |
+   |---|---|
+   | HAA | leg not splayed: its plane is vertical seen from the front |
+   | HFE | thigh points straight down (vertical, seen from the side) |
+   | KFE | lower leg in line with the thigh (knee fully straight) |
+
+   A printed calibration jig (planned in `model/cad/jigs/`) makes this repeatable. Without
+   one, use a square against the body side and the table.
+2. **Enter** calibrates the joint, **s** skips it, **q** stops. Every calibrated joint is
+   written to `config/calibration.yaml` immediately, so stopping or a crash loses nothing,
+   and joints/legs calibrated earlier stay in the file.
+3. For each calibrated joint the tool
    - clears the homing offset, reads the raw position,
    - writes `HOMING_OFFSET = raw − 2048` (EEPROM), so the zero pose now reads 2048,
    - verifies the reading (fails loudly if the firmware uses another offset convention),
    - writes the URDF joint limits as EEPROM angle limits, a hardware stop that also
      holds when the software misbehaves,
    - saves `config/calibration.yaml` (offset, sign, zero tick per joint).
-4. `mcdog-servo verify-signs`. For every joint, the tool tells you what +15° must look
+4. Power the servos off and on once (some firmware applies the new offset to the goal only
+   after a restart), then `mcdog-servo verify-signs` (same selection). For every joint, the tool tells you what +15° must look
   like (e.g. "the whole leg swings BACKWARD"). Answer `n` and the sign is flipped in
    the calibration and the limits are rewritten.
 
@@ -116,7 +145,8 @@ e.g. to re-check the calibration automatically after a horn slipped.
 > so the next builds start from correct values.
 
 Re-calibrate after re-mounting a horn, after replacing a servo or after a URDF import
-with new limits. Calibrate a single joint with `mcdog-servo calibrate LF_KFE`.
+with new limits, only the joints concerned: `mcdog-servo calibrate LF_KFE`.
+`--all-at-once` keeps the old behaviour (hold all selected legs straight, one Enter for all).
 
 ## Troubleshooting
 

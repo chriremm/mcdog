@@ -188,3 +188,20 @@ def test_read_state_retries_a_corrupted_reply(tmp_path):
 
     robot.bus.sync_read_raw = flaky
     assert len(robot.read_state().position) == 2 and robot.read_errors == 1
+
+
+def test_calibrate_joint_by_joint_skip_and_quit(tmp_path):
+    """calibrate walks joint by joint: Enter calibrates, s skips, q stops; every
+    calibrated joint is saved right away."""
+    import subprocess
+    import sys
+
+    import yaml
+
+    cal = tmp_path / "cal.yaml"
+    r = subprocess.run([sys.executable, "-m", "mcdog.servo.cli", "--virtual", "--calibration", str(cal),
+                        "calibrate", "LF"], input="\ns\nq\n", capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    saved = yaml.safe_load(cal.read_text())["joints"]
+    assert list(saved) == ["LF_HAA"]          # HFE skipped, KFE not reached (quit)
+    assert "skipped: LF_HFE" in r.stdout

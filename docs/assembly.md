@@ -50,7 +50,7 @@ Robot on a stand, feet free ([safety](safety.md)):
 
 ```bash
 mcdog-servo scan              # all 12 present?
-mcdog-servo calibrate         # legs straight down -> homing offsets + angle limits
+mcdog-servo calibrate         # joint by joint: zero position, Enter, next joint
 mcdog-servo verify-signs      # direction of every joint
 mcdog-servo range-test        # slow, low-torque sweep
 mcdog-servo pose stand        # first stand, still on the stand

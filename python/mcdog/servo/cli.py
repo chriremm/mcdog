@@ -5,7 +5,7 @@ Typical order (details in docs/servo-setup.md)::
     mcdog-servo scan                      # what is on the bus?
     mcdog-servo assign                    # new servos one by one: ID + EEPROM defaults
     # mount the horns, assemble the legs
-    mcdog-servo calibrate                 # legs straight down -> homing offsets + angle limits
+    mcdog-servo calibrate                 # joint by joint: zero position -> homing offsets + limits
     mcdog-servo verify-signs              # does +q move the way the URDF says?
     mcdog-servo range-test                # slow low-torque sweep of every joint
     mcdog-servo monitor                   # live voltage / temperature / load
@@ -230,26 +230,89 @@ def cmd_assign(args) -> None:
         print(f"  -> put a label '{j.id} {j.name}' on the servo case")
 
 
+ZERO_POSE_HINT = {
+    "HAA": "hip ab/adduction 0: the leg is not splayed, its plane is vertical seen from the front",
+    "HFE": "the THIGH points straight down (vertical, seen from the side)",
+    "KFE": "the LOWER LEG is in line with the thigh (knee fully straight)",
+}
+
+
+def _wait_with_live_angle(bus: ServoBus, j, prompt: str, args, tpr: int) -> str:
+    """Prompt and, while waiting for the answer, show the joint's current angle on one line."""
+    if getattr(args, "yes", False) or not sys.stdin.isatty():
+        return _ask(prompt, args, "")
+    import threading
+
+    answer: dict[str, str] = {}
+
+    def read_line():
+        try:
+            answer["a"] = input()
+        except EOFError:
+            answer["a"] = "q"
+
+    print(prompt)
+    t = threading.Thread(target=read_line, daemon=True)
+    t.start()
+    ref = "current calibration" if j.calibrated else "uncalibrated"
+    while t.is_alive():
+        try:
+            tick = bus.read(j.id, "PRESENT_POSITION")
+            deg = math.degrees(j.sign * (tick - j.zero_tick) * 2 * math.pi / tpr)
+            sys.stdout.write(f"\r    now {deg:+7.1f} deg ({ref}), tick {tick:4d}   ")
+        except Exception:  # noqa: BLE001 - a missed read only skips one display update
+            pass
+        sys.stdout.flush()
+        time.sleep(0.15)
+    sys.stdout.write("\n")
+    return answer.get("a", "").strip().lower()
+
+
+def _calibrate_one(bus: ServoBus, cfg: RobotConfig, j, tpr: int) -> None:
+    off = C.calibrate_zero(bus, j, int(cfg.servo["center_tick"]))
+    lo, hi = C.write_position_limits(bus, j, margin=0.0, ticks_per_rev=tpr)
+    print(f"  {j.name:7s} id {j.id:2d}: homing offset {off:+5d}  limits [{lo}, {hi}] "
+          f"({math.degrees(j.lower):.0f}..{math.degrees(j.upper):.0f} deg)")
+
+
 def cmd_calibrate(args) -> None:
     cfg, bus = _open(args)
     joints = _select(cfg, args.joints)
+    tpr = int(cfg.servo["ticks_per_rev"])
     bus.sync_write("TORQUE_ENABLE", {j.id: 0 for j in joints})
-    print("Torque is OFF. Put the robot on its stand and hold every selected leg in the ZERO pose:")
-    print("  all legs straight down, hip ab/adduction 0 (use the printed calibration jig).")
-    _ask("Press Enter when all legs are in place.", args, "")
-    for j in joints:
-        off = C.calibrate_zero(bus, j, int(cfg.servo["center_tick"]))
-        lo, hi = C.write_position_limits(bus, j, margin=0.0, ticks_per_rev=int(cfg.servo["ticks_per_rev"]))
-        print(f"  {j.name:7s} id {j.id:2d}: homing offset {off:+5d}  limits [{lo}, {hi}] "
-              f"({math.degrees(j.lower):.0f}..{math.degrees(j.upper):.0f} deg)")
-    for j in cfg.joints:
-        if j not in joints and not j.calibrated:
-            print(f"  warning: {j.name} still uncalibrated")
-    path = save_calibration(cfg, args.calibration)
-    print(f"wrote {path}.")
+    print("Torque is OFF. Robot (or leg) on its stand, legs hanging free.")
+    done, skipped = [], []
+    if args.all_at_once:
+        print("Hold every selected leg in the ZERO pose: all legs straight down, hip ab/adduction 0.")
+        _ask("Press Enter when all legs are in place.", args, "")
+        for j in joints:
+            _calibrate_one(bus, cfg, j, tpr)
+            done.append(j.name)
+        save_calibration(cfg, args.calibration)
+    else:
+        print("Joint by joint: bring the joint to its zero position, hold it, press Enter.")
+        print("  Enter = calibrate this joint   s = skip   q = quit (calibrated joints are kept)")
+        for k, j in enumerate(joints, 1):
+            prompt = f"\n[{k}/{len(joints)}] {j.name} (id {j.id}): {ZERO_POSE_HINT[j.kind]}"
+            ans = _wait_with_live_angle(bus, j, prompt, args, tpr)
+            if ans.startswith("q"):
+                break
+            if ans.startswith("s"):
+                skipped.append(j.name)
+                continue
+            _calibrate_one(bus, cfg, j, tpr)
+            done.append(j.name)
+            save_calibration(cfg, args.calibration)   # after every joint: an abort loses nothing
+    missing = [j.name for j in cfg.joints if not j.calibrated]
+    print(f"\ncalibrated: {', '.join(done) or 'none'}" + (f"   skipped: {', '.join(skipped)}" if skipped else ""))
+    if missing:
+        print(f"still uncalibrated: {', '.join(missing)}")
+    if not done:
+        return
+    print(f"wrote {cfg.calibration_path}.")
     print("Switch the servo power OFF and ON once: some firmware applies a new homing offset to the")
     print("goal position only after a restart, and the joint would jump when the torque comes on.")
-    print("Next: mcdog-servo verify-signs")
+    print("Next: mcdog-servo verify-signs " + " ".join(args.joints or []))
 
 
 def cmd_verify_signs(args) -> None:
@@ -647,8 +710,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("assign", cmd_assign, "wizard: new servos one by one -> id, EEPROM defaults")
     sp.add_argument("joints", nargs="*")
     sp.add_argument("--max-id", type=int, default=20)
-    sp = add("calibrate", cmd_calibrate, "zero pose -> homing offsets + angle limits -> calibration.yaml")
-    sp.add_argument("joints", nargs="*")
+    sp = add("calibrate", cmd_calibrate,
+             "joint by joint: zero position -> homing offset + angle limits -> calibration.yaml")
+    sp.add_argument("joints", nargs="*", help="joint names, legs (LF), types (KFE) or ids; default all")
+    sp.add_argument("--all-at-once", action="store_true",
+                    help="old behaviour: hold all selected legs straight, one Enter for all")
     for name, fn, help_ in (("verify-signs", cmd_verify_signs, "check the direction of every joint"),
                             ("range-test", cmd_range_test, "slow low-torque sweep through the joint ranges")):
         sp = add(name, fn, help_)
