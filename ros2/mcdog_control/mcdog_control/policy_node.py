@@ -4,6 +4,7 @@ Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
             /imu/data     (sensor_msgs/Imu)          from imu_bno055
             /cmd_vel      (geometry_msgs/Twist)      from teleop / nav / web app
             ~/emote       (std_msgs/String)          emote name (config/emotes, saved emotes)
+            ~/pose        (sensor_msgs/JointState)   pose editor targets (pose mode, from stand)
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
             ~/mode          (std_msgs/String)          idle | stand | walk | emote:<name> | ...
 Services    ~/stand ~/walk ~/sit ~/stop (std_srvs/Trigger)
@@ -76,6 +77,7 @@ class PolicyNode(Node):
         self.create_subscription(Twist, "cmd_vel", self.on_cmd, 10)
         self.emotes = EmoteLibrary(self.cfg)
         self.create_subscription(String, "~/emote", self.on_emote, 10)
+        self.create_subscription(JointState, "~/pose", self.on_pose, 10)
         self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
         self.pub_mode = self.create_publisher(String, "~/mode", 10)
         self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
@@ -115,6 +117,11 @@ class PolicyNode(Node):
         ok, text = self.ctrl.request_emote(e.name, e.poses(self.cfg), [f.duration for f in e.keyframes],
                                            [f.hold for f in e.keyframes])
         (self.get_logger().info if ok else self.get_logger().warn)(text)
+
+    def on_pose(self, msg: JointState):
+        ok, text = self.ctrl.request_pose(dict(zip(msg.name, msg.position)))
+        if not ok:
+            self.get_logger().warn(text, throttle_duration_sec=2.0)
 
     def _make_handler(self, name):
         def handler(_req, resp):

@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>mcdog</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -14,17 +15,20 @@
     <span id="conn" class="dot off" title="connection"></span>
     <span id="mode">offline</span>
     <span id="control"></span>
+    <span id="pad" title="gamepad" hidden>🎮</span>
     <span class="spacer"></span>
     <span id="battery">-- V</span>
     <span id="temp">-- °C</span>
-    <button id="btn-emotes" class="small">Emotes</button>
+    <button class="small tab-open" data-tab="emotes">Emotes</button>
+    <button class="small tab-open" data-tab="pose">Pose</button>
+    <button class="small tab-open" data-tab="status">Status</button>
   </header>
 
   <main>
     <div class="stick" id="stick-move"><div class="knob"></div><span class="label">move</span></div>
 
     <section id="center">
-      <div id="video"><span>no video</span></div>
+      <div id="video"><canvas id="live-view" title="live pose (drag to rotate)"></canvas></div>
       <div id="modes">
         <button data-mode="stand">Stand</button>
         <button data-mode="walk">Walk</button>
@@ -39,28 +43,62 @@
 
   <aside id="drawer" hidden>
     <div class="drawer-head">
-      <h2>Emotes</h2>
-      <button id="stop-drawer" class="stop-small">STOP</button>
-      <button id="close-drawer" class="small">close</button>
+      <nav>
+        <button class="tab" data-tab="emotes">Emotes</button>
+        <button class="tab" data-tab="pose">Pose</button>
+        <button class="tab" data-tab="status">Status</button>
+      </nav>
+      <button class="stop-small stop-any">STOP</button>
+      <button id="close-drawer" class="small">✕</button>
     </div>
-    <ul id="emote-list"></ul>
 
-    <details id="editor">
-      <summary>Record a new emote</summary>
-      <p class="hint">Torque off (Stop) and pose the legs by hand, or use the current pose. Every
-        <b>Add keyframe</b> stores the current joint angles. Played back from the stand pose.</p>
-      <label>name <input id="emote-name" placeholder="my-emote" pattern="[a-z0-9][a-z0-9_-]*"></label>
-      <label>duration per keyframe <input id="emote-duration" type="number" min="0.1" max="10" step="0.1" value="1.0"> s</label>
+    <!-- emotes ---------------------------------------------------------------->
+    <section class="panel" data-panel="emotes">
+      <p class="hint">Emotes play from <b>Stand</b> and return to it. New ones: build them in the Pose tab.</p>
+      <ul id="emote-list"></ul>
+    </section>
+
+    <!-- pose editor ----------------------------------------------------------->
+    <section class="panel" data-panel="pose">
+      <canvas id="pose-view" class="preview" title="drag to rotate"></canvas>
+      <div class="row wrap">
+        <label class="check"><input type="checkbox" id="live"> live on robot</label>
+        <label class="check"><input type="checkbox" id="mirror-lr" checked> left = right</label>
+        <label class="check"><input type="checkbox" id="mirror-fh"> front = hind</label>
+      </div>
+      <div class="row wrap">
+        <button class="small" id="pose-stand">stand pose</button>
+        <button class="small" id="pose-robot">from robot</button>
+      </div>
+      <p class="hint" id="live-hint">Live: the robot follows the sliders slowly (Stand first). Stand ends it.</p>
+      <div id="sliders"></div>
+
+      <h3>Keyframes</h3>
+      <div class="row">
+        <label class="inline">duration <input id="kf-duration" type="number" min="0.1" max="10" step="0.1" value="1.0"> s</label>
+        <label class="inline">hold <input id="kf-hold" type="number" min="0" max="10" step="0.1" value="0"> s</label>
+      </div>
       <div class="row">
         <button id="add-frame">Add keyframe</button>
+        <button id="preview-frames" class="small">preview</button>
         <button id="clear-frames" class="small">clear</button>
       </div>
       <ol id="frames"></ol>
-      <button id="save-emote">Save emote</button>
-    </details>
+      <div class="row">
+        <input id="emote-name" placeholder="emote name, e.g. my-trick" pattern="[a-z0-9][a-z0-9_-]*">
+        <button id="save-emote">Save</button>
+      </div>
+    </section>
+
+    <!-- status ---------------------------------------------------------------->
+    <section class="panel" data-panel="status">
+      <table id="telemetry"><thead><tr><th>joint</th><th>angle</th><th>temp</th></tr></thead><tbody></tbody></table>
+      <p class="hint" id="status-extra"></p>
+    </section>
   </aside>
 
   <div id="toast" hidden></div>
+  <script src="/static/preview.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

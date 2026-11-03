@@ -165,3 +165,73 @@ def test_web_deadman_and_single_driver(tmp_path):
             backend.close()
 
     run(main())
+
+
+# ----------------------------------------------------------------------------- pose mode
+def test_controller_pose_mode_rate_limited_and_clamped():
+    cfg = load_config()
+    c = Controller(cfg, pose_rate=1.0)
+    q = dict(cfg.pose("crouch"))
+
+    def step(t):
+        out = c.step(t, RobotObservation(np.zeros(3), np.eye(3), q, dict.fromkeys(q, 0.0), np.zeros(3)))
+        if out.targets:
+            q.update(out.targets)
+        return out
+
+    assert c.request_pose({"LF_HFE": 1.0})[0] is False   # not from idle
+    c.request("stand")
+    t = 0.0
+    while c.mode != Mode.STAND and t < 5:
+        step(t)
+        t += 0.02
+    start = q["LF_HFE"]
+    ok, _ = c.request_pose({"LF_HFE": start + 0.5, "LF_HAA": 10.0})   # HAA far beyond its limit
+    assert ok
+    step(t)
+    assert c.mode == Mode.POSE
+    t += 0.1
+    step(t)
+    assert q["LF_HFE"] - start == pytest.approx(0.12, abs=1e-6)         # 1 rad/s * (0.02 + 0.1) s
+    for _ in range(100):
+        t += 0.02
+        step(t)
+    assert q["LF_HFE"] == pytest.approx(start + 0.5)
+    assert q["LF_HAA"] == pytest.approx(cfg.joint("LF_HAA").upper)      # clamped
+    assert c.request_pose({"TAIL": 1.0})[0] is False
+    c.request("stand")                                                  # ends pose mode
+    while c.mode != Mode.STAND and t < 20:
+        t += 0.02
+        step(t)
+    assert q["LF_HFE"] == pytest.approx(cfg.pose("stand")["LF_HFE"], abs=1e-3)
+
+
+def test_web_model_and_pose_over_websocket(tmp_path):
+    async def main():
+        backend = DummyBackend(load_config())
+        c = await _client(tmp_path, backend)
+        try:
+            m = await (await c.get("/api/model")).json()
+            assert set(m["legs"]) == {"LF", "RF", "LH", "RH"} and len(m["legs"]["LF"]) == 4
+            assert "LF_HFE" in m["stand_deg"]
+            ws = await c.ws_connect("/ws")
+            await ws.send_json({"t": "pose", "pose_deg": {"LF_HFE": 60}})       # not standing yet
+            reply = await ws.receive_json(timeout=2)
+            while reply.get("t") != "reply":
+                reply = await ws.receive_json(timeout=2)
+            assert reply["ok"] is False
+            await c.post("/api/mode/stand")
+            await asyncio.sleep(3.5)
+            await ws.send_json({"t": "pose", "pose_deg": {"LF_HFE": 60}})
+            await asyncio.sleep(1.0)
+            assert backend.status()["mode"] == "pose"
+            status = await ws.receive_json(timeout=2)
+            while status.get("t") != "status":
+                status = await ws.receive_json(timeout=2)
+            assert "joints_deg" in status and "temperatures" in status
+            await ws.close()
+        finally:
+            await c.close()
+            backend.close()
+
+    run(main())

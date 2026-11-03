@@ -4,10 +4,10 @@ Drive the robot from a phone browser: two joysticks (move, turn), modes, emotes,
 The robot serves the app itself, so there is no app store, no cloud, no internet needed.
 
 ```
-phone browser  ──WebSocket (joystick 20 Hz, modes, emotes)──▶  web_node (on the Pi)
-               ◀──status 5 Hz (mode, battery, temperature)──        │
-               ──HTTP: app, /api/emotes, /api/pose ──────────▶      │ /cmd_vel, policy_node/{stand,walk,sit,stop}
-               ◀──video (MediaMTX WebRTC / MJPEG, later)────        ▼ policy_node/emote
+phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses)──▶  web_node (on the Pi)
+               ◀──status 5 Hz (mode, battery, joints, temperatures)──        │
+               ──HTTP: app, /api/emotes, /api/model ─────────▶      │ /cmd_vel, policy_node/{stand,walk,sit,stop}
+               ◀──video (MediaMTX WebRTC / MJPEG, later)────        ▼ policy_node/{emote,pose}
                                                               policy_node → servo_bridge
 ```
 
@@ -32,14 +32,38 @@ mcdog-web --dummy            # http://localhost:8080
 
 ## Using it
 
+**Drive view**
+
 | Control | Does |
 |---|---|
 | left stick | move: up = forward, sideways = sideways |
 | right stick | turn (left/right) |
 | speed slider | scales both sticks (full deflection = `web.ranges` in `config/robot.yaml`) |
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
-| **STOP** | torque off at once, from every connected device (also space / Esc on a keyboard) |
-| Emotes | play an emote (only from Stand), record and delete your own |
+| **STOP** | torque off at once, from every connected device (also in the side panel, space / Esc on a keyboard) |
+| center view | live video if configured, otherwise a 3D view of the robot's current pose (drag to rotate) |
+
+**Gamepad:** any controller the browser sees (Bluetooth to the phone, USB to a laptop). Left stick
+move, right stick turn, **A** stand, **B** walk, **X** sit, **Y** / **Start** STOP. A 🎮 in the header
+shows that it is connected. Touching a stick on screen overrides it.
+
+The screen is kept on while the app is open (Wake Lock), so the screen lock does not trigger
+the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
+
+**Side panel** (header buttons):
+
+| Tab | |
+|---|---|
+| Emotes | play, edit (opens it in the pose editor), delete saved ones |
+| Pose | 3D preview + a slider per joint, mirror left = right / front = hind, keyframes, save as emote |
+| Status | joint angles and servo temperatures, battery, connected devices |
+
+**Pose editor:** the 3D view shows the edited pose (colored) over the robot's current pose
+(grey). With **live on robot** (from Stand) the robot follows the sliders, rate limited to
+1.5 rad/s and clamped to the joint limits; Stand or Sit ends it, STOP switches the torque off.
+*Add keyframe* stores the slider pose with its duration / hold, *load* / *set* edit a keyframe,
+*preview* animates the keyframes in the 3D view only, *Save* stores the emote on the robot.
+Without "live" nothing moves: emotes can be built at the desk and tried later.
 
 Safety built in:
 
@@ -71,9 +95,10 @@ keyframes:
       KFE: -80                 # ... or a joint type for all four legs (full names win)
 ```
 
-**Recording in the app:** open Emotes → "Record a new emote". Pose the legs (torque off with
-STOP and move them by hand, or use the pose the robot is in), press *Add keyframe* for every
-pose, give it a name, save. It is validated against the joint limits.
+**Building emotes in the app:** Pose tab, set the sliders (or *from robot* after posing the legs
+by hand with the torque off), *Add keyframe* for every pose, *preview*, name, *Save*. Emotes are
+validated against the joint limits. *edit* on any emote loads it into the editor (built-in
+ones are saved as a copy).
 
 **Check new emotes in simulation first:**
 
@@ -113,17 +138,17 @@ browser. MJPEG (e.g. `ustreamer`) is simpler but has more latency and needs more
 | | |
 |---|---|
 | `GET /api/config` | joystick ranges, video, joints, limits |
+| `GET /api/model` | kinematic skeleton for 3D views (joint origins, axes, body box, stand pose) |
 | `POST /api/mode/{stand,walk,sit,stop}` | change mode |
 | `GET /api/emotes`, `GET/PUT/DELETE /api/emotes/{name}`, `POST /api/emotes/{name}/play` | emotes |
 | `GET /api/pose` | current joint angles (deg) |
-| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"emote","name":..}`; status pushed back |
+| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`; status (mode, battery, joint angles, temperatures) pushed back |
 
 Code: `python/mcdog/web/` (server and protocol, app in `static/`), `python/mcdog/emotes.py`,
 `ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`.
 
 ## Ideas for later
 
-- gamepad in the browser (Gamepad API) in addition to the touch sticks
 - tilt control with the phone's motion sensors
-- emote editor with a slider per joint and a 3D preview of the pose
+- plots of currents / temperatures over time, recording runs from the app
 - sounds, LEDs, "follow me" with the camera

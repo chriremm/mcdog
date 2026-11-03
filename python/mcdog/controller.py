@@ -6,6 +6,7 @@
       +-------- SITTING_DOWN <-----sit-------+-------sit------+
     any --stop--> IDLE (torque off)          WALK --tilt > max--> FALLEN (torque off)
     STAND --emote--> EMOTE --(done)--> STAND (keyframes, then back to the stand pose)
+    STAND --pose--> POSE (joints follow pose targets, rate limited) --stand/sit/stop--> ...
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ class Mode(str, Enum):
     SITTING_DOWN = "sitting_down"
     FALLEN = "fallen"
     EMOTE = "emote"
+    POSE = "pose"
 
 
 @dataclass
@@ -56,7 +58,7 @@ class _Ramp:
 
 class Controller:
     def __init__(self, cfg: RobotConfig, spec: DeploySpec | None = None, policy=None,
-                 max_tilt: float = math.radians(60), stand_time: float = 1.5):
+                 max_tilt: float = math.radians(60), stand_time: float = 1.5, pose_rate: float = 1.5):
         self.cfg = cfg
         self.spec = spec
         self.policy = policy
@@ -68,14 +70,18 @@ class Controller:
         self._pending: str | None = None
         self._pending_emote: tuple[str, list[dict[str, float]], list[float]] | None = None
         self.emote_name: str | None = None
+        self.pose_rate = pose_rate  # rad/s, how fast the joints follow pose targets
+        self._pose_target: dict[str, float] | None = None
+        self._pose_q: dict[str, float] | None = None
+        self._last_t: float | None = None
         self.last_targets: dict[str, float] | None = None
 
     # ---------------------------------------------------------------- requests
     def request(self, what: str) -> tuple[bool, str]:
         allowed = {
-            "stand": (Mode.IDLE, Mode.WALK, Mode.STAND, Mode.EMOTE),
+            "stand": (Mode.IDLE, Mode.WALK, Mode.STAND, Mode.EMOTE, Mode.POSE),
             "walk": (Mode.STAND,),
-            "sit": (Mode.STAND, Mode.WALK, Mode.STANDING_UP, Mode.EMOTE),
+            "sit": (Mode.STAND, Mode.WALK, Mode.STANDING_UP, Mode.EMOTE, Mode.POSE),
             "stop": tuple(Mode),
         }
         if what not in allowed:
@@ -86,6 +92,21 @@ class Controller:
             return False, "no policy loaded"
         self._pending = what
         return True, f"{what} requested"
+
+    def request_pose(self, targets: dict[str, float]) -> tuple[bool, str]:
+        """Let the joints follow ``targets`` (rad, any subset; clamped to the limits) from the
+        stand pose; missing joints keep their current target. ``stand`` ends it."""
+        if self.mode not in (Mode.STAND, Mode.POSE):
+            return False, f"posing only from the stand pose (now {self.mode.value})"
+        base = dict(self._pose_target or self.last_targets or self.cfg.pose("stand"))
+        for name, q in targets.items():
+            try:
+                j = self.cfg.joint(name)
+            except KeyError:
+                return False, f"unknown joint {name!r}"
+            base[name] = min(max(float(q), j.lower), j.upper)
+        self._pose_target = base
+        return True, "pose"
 
     def request_emote(self, name: str, poses: list[dict[str, float]], durations: list[float],
                       holds: list[float] | None = None, return_time: float = 0.8) -> tuple[bool, str]:
@@ -114,9 +135,22 @@ class Controller:
         stand, crouch = self.cfg.pose("stand"), self.cfg.pose("crouch")
 
         emote, self._pending_emote = self._pending_emote, None
+        dt = 0.0 if self._last_t is None else max(0.0, t - self._last_t)
+        self._last_t = t
         if req == "stop":
             self.mode, self.ramp, self.last_targets, self.emote_name = Mode.IDLE, None, None, None
+            self._pose_target = self._pose_q = None
             return Output(None, torque=False)
+        if req in ("stand", "sit"):
+            self._pose_target = self._pose_q = None
+
+        if self._pose_target is not None and self.mode in (Mode.STAND, Mode.POSE):
+            if self.mode == Mode.STAND:
+                self.mode, self._pose_q = Mode.POSE, dict(self.last_targets or stand)
+            step_max = self.pose_rate * dt
+            self._pose_q = {n: q + max(-step_max, min(step_max, self._pose_target[n] - q))
+                            for n, q in self._pose_q.items()}
+            return self._out(dict(self._pose_q))
 
         if emote is not None and self.mode == Mode.STAND:
             self.emote_name, points, times = emote

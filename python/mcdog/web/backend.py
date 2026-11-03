@@ -39,6 +39,14 @@ class Backend(ABC):
     def joint_positions(self) -> dict[str, float]:
         """Current joint angles in rad (for recording emote keyframes)."""
 
+    def set_pose(self, targets: dict[str, float]) -> tuple[bool, str]:
+        """Pose mode: joints follow ``targets`` (rad) from the stand pose (optional)."""
+        return False, "posing is not supported by this backend"
+
+    def joint_temperatures(self) -> dict[str, float]:
+        """Servo temperature per joint in degC (optional, for the telemetry view)."""
+        return {}
+
     def close(self) -> None:  # noqa: B027 - optional hook, not abstract
         """Release resources (optional)."""
 
@@ -77,6 +85,13 @@ class DummyBackend(Backend):
             if mode == "walk":  # no policy in the dummy: pretend walking is standing with a command
                 return False, "dummy backend has no policy (walk not available)"
             return self.ctrl.request(mode)
+
+    def set_pose(self, targets):
+        with self.lock:
+            return self.ctrl.request_pose(targets)
+
+    def joint_temperatures(self):
+        return dict.fromkeys(self.q, 31.0)
 
     def play_emote(self, emote):
         poses = emote.poses(self.cfg)

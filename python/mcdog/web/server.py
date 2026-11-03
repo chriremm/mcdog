@@ -9,6 +9,7 @@ WebSocket /ws (JSON, client -> server):
     {"t": "joy", "x": fwd, "y": left, "r": yaw_left, "speed": 0..1}   x, y, r in -1..1, ~20 Hz
     {"t": "mode", "mode": "stand" | "walk" | "sit" | "stop"}
     {"t": "emote", "name": "bow"}
+    {"t": "pose", "pose_deg": {"LF_HFE": 60, ...}}                     pose mode (from stand), ~10 Hz
 server -> client:
     {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", ...}  (status_rate)
     {"t": "reply", "ok": bool, "msg": "..."}
@@ -17,7 +18,8 @@ Safety: velocity goes back to zero when no joystick message arrives for
 ``web.deadman`` seconds (phone locked, Wi-Fi gone, thumb lifted). Only one
 device drives at a time (the last one that moved its joystick, until it is idle
 for ``web.lease`` seconds); stop works from every device.
-REST: /api/config, /api/emotes[/{name}[/play]], /api/pose, /api/mode/{mode}.
+Status also carries the joint angles and servo temperatures (telemetry, 3D view).
+REST: /api/config, /api/model, /api/emotes[/{name}[/play]], /api/pose, /api/mode/{mode}.
 """
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ from aiohttp import WSMsgType, web
 from ..config import RobotConfig, load_config
 from ..emotes import Emote, EmoteError, EmoteLibrary
 from .backend import Backend, DummyBackend, deg
+from .model import skeleton
 
 MODES = ("stand", "walk", "sit", "stop")
 TASKS_KEY = web.AppKey("tasks", list)
@@ -112,6 +115,8 @@ class RemoteControl:
             if not self.clients:
                 continue
             base = self.backend.status()
+            base["joints_deg"] = deg(self.backend.joint_positions())
+            base["temperatures"] = {k: round(float(v), 1) for k, v in self.backend.joint_temperatures().items()}
             for ws in list(self.clients):
                 try:
                     await ws.send_json({"t": "status", **base, "clients": len(self.clients),
@@ -149,6 +154,11 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                                   "joints": cfg.joint_names, "modes": list(MODES),
                                   "limits_deg": {j.name: [round(math.degrees(j.lower)), round(math.degrees(j.upper))]
                                                  for j in cfg.joints}})
+
+    async def api_model(_):
+        if cfg.urdf_path is None:
+            return web.json_response({"ok": False, "msg": "no robot description"}, status=404)
+        return web.json_response({**skeleton(cfg.urdf_path), "stand_deg": deg(cfg.pose("stand"))})
 
     async def api_emotes(_):
         return web.json_response([emote_json(e) for e in lib.all()])
@@ -221,6 +231,14 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                 elif kind == "emote":
                     ok, text = play(str(msg.get("name", "")))
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text})
+                elif kind == "pose" and isinstance(msg.get("pose_deg"), dict):
+                    try:
+                        targets = {str(k): math.radians(float(v)) for k, v in msg["pose_deg"].items()}
+                    except (TypeError, ValueError):
+                        continue
+                    ok, text = backend.set_pose(targets)
+                    if not ok:   # success is silent: it streams at ~10 Hz
+                        await ws.send_json({"t": "reply", "ok": ok, "msg": text})
         finally:
             rc.clients.discard(ws)
             if rc.driver is ws:   # the driving phone left: stop moving at once
@@ -241,6 +259,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/config", api_config)
+    app.router.add_get("/api/model", api_model)
     app.router.add_get("/api/emotes", api_emotes)
     app.router.add_get("/api/emotes/{name}", api_emote_get)
     app.router.add_put("/api/emotes/{name}", api_emote_put)

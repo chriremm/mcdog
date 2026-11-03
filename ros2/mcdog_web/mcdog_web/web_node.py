@@ -4,6 +4,7 @@
 
 Publishes   /cmd_vel                (geometry_msgs/Twist)   joystick
             policy_node/emote       (std_msgs/String)       emote name
+            policy_node/pose        (sensor_msgs/JointState) pose editor targets
 Calls       policy_node/{stand,walk,sit,stop} (std_srvs/Trigger)
 Subscribes  policy_node/mode (std_msgs/String), /joint_states, /diagnostics
 """
@@ -36,8 +37,10 @@ class RosBackend(Node, Backend):
         self.q: dict[str, float] = {}
         self.voltage: float | None = None
         self.max_temp: float | None = None
+        self.temps: dict[str, float] = {}
         self.pub_cmd = self.create_publisher(Twist, "cmd_vel", 10)
         self.pub_emote = self.create_publisher(String, "policy_node/emote", 10)
+        self.pub_pose = self.create_publisher(JointState, "policy_node/pose", 10)
         self.clients_ = {m: self.create_client(Trigger, f"policy_node/{m}") for m in ("stand", "walk", "sit", "stop")}
         self.create_subscription(String, "policy_node/mode", self._on_mode, 10)
         self.create_subscription(JointState, "joint_states", self._on_joints, qos_profile_sensor_data)
@@ -53,12 +56,15 @@ class RosBackend(Node, Backend):
     def _on_diag(self, msg: DiagnosticArray):
         volts, temps = [], []
         for st in msg.status:
+            joint = st.name.rsplit("/", 1)[-1] if st.name.startswith("mcdog/servo/") else None
             for kv in st.values:
                 try:
                     if kv.key == "voltage":
                         volts.append(float(kv.value))
                     elif kv.key == "temperature":
                         temps.append(float(kv.value))
+                        if joint:
+                            self.temps[joint] = float(kv.value)
                 except ValueError:
                     pass
         if volts:
@@ -89,6 +95,19 @@ class RosBackend(Node, Backend):
             return False, "policy_node is not running"
         self.pub_emote.publish(String(data=emote.name))
         return True, f"emote {emote.name} sent"
+
+    def set_pose(self, targets):
+        if self.pub_pose.get_subscription_count() == 0:
+            return False, "policy_node is not running"
+        msg = JointState()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.name = list(targets)
+        msg.position = [float(v) for v in targets.values()]
+        self.pub_pose.publish(msg)
+        return True, "pose"
+
+    def joint_temperatures(self):
+        return dict(self.temps)
 
     def status(self):
         return {"mode": self.mode, "voltage": self.voltage, "max_temperature": self.max_temp, "backend": "ros"}
