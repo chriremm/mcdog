@@ -64,7 +64,8 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
 
         # at up to 1 m/s the actions got ~4x more jittery than at 0.4 m/s, and the actuator
         # delay made it worse again: smoother actions for the real servos
-        self.rewards.action_rate_l2.weight = -0.1            # flat: -0.02
+        # (measured servo model, e2: still ~40-60 % more jitter than n1 -> doubled again)
+        self.rewards.action_rate_l2.weight = -0.2            # flat: -0.02
         self.rewards.track_ang_vel_z_exp.weight = 1.0        # flat: 0.75
         # steps stayed below the 0.25 s air-time threshold (5-7 steps/s per foot), so every
         # touchdown costs reward and a larger weight penalises the quick shuffle
@@ -76,6 +77,15 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
             weight=-1.0,
             params={"limit": SERVO_MAX_VELOCITY, "soft_ratio": 0.9},
         )
+
+        # efficient gait: in the measured model (n1) the servos put out 8 W at 0.4 m/s and
+        # 13.5 W at 0.6 m/s (cost of transport 1.4-1.7); penalise the mechanical power directly
+        # (-0.03 saved another 6-10 % energy per metre but made the Asym policy fall in 19 % of
+        # the 1 m/s sideways pushes instead of 3 %, round e4)
+        self.rewards.joint_power = RewTerm(func=mcdog_rewards.joint_power, weight=-0.02)
+        # with the power penalty alone the robot got lazy (~90 % of the commanded speed, e1):
+        # make tracking worth the energy again
+        self.rewards.track_lin_vel_xy_exp.weight = 2.25      # flat: 1.5
 
         # torque-speed curve AND a random command delay (robot.yaml: measured 50 +- 20 ms; before
         # the measurement 0..20 ms): without any delay round 8 escaped the joint speed limit by
@@ -99,6 +109,7 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
 
         # ---------------------------------------------------------- push recovery
         self.events.push_robot.interval_range_s = (4.0, 8.0)
+        # (+-0.7 m/s sideways made neither variant measurably more robust, round e5)
         self.events.push_robot.params["velocity_range"] = {"x": (-0.3, 0.3), "y": (-0.5, 0.5)}
         self.rewards.stand_still.params["max_base_speed"] = 0.1
 

@@ -10,6 +10,18 @@ if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
 
+def joint_power(env: ManagerBasedRLEnv,
+                asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008 (Isaac Lab idiom)
+    """Mechanical power of the joints, sum of |torque * joint velocity| (W).
+
+    Penalises the servo work itself: torque the servos hold without moving is free (that is
+    what dof_torques_l2 is for), fast motion against a load is expensive."""
+    asset = env.scene[asset_cfg.name]
+    tau = asset.data.applied_torque[:, asset_cfg.joint_ids]
+    qd = asset.data.joint_vel[:, asset_cfg.joint_ids]
+    return torch.sum(torch.abs(tau * qd), dim=1)
+
+
 def joint_vel_over_limit(env: ManagerBasedRLEnv, limit: float, soft_ratio: float = 0.9,
                          asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008
     """Sum over joints of how far |joint velocity| exceeds ``soft_ratio * limit`` (rad/s).
