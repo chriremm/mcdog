@@ -63,6 +63,10 @@ ros2 service call /policy_node/stop  std_srvs/srv/Trigger     # torque off immed
 # with a policy exported by play.py
 scp -r logs/rsl_rl/mcdog_flat/<run>/exported mcdog:~/policies/flat
 ros2 launch mcdog_bringup robot.launch.py deploy:=$HOME/policies/flat/deploy.yaml
+# optional getting-up policy (Mcdog-Recovery-v0): a fall while walking, ~/recover and ~/stand while lying
+# tilted run it instead of switching the torque off; after 8 s without getting up the torque goes off
+ros2 launch mcdog_bringup robot.launch.py deploy:=$HOME/policies/flat/deploy.yaml \
+    recovery_deploy:=$HOME/policies/recovery/deploy.yaml
 ros2 launch mcdog_bringup teleop.launch.py        # A stand · B walk · X sit · Y stop · LB+RB stop
                                                   # hold LB + left stick / right stick to drive
 ```

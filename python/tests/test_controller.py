@@ -68,3 +68,60 @@ def test_walk_needs_policy():
     run(c, cfg, 0.0, 3.2)
     ok, msg = c.request("walk")
     assert not ok and "policy" in msg
+
+
+# ----------------------------------------------------------------------------- recovery
+def make_recovery():
+    cfg = load_config()
+    names = cfg.joint_names
+    stand = np.array([cfg.pose("stand")[n] for n in names], dtype=np.float32)
+    walk = DeploySpec(names, stand, 0.25, [ObsTerm("projected_gravity", 3), ObsTerm("joint_pos", 12),
+                                           ObsTerm("actions", 12)], 0.02)
+    rec = DeploySpec(names, stand, 0.5, [ObsTerm("base_ang_vel", 3), ObsTerm("projected_gravity", 3),
+                                         ObsTerm("joint_pos", 12), ObsTerm("actions", 12)], 0.02, action_clip=10.0)
+    zero = lambda x: np.zeros(12)  # noqa: E731
+    return cfg, Controller(cfg, walk, zero, recovery_spec=rec, recovery_policy=zero, recover_timeout=3.0)
+
+
+def roll(a):
+    return np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+
+
+def test_fall_while_walking_starts_recovery_and_hands_back():
+    cfg, c = make_recovery()
+    c.request("stand")
+    run(c, cfg, 0.0, 3.2)
+    c.request("walk")
+    out = c.step(3.3, obs(cfg, R=roll(math.radians(80))))
+    assert c.mode == Mode.RECOVER and out.torque is None and out.targets is not None  # torque stays on
+    run(c, cfg, 3.32, 4.0, q=cfg.pose("stand"), R=roll(math.radians(60)))  # still tilted: keeps recovering
+    assert c.mode == Mode.RECOVER
+    run(c, cfg, 4.0, 5.5, q=cfg.pose("stand"))  # upright in the stand pose for > recover_hold
+    assert c.mode == Mode.STAND
+    assert c.request("walk")[0]
+
+
+def test_recovery_gives_up_on_the_back():
+    cfg, c = make_recovery()
+    c.request("recover")
+    first = c.step(0.0, obs(cfg, R=roll(math.pi)))
+    assert c.mode == Mode.RECOVER and first.torque is True
+    out = run(c, cfg, 0.02, 3.5, R=roll(math.pi))
+    assert c.mode == Mode.FALLEN and out.torque is False
+
+
+def test_stand_while_lying_tilted_uses_recovery():
+    cfg, c = make_recovery()
+    c.request("stand")
+    out = c.step(0.0, obs(cfg, R=roll(math.radians(90))))
+    assert c.mode == Mode.RECOVER and out.torque is True
+    cfg, c = make_recovery()
+    c.request("stand")
+    c.step(0.0, obs(cfg))  # upright on the belly: the scripted stand-up ramp as before
+    assert c.mode == Mode.STANDING_UP
+
+
+def test_recover_needs_recovery_policy():
+    cfg, c = make()
+    ok, msg = c.request("recover")
+    assert not ok and "recovery" in msg

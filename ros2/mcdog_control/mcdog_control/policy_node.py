@@ -7,11 +7,14 @@ Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
             ~/pose        (sensor_msgs/JointState)   pose editor targets (pose mode, from stand)
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
             ~/mode          (std_msgs/String)          idle | stand | walk | emote:<name> | ...
-Services    ~/stand ~/walk ~/sit ~/stop (std_srvs/Trigger)
+Services    ~/stand ~/walk ~/sit ~/stop ~/recover (std_srvs/Trigger)
 Calls       servo_bridge/enable (std_srvs/SetBool)
 
 Parameters  deploy: path to deploy.yaml exported by sim/isaaclab/scripts/play.py
             policy: path to policy.onnx (default: next to deploy.yaml)
+            recovery_deploy / recovery_policy: the same for the getting-up policy
+                (Mcdog-Recovery-v0). With it a fall while walking, ~/recover and ~/stand while
+                lying tilted run the recovery policy instead of switching the torque off.
 Without a policy the node can still stand and sit (useful for first tests).
 """
 from __future__ import annotations
@@ -40,6 +43,8 @@ class PolicyNode(Node):
         self.declare_parameter("config", "")
         self.declare_parameter("deploy", "")
         self.declare_parameter("policy", "")
+        self.declare_parameter("recovery_deploy", "")
+        self.declare_parameter("recovery_policy", "")
         self.declare_parameter("max_tilt_deg", 60.0)
         self.declare_parameter("cmd_timeout", 0.5)
         self.declare_parameter("imu_timeout", 0.2)  # s without imu/data while walking -> stop walking
@@ -54,7 +59,16 @@ class PolicyNode(Node):
             self.get_logger().info(f"policy {onnx} ({spec.obs_dim} obs -> {len(spec.joint_names)} actions)")
         else:
             self.get_logger().warn("no deploy.yaml given: stand/sit only")
-        self.ctrl = Controller(self.cfg, spec, policy, max_tilt=math.radians(p("max_tilt_deg")))
+        rec_spec = rec_policy = None
+        if p("recovery_deploy"):
+            rec_spec = DeploySpec.load(p("recovery_deploy"))
+            if not rec_spec.uses_imu:
+                raise RuntimeError("the recovery policy needs IMU inputs (projected_gravity)")
+            onnx = Path(p("recovery_policy") or Path(p("recovery_deploy")).with_name("policy.onnx"))
+            rec_policy = OnnxPolicy(onnx)
+            self.get_logger().info(f"recovery policy {onnx} ({rec_spec.obs_dim} obs)")
+        self.ctrl = Controller(self.cfg, spec, policy, max_tilt=math.radians(p("max_tilt_deg")),
+                               recovery_spec=rec_spec, recovery_policy=rec_policy)
         self.policy_uses_imu = spec is not None and spec.uses_imu
         self.cmd_ranges = None
         if spec is not None:
@@ -84,7 +98,7 @@ class PolicyNode(Node):
         self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
         self.pub_mode = self.create_publisher(String, "~/mode", 10)
         self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
-        for name in ("stand", "walk", "sit", "stop"):
+        for name in ("stand", "walk", "sit", "stop", "recover"):
             self.create_service(Trigger, f"~/{name}", self._make_handler(name))
         self.create_timer(dt, self.step)
         self.get_logger().info(f"control loop at {1/dt:.0f} Hz, mode idle")
@@ -132,6 +146,9 @@ class PolicyNode(Node):
 
     def _make_handler(self, name):
         def handler(_req, resp):
+            if name == "recover" and not self.have_imu:
+                resp.success, resp.message = False, "no IMU data on imu/data"
+                return resp
             if name == "walk" and not self.have_imu:
                 if self.policy_uses_imu:
                     resp.success, resp.message = False, "no IMU data on imu/data"

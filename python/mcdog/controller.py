@@ -7,6 +7,13 @@
     any --stop--> IDLE (torque off)          WALK --tilt > max--> FALLEN (torque off)
     STAND --emote--> EMOTE --(done)--> STAND (keyframes, then back to the stand pose)
     STAND --pose--> POSE (joints follow pose targets, rate limited) --stand/sit/stop--> ...
+
+  with a recovery policy (getting up, trained in Isaac Lab as Mcdog-Recovery-v0):
+    WALK --tilt > max--> RECOVER (torque stays on) instead of FALLEN
+    IDLE --stand, robot tilted--> RECOVER (instead of the scripted stand-up ramp)
+    IDLE / FALLEN --recover--> RECOVER
+    RECOVER --upright + near the stand pose for recover_hold s--> STANDING_UP (short ramp) --> STAND
+    RECOVER --not up after recover_timeout s--> FALLEN (torque off; e.g. lying on its back)
 """
 from __future__ import annotations
 
@@ -29,6 +36,7 @@ class Mode(str, Enum):
     FALLEN = "fallen"
     EMOTE = "emote"
     POSE = "pose"
+    RECOVER = "recover"
 
 
 @dataclass
@@ -58,11 +66,23 @@ class _Ramp:
 
 class Controller:
     def __init__(self, cfg: RobotConfig, spec: DeploySpec | None = None, policy=None,
-                 max_tilt: float = math.radians(60), stand_time: float = 1.5, pose_rate: float = 1.5):
+                 max_tilt: float = math.radians(60), stand_time: float = 1.5, pose_rate: float = 1.5,
+                 recovery_spec: DeploySpec | None = None, recovery_policy=None,
+                 recover_timeout: float = 8.0, recover_hold: float = 0.5,
+                 upright_tilt: float = math.radians(20), recover_pose_tol: float = 1.2):
         self.cfg = cfg
         self.spec = spec
         self.policy = policy
         self.obs_builder = ObservationBuilder(spec) if spec else None
+        self.recovery_spec = recovery_spec
+        self.recovery_policy = recovery_policy
+        self.recovery_obs = ObservationBuilder(recovery_spec) if recovery_spec else None
+        self.recover_timeout = recover_timeout
+        self.recover_hold = recover_hold          # s upright and near the stand pose before handing over
+        self.upright_tilt = upright_tilt          # rad, counts as upright below this tilt
+        self.recover_pose_tol = recover_pose_tol  # rad, sum |q - q_stand| that counts as "standing"
+        self._recover_t0: float | None = None
+        self._recover_ok_since: float | None = None
         self.max_tilt = max_tilt
         self.stand_time = stand_time
         self.mode = Mode.IDLE
@@ -82,6 +102,7 @@ class Controller:
             "stand": (Mode.IDLE, Mode.WALK, Mode.STAND, Mode.EMOTE, Mode.POSE),
             "walk": (Mode.STAND,),
             "sit": (Mode.STAND, Mode.WALK, Mode.STANDING_UP, Mode.EMOTE, Mode.POSE),
+            "recover": (Mode.IDLE, Mode.FALLEN),
             "stop": tuple(Mode),
         }
         if what not in allowed:
@@ -90,6 +111,8 @@ class Controller:
             return False, f"cannot {what} while {self.mode.value}"
         if what == "walk" and self.policy is None:
             return False, "no policy loaded"
+        if what == "recover" and self.recovery_policy is None:
+            return False, "no recovery policy loaded"
         self._pending = what
         return True, f"{what} requested"
 
@@ -140,6 +163,7 @@ class Controller:
         if req == "stop":
             self.mode, self.ramp, self.last_targets, self.emote_name = Mode.IDLE, None, None, None
             self._pose_target = self._pose_q = None
+            self._recover_t0 = self._recover_ok_since = None
             return Output(None, torque=False)
         if req in ("stand", "sit"):
             self._pose_target = self._pose_q = None
@@ -156,6 +180,10 @@ class Controller:
             self.emote_name, points, times = emote
             self.ramp = _Ramp(self.last_targets or stand, points, times, t)
             self.mode = Mode.EMOTE
+
+        if req == "recover" or (req == "stand" and self.mode == Mode.IDLE and self.recovery_policy is not None
+                                and self._tilt(obs) > self.upright_tilt):
+            return self._start_recover(t, obs)
 
         if req == "stand":
             start = self.last_targets or current
@@ -181,6 +209,9 @@ class Controller:
         if self.mode == Mode.IDLE or self.mode == Mode.FALLEN:
             return Output(None)
 
+        if self.mode == Mode.RECOVER:
+            return self._step_recover(t, obs)
+
         if self.mode in (Mode.STANDING_UP, Mode.SITTING_DOWN, Mode.EMOTE):
             targets, done = self.ramp(t)
             if done:
@@ -195,13 +226,47 @@ class Controller:
             return self._out(stand)
 
         # WALK
-        g = projected_gravity(obs.R_world_base)
-        if g[2] > -math.cos(self.max_tilt):
+        if self._tilt(obs) > self.max_tilt:
+            if self.recovery_policy is not None:
+                return self._start_recover(t, obs)
             self.mode, self.last_targets = Mode.FALLEN, None
             return Output(None, torque=False)
         x = self.obs_builder.build(obs)
         action = np.asarray(self.policy(x))
         return self._out(self.obs_builder.targets(action))
+
+    # ---------------------------------------------------------------- recovery
+    @staticmethod
+    def _tilt(obs: RobotObservation) -> float:
+        """Angle between the base z axis and straight up (rad): 0 upright, pi on the back."""
+        g = projected_gravity(obs.R_world_base)
+        return math.acos(max(-1.0, min(1.0, -float(g[2]))))
+
+    def _start_recover(self, t: float, obs: RobotObservation) -> Output:
+        torque = True if self.mode in (Mode.IDLE, Mode.FALLEN) else None
+        self.mode, self.ramp, self._pose_target = Mode.RECOVER, None, None
+        self._recover_t0, self._recover_ok_since = t, None
+        self.recovery_obs.last_action[:] = 0.0
+        out = self._step_recover(t, obs)
+        return Output(out.targets, torque if out.torque is None else out.torque)
+
+    def _step_recover(self, t: float, obs: RobotObservation) -> Output:
+        stand = self.cfg.pose("stand")
+        dev = sum(abs(obs.joint_pos[n] - stand[n]) for n in stand)
+        if self._tilt(obs) < self.upright_tilt and dev < self.recover_pose_tol:
+            self._recover_ok_since = t if self._recover_ok_since is None else self._recover_ok_since
+            if t - self._recover_ok_since >= self.recover_hold:  # up: short ramp into the exact stand pose
+                self.ramp = _Ramp(self.last_targets or dict(obs.joint_pos), [stand], [0.5], t)
+                self.mode = Mode.STANDING_UP
+                return self._out(self.ramp(t)[0])
+        else:
+            self._recover_ok_since = None
+        if t - self._recover_t0 > self.recover_timeout:  # e.g. on its back: give up, spare the servos
+            self.mode, self.last_targets = Mode.FALLEN, None
+            return Output(None, torque=False)
+        x = self.recovery_obs.build(obs)
+        action = np.asarray(self.recovery_policy(x))
+        return self._out(self.recovery_obs.targets(action))
 
     def _out(self, targets: dict[str, float], torque: bool | None = None) -> Output:
         self.last_targets = targets
