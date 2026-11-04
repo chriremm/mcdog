@@ -157,9 +157,9 @@ function showStatus(s) {
 // ------------------------------------------------------------------ buttons, tabs
 for (const b of $$("#modes button")) b.addEventListener("click", () => send({ t: "mode", mode: b.dataset.mode }));
 $("#stop").addEventListener("click", stop);
-$("#power-off").addEventListener("click", () => {
-  if (confirm("Shut the robot computer down?\n\nThe torque goes off first: a standing robot drops. " +
-              "Unplug the power only when the LED is red."))
+for (const b of $$(".power-off")) b.addEventListener("click", () => {
+  if (confirm("Power off the robot?\n\nThe torque goes off first: a standing robot drops - hold it or let it sit first. " +
+              "Unplug the power only when the LED on the Pi is red."))
     send({ t: "power_off" });
 });
 for (const b of $$(".stop-any")) b.addEventListener("click", stop);

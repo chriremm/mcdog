@@ -23,6 +23,7 @@
     <button class="small tab-open" data-tab="pose">Pose</button>
     <button class="small tab-open" data-tab="status">Status</button>
     <button class="small tab-open" data-tab="imu">IMU</button>
+    <button class="small danger power-off" title="power off the robot">⏻</button>
   </header>
 
   <main>
@@ -96,7 +97,7 @@
     <section class="panel" data-panel="status">
       <h3>System</h3>
       <table id="system"><tbody></tbody></table>
-      <div class="row"><button id="power-off" class="small danger">Power off robot</button></div>
+      <div class="row"><button class="small danger power-off">⏻ Power off robot</button></div>
       <h3>Joints</h3>
       <table id="telemetry"><thead><tr><th>joint</th><th>angle</th><th>temp</th></tr></thead><tbody></tbody></table>
       <p class="hint" id="imu"></p>

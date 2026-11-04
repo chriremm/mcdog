@@ -28,13 +28,15 @@ class Bno055Node(Node):
         self.declare_parameter("fake", False)
         cfg = load_config(self.get_parameter("config").value or None)
         imu = cfg.raw["imu"]
+        self.imu_cfg = imu
         self.frame = imu.get("frame", "imu_link")
         self.fake = bool(self.get_parameter("fake").value)
         if not self.fake:
             self.bno = self._open(imu)
         self.pub = self.create_publisher(Imu, "imu/data", qos_profile_sensor_data)
-        self.failures = 0  # consecutive failed reads
-        self.create_timer(1.0 / float(imu.get("rate", 100)), self.step)
+        self.failures = 0  # consecutive steps without a valid sample (read error or no data)
+        self.rate = float(imu.get("rate", 100))
+        self.create_timer(1.0 / self.rate, self.step)
         self.get_logger().info(f"BNO055 {'(fake) ' if self.fake else ''}publishing imu/data in {self.frame}")
 
     def _open(self, imu: dict):
@@ -56,6 +58,22 @@ class Bno055Node(Node):
                                "- keep the robot still for a few seconds to calibrate the gyro")
         return bno
 
+    def _bad_sample(self, problem: str) -> None:
+        """Read error or invalid (None) values. A few are hiccups; 0.2 s is an error; after 2 s
+        the sensor is set up again (seen once after a restart: reads went on, no valid sample)."""
+        self.failures += 1
+        if self.failures < int(0.2 * self.rate):
+            self.get_logger().warn(f"BNO055 {problem}", throttle_duration_sec=1.0)
+            return
+        self.get_logger().error(f"IMU LOST: no valid sample for {self.failures / self.rate:.1f} s ({problem}) - "
+                                "check the BNO055 wiring (SDA/SCL, 3.3 V, GND)", throttle_duration_sec=1.0)
+        if self.failures % int(2.0 * self.rate) == 0:
+            try:
+                self.bno = self._open(self.imu_cfg)
+                self.get_logger().warn("BNO055 set up again")
+            except Exception as e:  # noqa: BLE001
+                self.get_logger().error(f"BNO055 setup failed: {e}", throttle_duration_sec=1.0)
+
     def step(self):
         msg = Imu()
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -68,20 +86,15 @@ class Bno055Node(Node):
                 qw, qx, qy, qz = self.bno.quaternion   # BNO055 order: w, x, y, z
                 gx, gy, gz = self.bno.gyro             # rad/s
                 ax, ay, az = self.bno.acceleration     # m/s^2, includes gravity
+                problem = "no data (None)" if None in (qw, qx, qy, qz, gx, gy, gz, ax, ay, az) else None
             except Exception as e:  # noqa: BLE001 - I2C hiccups happen, skip the sample
-                self.failures += 1
-                if self.failures >= 20:  # 0.2 s at 100 Hz: not a hiccup any more
-                    self.get_logger().error(f"IMU LOST: {self.failures} reads failed in a row ({e}) - "
-                                            "check the BNO055 wiring (SDA/SCL, 3.3 V, GND)",
-                                            throttle_duration_sec=1.0)
-                else:
-                    self.get_logger().warn(f"BNO055 read failed: {e}", throttle_duration_sec=1.0)
+                problem = f"read failed: {e}"
+            if problem:
+                self._bad_sample(problem)
                 return
-            if self.failures >= 20:
-                self.get_logger().info("IMU reads work again")
+            if self.failures >= int(0.2 * self.rate):
+                self.get_logger().info("IMU data valid again")
             self.failures = 0
-            if None in (qw, qx, qy, qz, gx, gy, gz, ax, ay, az):
-                return  # sensor not ready yet
             msg.orientation.x, msg.orientation.y, msg.orientation.z, msg.orientation.w = qx, qy, qz, qw
             msg.angular_velocity.x, msg.angular_velocity.y, msg.angular_velocity.z = gx, gy, gz
             msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = ax, ay, az
