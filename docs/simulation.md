@@ -27,6 +27,8 @@ install above, plain `python` inside the environment does the same:
 | `Mcdog-Velocity-Flat-v0` | plane | **start here**, first robot policy |
 | `Mcdog-Velocity-Flat-Fast-Asym-v0` | plane | faster walking (speed curriculum up to 1 m/s), push recovery while standing, servo delay + torque-speed curve, critic with privileged base velocity. Train with `--max_iterations 4000` |
 | `Mcdog-Velocity-Flat-Fast{,-Hist,-Gru}-v0` | plane | same as Fast-Asym with a plain critic / observation history / GRU memory (comparison variants; Hist and Gru need runtime changes before deployment) |
+| `Mcdog-Velocity-Flat-Fast-NoImu-v0` | plane | Fast-Asym without IMU inputs in the policy (39 inputs), the critic keeps them |
+| `Mcdog-Recovery-v0` | plane | separate getting-up policy: starts tilted (curriculum up to lying on the back), random joints, self-collisions on; ends in the stand pose. Needs the IMU. `Mcdog-Recovery-Full-v0` = all start orientations at once, for fine-tuning. Gets up from belly / side / head-down, not yet from the back |
 | `Mcdog-Velocity-Rough-v0` | scaled-down stairs, boxes, noise, slopes, curriculum | robustness |
 | `...-Play-v0` | same, 50 robots, no pushes, no noise | evaluation / export |
 

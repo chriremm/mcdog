@@ -49,3 +49,39 @@ def stand_still(env: ManagerBasedRLEnv, command_name: str, threshold: float = 0.
     if max_base_speed is not None:
         idle &= torch.norm(asset.data.root_lin_vel_b[:, :2], dim=1) < max_base_speed
     return dev * idle
+
+
+# ------------------------------------------------------------------------------ recovery
+def _upright(asset) -> torch.Tensor:
+    """0 lying on the back, 0.5 on the side, 1 upright (from the gravity direction in the base)."""
+    return 0.5 * (1.0 - asset.data.projected_gravity_b[:, 2])
+
+
+def upright(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008
+    """Uprightness in [0, 1]: rolling off the back towards the feet is rewarded all the way."""
+    return _upright(env.scene[asset_cfg.name])
+
+
+def base_height_upright(env: ManagerBasedRLEnv, target_height: float, std: float = 0.04,
+                        asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008
+    """exp(-((h - target) / std)^2), only counted as far as the robot is upright."""
+    asset = env.scene[asset_cfg.name]
+    h = asset.data.root_pos_w[:, 2]
+    return torch.exp(-torch.square((h - target_height) / std)) * torch.square(_upright(asset))
+
+
+def stand_pose_upright(env: ManagerBasedRLEnv, std: float = 1.0,
+                       asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008
+    """exp(-sum|q - q_stand| / std) once upright: end in the pose the walking policy starts from."""
+    asset = env.scene[asset_cfg.name]
+    dev = torch.sum(torch.abs(asset.data.joint_pos - asset.data.default_joint_pos), dim=1)
+    return torch.exp(-dev / std) * torch.square(_upright(asset))
+
+
+def still_when_up(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008
+    """Base and joint motion once upright (penalty): stand still after getting up."""
+    asset = env.scene[asset_cfg.name]
+    motion = (torch.sum(torch.square(asset.data.root_lin_vel_b), dim=1)
+              + 0.1 * torch.sum(torch.square(asset.data.root_ang_vel_b), dim=1)
+              + 0.01 * torch.sum(torch.square(asset.data.joint_vel), dim=1))
+    return motion * (_upright(asset) > 0.95)

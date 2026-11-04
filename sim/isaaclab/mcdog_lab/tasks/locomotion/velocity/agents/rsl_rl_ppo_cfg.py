@@ -68,6 +68,15 @@ class McdogFlatFastNoImuPPORunnerCfg(McdogFlatFastPPORunnerCfg):
 
 
 @configclass
+class McdogRecoveryPPORunnerCfg(McdogRoughPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.max_iterations = 4000
+        self.experiment_name = "mcdog_recovery"
+        self.clip_actions = 10.0  # r1 diverged with unbounded actions (x0.5 rad = +-5 rad offset is plenty)
+
+
+@configclass
 class McdogFlatFastGruPPORunnerCfg(McdogFlatFastPPORunnerCfg):
     """GRU memory in front of a smaller MLP; the policy keeps a hidden state between steps."""
 

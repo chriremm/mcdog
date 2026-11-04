@@ -23,6 +23,10 @@ for name, env_cfg, ppo_cfg in (
     ("Mcdog-Velocity-Flat-Fast-Gru-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg", "McdogFlatFastGruPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Fast-Gru-Play-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg_PLAY",
      "McdogFlatFastGruPPORunnerCfg"),
+    # getting up from any position (separate policy, run by the controller after a fall)
+    ("Mcdog-Recovery-v0", "recovery_env_cfg:McdogRecoveryEnvCfg", "McdogRecoveryPPORunnerCfg"),
+    ("Mcdog-Recovery-Play-v0", "recovery_env_cfg:McdogRecoveryEnvCfg_PLAY", "McdogRecoveryPPORunnerCfg"),
+    ("Mcdog-Recovery-Full-v0", "recovery_env_cfg:McdogRecoveryFullEnvCfg", "McdogRecoveryPPORunnerCfg"),
     ("Mcdog-Velocity-Rough-v0", "rough_env_cfg:McdogRoughEnvCfg", "McdogRoughPPORunnerCfg"),
     ("Mcdog-Velocity-Rough-Play-v0", "rough_env_cfg:McdogRoughEnvCfg_PLAY", "McdogRoughPPORunnerCfg"),
 ):

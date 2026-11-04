@@ -1,6 +1,7 @@
 """mcdog-specific curriculum terms."""
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -49,3 +50,37 @@ def forward_vel_levels(env: ManagerBasedRLEnv, env_ids: Sequence[int], command_n
             ranges.lin_vel_x = (ranges.lin_vel_x[0], min(vx_max + step, max_lin_vel_x))
         state.update(since=env.common_step_counter, ratio_sum=0.0, n=0, last_ratio=ratio, last_n=state["n"])
     return {"max_vx": ranges.lin_vel_x[1], "speed_ratio": state["last_ratio"], "samples": state["last_n"]}
+
+
+def recovery_levels(env: ManagerBasedRLEnv, env_ids: Sequence[int], max_roll: float = math.pi,
+                    max_pitch: float = 0.5 * math.pi, step: float = 0.25, threshold: float = 0.8,
+                    min_height: float = 0.12, min_samples: int = 2000,
+                    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> dict:  # noqa: B008 (Isaac Lab idiom)
+    """Widen the range of start orientations of the recovery task in stages.
+
+    Robots in the last 20 % of their episode count as recovered when upright (gravity within
+    ~25 deg of straight down) and with the base above ``min_height``. Pooled over one episode
+    length: above ``threshold`` the roll range grows by ``step`` rad (pitch in proportion), up to
+    ``max_roll`` (on the back) and ``max_pitch``.
+    """
+    term = env.event_manager.get_term_cfg("reset_base")
+    pose = term.params["pose_range"]
+    roll = pose["roll"][1]
+    state = getattr(env, "_mcdog_recovery_curriculum", None)
+    if state is None:
+        state = env._mcdog_recovery_curriculum = {"since": env.common_step_counter, "ok": 0, "n": 0,
+                                                  "last_rate": 0.0}
+    late = env.episode_length_buf > 0.8 * env.max_episode_length
+    if torch.any(late):
+        asset = env.scene[asset_cfg.name]
+        ok = (asset.data.projected_gravity_b[:, 2] < -0.9) & (asset.data.root_pos_w[:, 2] > min_height)
+        state["ok"] += int((ok & late).sum().item())
+        state["n"] += int(late.sum().item())
+    if env.common_step_counter - state["since"] >= env.max_episode_length:
+        rate = state["ok"] / max(state["n"], 1)
+        if state["n"] >= min_samples and rate > threshold and roll < max_roll:
+            roll = min(roll + step, max_roll)
+            pitch = max_pitch * roll / max_roll
+            pose["roll"], pose["pitch"] = (-roll, roll), (-pitch, pitch)
+        state.update(since=env.common_step_counter, ok=0, n=0, last_rate=rate)
+    return {"max_roll": roll, "recovered": state["last_rate"]}
