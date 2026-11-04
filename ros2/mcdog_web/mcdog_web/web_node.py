@@ -6,12 +6,16 @@ Publishes   /cmd_vel                (geometry_msgs/Twist)   joystick
             policy_node/emote       (std_msgs/String)       emote name
             policy_node/pose        (sensor_msgs/JointState) pose editor targets
 Calls       policy_node/{stand,walk,sit,stop} (std_srvs/Trigger)
-Subscribes  policy_node/mode (std_msgs/String), /joint_states, /diagnostics
+Subscribes  policy_node/mode (std_msgs/String), /joint_states, /diagnostics, /imu/data
 """
 from __future__ import annotations
 
+import math
+import subprocess
 import threading
+import time
 
+import numpy as np
 import rclpy
 from aiohttp import web
 from diagnostic_msgs.msg import DiagnosticArray
@@ -19,12 +23,13 @@ from geometry_msgs.msg import Twist
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from mcdog.config import load_config
 from mcdog.emotes import Emote
+from mcdog.policy import projected_gravity, quat_to_matrix, rpy_to_matrix
 from mcdog.web.backend import Backend
 from mcdog.web.server import make_app, web_config
 
@@ -38,6 +43,9 @@ class RosBackend(Node, Backend):
         self.voltage: float | None = None
         self.max_temp: float | None = None
         self.temps: dict[str, float] = {}
+        self.R_base_imu = rpy_to_matrix(cfg.raw["imu"].get("rpy", [0, 0, 0]))  # same as policy_node
+        self.imu_state: dict | None = None
+        self.imu_time = 0.0
         self.pub_cmd = self.create_publisher(Twist, "cmd_vel", 10)
         self.pub_emote = self.create_publisher(String, "policy_node/emote", 10)
         self.pub_pose = self.create_publisher(JointState, "policy_node/pose", 10)
@@ -45,6 +53,7 @@ class RosBackend(Node, Backend):
         self.create_subscription(String, "policy_node/mode", self._on_mode, 10)
         self.create_subscription(JointState, "joint_states", self._on_joints, qos_profile_sensor_data)
         self.create_subscription(DiagnosticArray, "/diagnostics", self._on_diag, 10)
+        self.create_subscription(Imu, "imu/data", self._on_imu, qos_profile_sensor_data)
 
     # ---------------------------------------------------------------- ROS in
     def _on_mode(self, msg: String):
@@ -52,6 +61,17 @@ class RosBackend(Node, Backend):
 
     def _on_joints(self, msg: JointState):
         self.q.update(zip(msg.name, msg.position))
+
+    def _on_imu(self, msg: Imu):
+        o, w = msg.orientation, msg.angular_velocity
+        R = quat_to_matrix([o.w, o.x, o.y, o.z]) @ self.R_base_imu.T   # world <- base
+        roll = math.atan2(R[2, 1], R[2, 2])
+        pitch = math.asin(max(-1.0, min(1.0, -R[2, 0])))
+        yaw = math.atan2(R[1, 0], R[0, 0])
+        gyro = self.R_base_imu @ np.array([w.x, w.y, w.z])
+        self.imu_state = {"rpy": [roll, pitch, yaw], "gyro": gyro.tolist(),
+                          "gravity": projected_gravity(R).tolist()}
+        self.imu_time = time.monotonic()
 
     def _on_diag(self, msg: DiagnosticArray):
         volts, temps = [], []
@@ -108,6 +128,21 @@ class RosBackend(Node, Backend):
 
     def joint_temperatures(self):
         return dict(self.temps)
+
+    def power_off(self):
+        """Torque off (policy_node stop), then a clean shutdown a moment later, so the reply still
+        reaches the phone. Needs passwordless sudo for systemctl (the Pi image has it)."""
+        ok, text = self.request("stop")
+        if not ok:
+            self.get_logger().warn(f"power off: torque off failed ({text}), shutting down anyway")
+        self.get_logger().warn("power off requested from the web app")
+        threading.Timer(1.5, lambda: subprocess.run(["sudo", "-n", "systemctl", "poweroff"], check=False)).start()
+        return True, "torque off, shutting down - unplug when the LED is red"
+
+    def imu(self):
+        if self.imu_state is None:
+            return None
+        return {**self.imu_state, "age": round(time.monotonic() - self.imu_time, 3)}
 
     def status(self):
         return {"mode": self.mode, "voltage": self.voltage, "max_temperature": self.max_temp, "backend": "ros"}

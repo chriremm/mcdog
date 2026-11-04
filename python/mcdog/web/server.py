@@ -10,8 +10,10 @@ WebSocket /ws (JSON, client -> server):
     {"t": "mode", "mode": "stand" | "walk" | "sit" | "stop"}
     {"t": "emote", "name": "bow"}
     {"t": "pose", "pose_deg": {"LF_HFE": 60, ...}}                     pose mode (from stand), ~10 Hz
+    {"t": "power_off"}                                                 torque off, shut the computer down
 server -> client:
     {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", ...}  (status_rate)
+    {"t": "imu", "rpy": [...], "gyro": [...], "gravity": [...], "age": s}               (imu_rate, if any)
     {"t": "reply", "ok": bool, "msg": "..."}
 
 Safety: velocity goes back to zero when no joystick message arrives for
@@ -35,8 +37,10 @@ from aiohttp import WSMsgType, web
 
 from ..config import RobotConfig, load_config
 from ..emotes import Emote, EmoteError, EmoteLibrary
+from ..servo.supply import lipo_percent
 from .backend import Backend, DummyBackend, deg
 from .model import skeleton
+from .system import SystemInfo
 
 MODES = ("stand", "walk", "sit", "stop")
 TASKS_KEY = web.AppKey("tasks", list)
@@ -47,6 +51,7 @@ DEFAULTS = {
     "deadman": 0.3,
     "lease": 1.0,
     "status_rate": 5.0,
+    "imu_rate": 20.0,
     "token": None,
     "ranges": {"lin_vel_x": [-0.3, 0.4], "lin_vel_y": [-0.2, 0.2], "ang_vel_z": [-0.8, 0.8]},
     "video": {"url": None, "kind": "webrtc"},
@@ -75,6 +80,7 @@ class RemoteControl:
     def __init__(self, backend: Backend, wcfg: dict):
         self.backend = backend
         self.w = wcfg
+        self.system = SystemInfo()
         self.clients: set[web.WebSocketResponse] = set()
         self.driver: web.WebSocketResponse | None = None
         self.last_joy = 0.0
@@ -108,6 +114,20 @@ class RemoteControl:
                 self.backend.set_velocity(0.0, 0.0, 0.0)
                 self.moving = False
 
+    async def broadcast_imu(self) -> None:
+        """IMU orientation at a higher rate than the status, for a smooth IMU view."""
+        period = 1.0 / float(self.w["imu_rate"])
+        while True:
+            await asyncio.sleep(period)
+            imu = self.backend.imu() if self.clients else None
+            if imu is None:
+                continue
+            for ws in list(self.clients):
+                try:
+                    await ws.send_json({"t": "imu", **imu})
+                except (ConnectionError, RuntimeError):
+                    self.clients.discard(ws)
+
     async def broadcast_status(self) -> None:
         period = 1.0 / float(self.w["status_rate"])
         while True:
@@ -117,6 +137,10 @@ class RemoteControl:
             base = self.backend.status()
             base["joints_deg"] = deg(self.backend.joint_positions())
             base["temperatures"] = {k: round(float(v), 1) for k, v in self.backend.joint_temperatures().items()}
+            base["imu"] = self.backend.imu()
+            base["system"] = self.system.get()
+            if isinstance(base.get("voltage"), (int, float)):
+                base["battery_pct"] = round(lipo_percent(float(base["voltage"])))
             for ws in list(self.clients):
                 try:
                     await ws.send_json({"t": "status", **base, "clients": len(self.clients),
@@ -151,6 +175,8 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
 
     async def api_config(_):
         return web.json_response({"ranges": wcfg["ranges"], "video": wcfg["video"], "deadman": wcfg["deadman"],
+                                  "battery": {"low": float(cfg.safety.get("low_voltage", 11.1)),
+                                              "stop": float(cfg.safety["min_voltage"])},
                                   "joints": cfg.joint_names, "modes": list(MODES),
                                   "limits_deg": {j.name: [round(math.degrees(j.lower)), round(math.degrees(j.upper))]
                                                  for j in cfg.joints}})
@@ -231,6 +257,10 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                 elif kind == "emote":
                     ok, text = play(str(msg.get("name", "")))
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text})
+                elif kind == "power_off":
+                    backend.set_velocity(0.0, 0.0, 0.0)
+                    ok, text = backend.power_off()
+                    await ws.send_json({"t": "reply", "ok": ok, "msg": text})
                 elif kind == "pose" and isinstance(msg.get("pose_deg"), dict):
                     try:
                         targets = {str(k): math.radians(float(v)) for k, v in msg["pose_deg"].items()}
@@ -247,7 +277,8 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         return ws
 
     async def start_tasks(app_):
-        app_[TASKS_KEY] = [asyncio.create_task(rc.watchdog()), asyncio.create_task(rc.broadcast_status())]
+        app_[TASKS_KEY] = [asyncio.create_task(rc.watchdog()), asyncio.create_task(rc.broadcast_status()),
+                            asyncio.create_task(rc.broadcast_imu())]
 
     async def stop_tasks(app_):
         for t in app_[TASKS_KEY]:

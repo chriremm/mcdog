@@ -41,7 +41,8 @@ mcdog-web --dummy            # http://localhost:8080
 | speed slider | scales both sticks (full deflection = `web.ranges` in `config/robot.yaml`) |
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
 | **STOP** | torque off at once, from every connected device (also in the side panel, space / Esc on a keyboard) |
-| center view | live video if configured, otherwise a 3D view of the robot's current pose (drag to rotate) |
+| center view | live video if configured, otherwise a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
+| header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
 **Gamepad:** any controller the browser sees (Bluetooth to the phone, USB to a laptop). Left stick
 move, right stick turn, **A** stand, **B** walk, **X** sit, **Y** / **Start** STOP. A 🎮 in the header
@@ -56,7 +57,8 @@ the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
 |---|---|
 | Emotes | play, edit (opens it in the pose editor), delete saved ones |
 | Pose | 3D preview + a slider per joint, mirror left = right / front = hind, keyframes, save as emote |
-| Status | joint angles and servo temperatures, battery, connected devices |
+| Status | System (battery V and ~%, CPU temperature and load, undervoltage / throttling, Wi-Fi signal, uptime, **Power off robot**), joint angles and servo temperatures, connected devices |
+| IMU | the IMU as a 3D box with its x/y/z axes, live in roll, pitch and yaw (20 Hz), with gyro, gravity direction and data age (STALE when it stops) |
 
 **Pose editor:** the 3D view shows the edited pose (colored) over the robot's current pose
 (grey). With **live on robot** (from Stand) the robot follows the sliders, rate limited to

@@ -22,6 +22,7 @@
     <button class="small tab-open" data-tab="emotes">Emotes</button>
     <button class="small tab-open" data-tab="pose">Pose</button>
     <button class="small tab-open" data-tab="status">Status</button>
+    <button class="small tab-open" data-tab="imu">IMU</button>
   </header>
 
   <main>
@@ -47,6 +48,7 @@
         <button class="tab" data-tab="emotes">Emotes</button>
         <button class="tab" data-tab="pose">Pose</button>
         <button class="tab" data-tab="status">Status</button>
+        <button class="tab" data-tab="imu">IMU</button>
       </nav>
       <button class="stop-small stop-any">STOP</button>
       <button id="close-drawer" class="small">✕</button>
@@ -92,13 +94,27 @@
 
     <!-- status ---------------------------------------------------------------->
     <section class="panel" data-panel="status">
+      <h3>System</h3>
+      <table id="system"><tbody></tbody></table>
+      <div class="row"><button id="power-off" class="small danger">Power off robot</button></div>
+      <h3>Joints</h3>
       <table id="telemetry"><thead><tr><th>joint</th><th>angle</th><th>temp</th></tr></thead><tbody></tbody></table>
+      <p class="hint" id="imu"></p>
       <p class="hint" id="status-extra"></p>
+    </section>
+
+    <!-- imu ------------------------------------------------------------------->
+    <section class="panel" data-panel="imu">
+      <canvas id="imu-view" class="preview" title="drag to rotate"></canvas>
+      <table id="imu-table"><tbody></tbody></table>
+      <p class="hint">Base frame: x forward (red), y left (green), z up (blue). Robot level: roll = pitch = 0,
+        gravity [0, 0, -1]. Left side down: roll &lt; 0. Nose down: pitch &gt; 0. Yaw drifts without a magnetometer.</p>
     </section>
   </aside>
 
   <div id="toast" hidden></div>
   <script src="/static/preview.js"></script>
+  <script src="/static/imu.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

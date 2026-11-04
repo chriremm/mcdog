@@ -1,0 +1,21 @@
+# Robot stack at boot (docs/deployment.md#start-at-boot). Install on the Pi:
+#   sudo cp ~/mcdog/tools/systemd/mcdog.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mcdog
+# Logs: journalctl -u mcdog -f      Stop: sudo systemctl stop mcdog (torque off)
+[Unit]
+Description=mcdog robot stack (servo bridge, IMU, policy node, web app on :8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mcdog
+Environment=HOME=/home/mcdog
+ExecStart=/home/mcdog/mcdog/tools/mcdog-robot.sh
+# ros2 launch shuts its nodes down on SIGINT (the servo bridge switches the torque off)
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

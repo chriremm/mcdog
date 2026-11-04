@@ -131,6 +131,7 @@ function connect() {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.t === "status") showStatus(m);
+    else if (m.t === "imu") showImu(m);
     else if (m.t === "reply") toast(m.msg);
   };
 }
@@ -141,11 +142,14 @@ function showStatus(s) {
   for (const b of $$("#modes button")) b.classList.toggle("active", s.mode === b.dataset.mode);
   $("#control").textContent = { you: "you drive", other: "another device drives", free: "" }[s.control] || "";
   if (typeof s.voltage === "number") {
-    $("#battery").textContent = `${s.voltage.toFixed(1)} V`;
-    $("#battery").classList.toggle("low", s.voltage < 10.0);
+    const b = (config && config.battery) || { low: 11.1, stop: 10.0 };
+    $("#battery").textContent = `${s.voltage.toFixed(1)} V` + (typeof s.battery_pct === "number" ? ` · ${s.battery_pct} %` : "");
+    $("#battery").classList.toggle("warn", s.voltage < b.low && s.voltage >= b.stop);
+    $("#battery").classList.toggle("low", s.voltage < b.stop);
+    $("#battery").title = "3S LiPo, % estimated from the voltage at rest (reads lower under load)";
   }
   if (typeof s.max_temperature === "number") $("#temp").textContent = `${s.max_temperature.toFixed(0)} °C`;
-  if (liveView && s.joints_deg && Object.keys(s.joints_deg).length) liveView.show([{ pose_deg: s.joints_deg }]);
+  if (liveView) drawLive();
   if (!$("#drawer").hidden && currentTab === "status") renderTelemetry();
   if (!$("#drawer").hidden && currentTab === "pose") drawPose();
 }
@@ -153,9 +157,54 @@ function showStatus(s) {
 // ------------------------------------------------------------------ buttons, tabs
 for (const b of $$("#modes button")) b.addEventListener("click", () => send({ t: "mode", mode: b.dataset.mode }));
 $("#stop").addEventListener("click", stop);
+$("#power-off").addEventListener("click", () => {
+  if (confirm("Shut the robot computer down?\n\nThe torque goes off first: a standing robot drops. " +
+              "Unplug the power only when the LED is red."))
+    send({ t: "power_off" });
+});
 for (const b of $$(".stop-any")) b.addEventListener("click", stop);
 $("#speed").addEventListener("input", () => ($("#speed-val").textContent = `${Math.round($("#speed").value * 100)}%`));
 document.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Escape") stop(); });
+
+function renderSystem() {
+  const s = status.system || {}, rows = [];
+  const b = (config && config.battery) || { low: 11.1, stop: 10.0 };
+  if (typeof status.voltage === "number") {
+    const cls = status.voltage < b.stop ? "hot" : status.voltage < b.low ? "warn" : "";
+    rows.push(["battery", `${status.voltage.toFixed(2)} V` + (typeof status.battery_pct === "number" ? ` (~${status.battery_pct} %)` : ""), cls]);
+  } else rows.push(["battery", "– (comes from the servos)", ""]);
+  if (s.cpu_temp != null) rows.push(["CPU temperature", `${s.cpu_temp.toFixed(1)} °C`, s.cpu_temp >= 80 ? "hot" : s.cpu_temp >= 70 ? "warn" : ""]);
+  if (s.load != null) rows.push(["CPU load (1 min)", `${s.load.toFixed(2)} / ${s.cpus} cores`, s.load > s.cpus ? "warn" : ""]);
+  if (s.throttled) {
+    const now = s.throttled.now, boot = s.throttled.since_boot;
+    rows.push(["power / throttling", now.length ? `NOW: ${now.join(", ")}` : boot.length ? `ok now, since boot: ${boot.join(", ")}` : "ok",
+               now.length ? "hot" : boot.length ? "warn" : ""]);
+  }
+  if (s.wifi_dbm != null) rows.push(["Wi-Fi signal", `${s.wifi_dbm.toFixed(0)} dBm`, s.wifi_dbm < -75 ? "warn" : ""]);
+  if (s.uptime != null) rows.push(["uptime", `${Math.floor(s.uptime / 3600)} h ${Math.floor((s.uptime % 3600) / 60)} min`, ""]);
+  $("#system tbody").innerHTML = rows.map(([k, v, c]) => `<tr><td>${k}</td><td class="${c}">${v}</td></tr>`).join("");
+}
+
+// ------------------------------------------------------------------ imu
+let lastImu = null, imuView = null;
+function drawLive() {   // legs from the servos (zero pose if none answer), body tilt from the IMU
+  liveView.show([{ pose_deg: status.joints_deg || {}, base_rpy: lastImu && lastImu.age < 1.0 ? lastImu.rpy : null }]);
+}
+function showImu(m) {
+  lastImu = m;
+  if (liveView) drawLive();
+  if ($("#drawer").hidden || currentTab !== "imu") return;
+  if (!imuView) imuView = new ImuView($("#imu-view"));
+  imuView.show(m.rpy);
+  const deg = (r) => ((r * 180) / Math.PI).toFixed(1) + "°", f = (v) => v.toFixed(2);
+  const rows = [
+    ["roll", deg(m.rpy[0])], ["pitch", deg(m.rpy[1])], ["yaw", deg(m.rpy[2])],
+    ["gyro x / y / z", m.gyro.map(f).join(" / ") + " rad/s"],
+    ["gravity x / y / z", m.gravity.map(f).join(" / ")],
+    ["age", m.age > 0.5 ? `STALE ${m.age.toFixed(1)} s` : `${(m.age * 1000).toFixed(0)} ms`],
+  ];
+  $("#imu-table tbody").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+}
 
 let currentTab = "emotes";
 function openTab(tab) {
@@ -166,6 +215,10 @@ function openTab(tab) {
   if (tab === "emotes") loadEmotes();
   if (tab === "pose") { if (!Object.keys(editPose).length) setEditPose(config ? standDeg() : {}); drawPose(); }
   if (tab === "status") renderTelemetry();
+  if (tab === "imu") {
+    if (!imuView) imuView = new ImuView($("#imu-view"));
+    if (lastImu) showImu(lastImu); else imuView.show(null);
+  }
 }
 for (const b of $$(".tab-open, .tab")) b.addEventListener("click", () => openTab(b.dataset.tab));
 $("#close-drawer").onclick = () => { $("#drawer").hidden = true; $("#live").checked = false; };
@@ -388,6 +441,11 @@ function renderTelemetry() {
   }
   $("#status-extra").textContent = `backend ${status.backend || "?"} · ${status.clients || 0} device(s) connected` +
     (typeof status.voltage === "number" ? ` · battery ${status.voltage.toFixed(2)} V` : "");
+  renderSystem();
+  const imu = status.imu, deg = (r) => ((r * 180) / Math.PI).toFixed(1) + "°", f = (v) => v.toFixed(2);
+  $("#imu").textContent = !imu ? "IMU: no data (imu/data)" :
+    `IMU${imu.age > 0.5 ? ` - STALE (${imu.age.toFixed(1)} s)` : ""} · roll ${deg(imu.rpy[0])} pitch ${deg(imu.rpy[1])} ` +
+    `yaw ${deg(imu.rpy[2])} · gyro [${imu.gyro.map(f).join(", ")}] rad/s · gravity [${imu.gravity.map(f).join(", ")}]`;
 }
 
 // ------------------------------------------------------------------ start

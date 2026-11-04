@@ -14,6 +14,10 @@ header { display: flex; align-items: center; gap: 12px; padding: 8px 14px;
 #mode { font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 #control { color: var(--muted); font-size: 13px; }
 #battery.low { color: var(--stop); font-weight: 600; }
+#battery.warn { color: var(--warn); font-weight: 600; }
+#system td.hot { color: var(--stop); font-weight: 600; }
+#system td.warn { color: var(--warn); font-weight: 600; }
+button.danger { border-color: var(--stop); color: var(--stop); }
 main { display: grid; grid-template-columns: 1fr minmax(200px, 1.3fr) 1fr; align-items: center;
   height: calc(100% - 44px); padding: 12px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left)); gap: 12px; }
 .stick { position: relative; justify-self: center; width: min(40vh, 38vw, 220px); aspect-ratio: 1;

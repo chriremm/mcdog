@@ -23,15 +23,22 @@ sudo rosdep init && rosdep update
 ## 3. mcdog
 
 ```bash
-git clone https://github.com/chriremm/mcdog.git ~/mcdog && cd ~/mcdog
+# the repo is private: clone over SSH with a key of the Pi in your GitHub account
+#   ssh-keygen -t ed25519 -C mcdog-pi && cat ~/.ssh/id_ed25519.pub   -> GitHub Settings -> SSH keys
+git clone git@github.com:chriremm/mcdog.git ~/mcdog && cd ~/mcdog
 # the robot is a dedicated device, so installing into the system Python is fine:
 pip3 install --break-system-packages -e "python[policy,web]"
-pip3 install --break-system-packages adafruit-circuitpython-bno055 adafruit-blinka
+# gpiod: Blinka's GPIO backend on the Pi 5 (board/busio fail without it)
+pip3 install --break-system-packages adafruit-circuitpython-bno055 adafruit-blinka "gpiod>=2.2.2,<3"
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths ros2 --ignore-src -y --skip-keys "joint_state_publisher_gui rviz2"
 cd ros2 && colcon build --symlink-install
 echo "source ~/mcdog/ros2/install/setup.bash" >> ~/.bashrc
+echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.bashrc    # mcdog-servo, mcdog-sysid
 ```
+
+Check the IMU on the I2C bus (BNO055 at `0x28`, chip id `0xa0`):
+`sudo i2cdetect -y 1` and `sudo i2cget -y 1 0x28 0x00`.
 
 ## Serial port
 
@@ -40,11 +47,13 @@ and create `/etc/udev/rules.d/99-mcdog.rules`:
 
 ```
 # example for a CH343-based adapter (Waveshare), use your own IDs
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", SYMLINK+="mcdog_bus", MODE="0666"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="5AB0159044", SYMLINK+="mcdog_bus", MODE="0666"
 ```
 
-`sudo udevadm control --reload && sudo udevadm trigger`, then set `bus.port: /dev/mcdog_bus`
-in `config/robot.yaml`. For FTDI-based adapters also set the latency timer to 1 ms
+The HAT and the Bus Servo Adapter use the same chip, so match on the serial number.
+`sudo udevadm control --reload && sudo udevadm trigger`, then pass `port:=/dev/mcdog_bus` to the
+launch file (`tools/mcdog-robot.sh` does it when the link exists) or set `bus.port` in
+`config/robot.yaml`. For FTDI-based adapters also set the latency timer to 1 ms
 (`ATTR{device/latency_timer}="1"`).
 
 ## 4. Calibrate (once per robot)
@@ -72,6 +81,36 @@ ros2 launch mcdog_bringup teleop.launch.py        # A stand · B walk · X sit �
 ```
 
 Whole stack without hardware (laptop): `ros2 launch mcdog_bringup robot.launch.py virtual:=true`.
+
+## Start at boot
+
+`tools/systemd/mcdog.service` runs `tools/mcdog-robot.sh` at boot: servo bridge, IMU, policy
+node and the web app on port 8080 ([web-control.md](web-control.md)). The script uses
+`/dev/mcdog_bus` if the udev rule made it and the policy in `~/policies/current` if there is one.
+The servos come up with the torque off; nothing moves until Stand.
+
+```bash
+sudo cp ~/mcdog/tools/systemd/mcdog.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now mcdog
+ln -sfn ~/policies/flat_noimu ~/policies/current && sudo systemctl restart mcdog   # pick the policy
+journalctl -u mcdog -f                                                          # logs
+sudo systemctl stop mcdog                                                       # torque off, stack down
+```
+
+The unit expects the user `mcdog` and the repo in `/home/mcdog/mcdog`; edit it for another user.
+Stop the service before running `mcdog-servo` on the robot: two programs on one bus disturb each other.
+
+## Power off
+
+Web app → Status → **Power off robot** (torque off, then `systemctl poweroff`), or
+`ssh mcdog@<robot> sudo poweroff`. Unplug only when the LED is red. A short press on the Pi 5
+power button also shuts down cleanly; a long press cuts the power and can lose the last writes
+to the SD card. The web app needs passwordless `sudo` for `systemctl` (the Imager image has it).
+
+## Fan
+
+The Pi 5 Active Cooler follows the firmware curve (50 / 60 / 67.5 / 75 °C for stage 1 to 4).
+The CPU temperature and throttling are shown in the web app (Status → System).
 
 ## Nodes, topics, services
 

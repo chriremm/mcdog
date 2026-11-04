@@ -35,7 +35,8 @@ class Preview {
     this.model = model;
     this.yaw = -0.9;
     this.pitch = 0.35;
-    this.poses = [];            // [{pose_deg, color, alpha}]
+    this.poses = [];            // [{pose_deg, color, alpha, base_rpy}]
+    this.R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];   // base orientation of the layer being drawn
     let drag = null;
     canvas.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener("pointermove", (e) => {
@@ -66,7 +67,8 @@ class Preview {
     return out;
   }
 
-  project([x, y, z]) {
+  project(p) {
+    const [x, y, z] = apply(this.R, p);
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const xr = cy * x - sy * y, yr = sy * x + cy * y;          // yaw about z
     const u = yr, v = z * cp - xr * sp;                        // pitch, then screen (u right, v up)
@@ -82,16 +84,23 @@ class Preview {
     this.scale = Math.min(w, h) * 2.2;
     ctx.clearRect(0, 0, w, h);
     if (!this.model) return;
+    const I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    // base tilt from the IMU (roll, pitch; yaw left out so the view does not spin)
+    const tilt = (layer) => (layer && layer.base_rpy ? rpyMatrix([layer.base_rpy[0], layer.base_rpy[1], 0]) : I);
     // ground grid at the lowest foot of the first pose
     const first = this.poses[0] ? this.legPoints(this.poses[0].pose_deg) : null;
-    const gz = first ? Math.min(...Object.values(first).map((pts) => pts[pts.length - 1][2])) - 0.01 : -0.17;
+    const R0 = tilt(this.poses[0]);
+    const gz = first ? Math.min(...Object.values(first).map((pts) => apply(R0, pts[pts.length - 1])[2])) - 0.01 : -0.17;
+    this.R = I;
     ctx.strokeStyle = "#2c333d";
     ctx.lineWidth = dpr;
     for (let k = -3; k <= 3; k++) {
       this.line([k * 0.05, -0.15, gz], [k * 0.05, 0.15, gz]);
       this.line([-0.15, k * 0.05, gz], [0.15, k * 0.05, gz]);
     }
-    for (const { pose_deg, color, alpha } of this.poses) {
+    for (const layer of this.poses) {
+      const { pose_deg, color, alpha } = layer;
+      this.R = tilt(layer);
       ctx.globalAlpha = alpha ?? 1;
       this.body(color);
       const legs = this.legPoints(pose_deg);
@@ -110,6 +119,7 @@ class Preview {
       }
     }
     ctx.globalAlpha = 1;
+    this.R = I;
   }
 
   line(a, b) {

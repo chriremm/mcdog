@@ -47,6 +47,15 @@ class Backend(ABC):
         """Servo temperature per joint in degC (optional, for the telemetry view)."""
         return {}
 
+    def power_off(self) -> tuple[bool, str]:
+        """Torque off, then shut the robot computer down (optional)."""
+        return False, "power off is not supported by this backend"
+
+    def imu(self) -> dict | None:
+        """Base orientation from the IMU (optional, for the telemetry and 3D view):
+        {"rpy": [roll, pitch, yaw] rad, "gyro": [x, y, z] rad/s, "gravity": [x, y, z], "age": s}."""
+        return None
+
     def close(self) -> None:  # noqa: B027 - optional hook, not abstract
         """Release resources (optional)."""
 
