@@ -174,7 +174,13 @@ class PolicyNode(Node):
             return
         self.imu_lost = True
         walking = self.ctrl.mode == Mode.WALK
-        if walking and self.policy_uses_imu:
+        if self.ctrl.mode == Mode.RECOVER:
+            # the getting-up policy only knows which way is up from the IMU: frozen values would
+            # make it push against the ground blindly. The robot is lying anyway: torque off
+            self.ctrl.request("stop")
+            self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - getting up stopped, torque off. "
+                                    "Check the IMU wiring (I2C SDA/SCL, 3.3 V, GND)")
+        elif walking and self.policy_uses_imu:
             self.ctrl.request("stand")
             self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - walking stopped, holding the "
                                     "stand pose. Check the IMU wiring (I2C SDA/SCL, 3.3 V, GND)")
