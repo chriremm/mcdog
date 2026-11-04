@@ -29,7 +29,7 @@ from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
 
 from mcdog.config import load_config
-from mcdog.controller import Controller
+from mcdog.controller import Controller, Mode
 from mcdog.emotes import EmoteError, EmoteLibrary
 from mcdog.policy import DeploySpec, OnnxPolicy, RobotObservation, quat_to_matrix, rpy_to_matrix
 
@@ -42,6 +42,7 @@ class PolicyNode(Node):
         self.declare_parameter("policy", "")
         self.declare_parameter("max_tilt_deg", 60.0)
         self.declare_parameter("cmd_timeout", 0.5)
+        self.declare_parameter("imu_timeout", 0.2)  # s without imu/data while walking -> stop walking
         p = lambda n: self.get_parameter(n).value  # noqa: E731
 
         self.cfg = load_config(p("config") or None)
@@ -71,6 +72,8 @@ class PolicyNode(Node):
         self.cmd = np.zeros(3)
         self.cmd_stamp = 0.0
         self.have_imu = False
+        self.imu_stamp = 0.0
+        self.imu_lost = False
 
         self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data)
         self.create_subscription(Imu, "imu/data", self.on_imu, qos_profile_sensor_data)
@@ -97,6 +100,10 @@ class PolicyNode(Node):
         self.R_world_base = R_world_imu @ self.R_base_imu.T
         self.ang_vel = self.R_base_imu @ np.array([w.x, w.y, w.z])
         self.have_imu = True
+        self.imu_stamp = self.now()
+        if self.imu_lost:
+            self.imu_lost = False
+            self.get_logger().info("IMU data back on imu/data")
 
     def on_cmd(self, msg: Twist):
         cmd = np.array([msg.linear.x, msg.linear.y, msg.angular.z])
@@ -140,11 +147,30 @@ class PolicyNode(Node):
     def now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
 
+    def check_imu(self, t: float) -> None:
+        """No imu/data for ``imu_timeout`` s: error, and stop walking if the policy needs the IMU
+        (it would run on frozen values and the tilt check would not see a fall)."""
+        if not self.have_imu or self.imu_lost:
+            return
+        age = t - self.imu_stamp
+        if age < self.get_parameter("imu_timeout").value:
+            return
+        self.imu_lost = True
+        walking = self.ctrl.mode == Mode.WALK
+        if walking and self.policy_uses_imu:
+            self.ctrl.request("stand")
+            self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - walking stopped, holding the "
+                                    "stand pose. Check the IMU wiring (I2C SDA/SCL, 3.3 V, GND)")
+        else:
+            self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - no fall detection. "
+                                    "Check the IMU wiring (I2C SDA/SCL, 3.3 V, GND)")
+
     def step(self):
         if len(self.q) < len(self.cfg.joints):
             return
         t = self.now()
         cmd = self.cmd if t - self.cmd_stamp < self.get_parameter("cmd_timeout").value else np.zeros(3)
+        self.check_imu(t)
         obs = RobotObservation(self.ang_vel, self.R_world_base, dict(self.q), dict(self.dq), cmd)
         out = self.ctrl.step(t, obs)
         if out.torque is not None and self.enable_cli.service_is_ready():

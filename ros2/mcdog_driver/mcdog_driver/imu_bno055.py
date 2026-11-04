@@ -33,6 +33,7 @@ class Bno055Node(Node):
         if not self.fake:
             self.bno = self._open(imu)
         self.pub = self.create_publisher(Imu, "imu/data", qos_profile_sensor_data)
+        self.failures = 0  # consecutive failed reads
         self.create_timer(1.0 / float(imu.get("rate", 100)), self.step)
         self.get_logger().info(f"BNO055 {'(fake) ' if self.fake else ''}publishing imu/data in {self.frame}")
 
@@ -68,8 +69,17 @@ class Bno055Node(Node):
                 gx, gy, gz = self.bno.gyro             # rad/s
                 ax, ay, az = self.bno.acceleration     # m/s^2, includes gravity
             except Exception as e:  # noqa: BLE001 - I2C hiccups happen, skip the sample
-                self.get_logger().warn(f"BNO055 read failed: {e}", throttle_duration_sec=1.0)
+                self.failures += 1
+                if self.failures >= 20:  # 0.2 s at 100 Hz: not a hiccup any more
+                    self.get_logger().error(f"IMU LOST: {self.failures} reads failed in a row ({e}) - "
+                                            "check the BNO055 wiring (SDA/SCL, 3.3 V, GND)",
+                                            throttle_duration_sec=1.0)
+                else:
+                    self.get_logger().warn(f"BNO055 read failed: {e}", throttle_duration_sec=1.0)
                 return
+            if self.failures >= 20:
+                self.get_logger().info("IMU reads work again")
+            self.failures = 0
             if None in (qw, qx, qy, qz, gx, gy, gz, ax, ay, az):
                 return  # sensor not ready yet
             msg.orientation.x, msg.orientation.y, msg.orientation.z, msg.orientation.w = qx, qy, qz, qw
