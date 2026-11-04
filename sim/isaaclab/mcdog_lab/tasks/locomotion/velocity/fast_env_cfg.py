@@ -6,12 +6,15 @@ Differences to ``McdogFlatEnvCfg`` (numbers from the tuning rounds in logs/tunin
   * tighter tracking kernels, smoother actions, longer steps, no foot sliding and joint
     speeds kept below the servo's no-load speed
   * actuator with torque-speed curve AND a random command delay, kp/kd randomised
+  * sensor realism: joint and IMU readings delayed, gyro bias and IMU mounting tilt per episode
   * looser base penalties (orientation, height, vertical / roll-pitch motion), so the
     body may pitch and bob as needed for a faster gait
   * more robots with a zero command and more frequent, mostly sideways pushes;
     stand_still pauses while the base is moving so recovery steps are allowed
 """
 from __future__ import annotations
+
+import math
 
 from isaaclab.managers import CurriculumTermCfg as CurrTerm
 from isaaclab.managers import EventTermCfg as EventTerm
@@ -26,11 +29,16 @@ from mcdog_lab.assets import actuator_cfg
 from mcdog_lab.paths import robot_config
 
 from . import curriculums as mcdog_curriculums
+from . import observations as mcdog_obs
 from . import rewards as mcdog_rewards
 from .flat_env_cfg import McdogFlatEnvCfg
 from .rough_env_cfg import FEET
 
 SERVO_MAX_VELOCITY = float(robot_config()["servo"]["max_velocity"])  # rad/s, no-load speed
+
+MAX_OBS_DELAY = 0.02             # s, joint and IMU readings lag by 0..20 ms per episode
+GYRO_BIAS = 0.03                 # rad/s, constant gyro offset per episode (+-)
+IMU_TILT = math.radians(2.0)     # rad, IMU board mounting error per episode (+- roll / pitch)
 
 MAX_FORWARD_VEL = 1.0  # m/s, upper end of the curriculum; the servo speed limit will stop it earlier
 HISTORY = 5            # policy steps (0.1 s) in the observation-history variant
@@ -100,6 +108,17 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
                     "damping_distribution_params": (0.8, 1.2),
                     "operation": "scale"},
         )
+
+        # ------------------------------------------------------ sensor realism
+        # the policy saw joints and IMU without any delay, offset or mounting error; on the robot
+        # they come over the servo bus / I2C + ROS, the gyro has a bias and the board may sit
+        # slightly crooked. Per-step noise stays as before (ObsTerm.noise).
+        for name, extra in (("base_ang_vel", {"bias": GYRO_BIAS}), ("projected_gravity", {"tilt": IMU_TILT}),
+                            ("joint_pos", {}), ("joint_vel", {})):
+            term = getattr(self.observations.policy, name)
+            term.params = {"func": term.func, "func_params": dict(term.params),
+                           "max_delay": MAX_OBS_DELAY, **extra}
+            term.func = mcdog_obs.sensor_obs
 
         # ------------------------------------------------------- base penalties
         self.rewards.flat_orientation_l2.weight = -1.0       # flat: -2.5
