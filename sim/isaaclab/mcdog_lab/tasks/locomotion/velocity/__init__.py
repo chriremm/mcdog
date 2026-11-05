@@ -23,6 +23,9 @@ for name, env_cfg, ppo_cfg in (
     ("Mcdog-Velocity-Flat-Fast-Gru-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg", "McdogFlatFastGruPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Fast-Gru-Play-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg_PLAY",
      "McdogFlatFastGruPPORunnerCfg"),
+    # crawling: walking low around the crouch pose
+    ("Mcdog-Velocity-Flat-Crawl-v0", "crawl_env_cfg:McdogFlatCrawlEnvCfg", "McdogCrawlPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Crawl-Play-v0", "crawl_env_cfg:McdogFlatCrawlEnvCfg_PLAY", "McdogCrawlPPORunnerCfg"),
     # getting up from any position (separate policy, run by the controller after a fall)
     ("Mcdog-Recovery-v0", "recovery_env_cfg:McdogRecoveryEnvCfg", "McdogRecoveryPPORunnerCfg"),
     ("Mcdog-Recovery-Play-v0", "recovery_env_cfg:McdogRecoveryEnvCfg_PLAY", "McdogRecoveryPPORunnerCfg"),
