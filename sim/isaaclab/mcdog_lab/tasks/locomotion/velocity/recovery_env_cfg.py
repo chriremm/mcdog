@@ -5,7 +5,8 @@ to the walking policy once the robot stands. Needs the IMU (it has to know which
 Built on ``McdogFlatFastAsymEnvCfg`` for the same scene, measured servo model, sensor realism
 and privileged critic; start state, rewards and terminations are replaced:
   * start: random roll / pitch (curriculum up to lying on the back), random joint angles,
-    dropped from 5-20 cm, zero velocity command
+    placed on or just above the ground, then lying still for a random 0-1.5 s with the
+    servos giving way (SettleJointPositionAction) before the policy acts; zero command
   * self-collisions on (checked: no contacts in the stand, crouch, zero and folded poses)
   * no termination on base contact, the base is supposed to touch the ground here
   * rewards: upright, base height and stand pose once upright, standing still at the end;
@@ -25,6 +26,7 @@ from isaaclab_tasks.manager_based.locomotion.velocity import mdp
 from . import curriculums as mcdog_curriculums
 from . import rewards as mcdog_rewards
 from . import terminations as mcdog_terminations
+from .actions import SettleJointPositionActionCfg
 from .fast_env_cfg import SERVO_MAX_VELOCITY, McdogFlatFastAsymEnvCfg
 
 STAND_HEIGHT = 0.155       # m, base_link in the stand pose (check_asset: 0.159)
@@ -46,7 +48,12 @@ class McdogRecoveryEnvCfg(McdogFlatFastAsymEnvCfg):
         self.episode_length_s = EPISODE_S
 
         # -------------------------------------------------------------- actions
-        self.actions.joint_pos.scale = 0.5  # getting up needs large joint motions
+        # getting up needs large joint motions; first lie still for a random 0..1.5 s (servos
+        # give way, the robot sags into a resting pose), then get up from rest
+        a = self.actions.joint_pos
+        self.actions.joint_pos = SettleJointPositionActionCfg(asset_name=a.asset_name, joint_names=a.joint_names,
+                                                              scale=0.5, use_default_offset=True,
+                                                              max_settle_time=1.5)
 
         # ------------------------------------------------------------- commands
         c = self.commands.base_velocity
@@ -57,8 +64,10 @@ class McdogRecoveryEnvCfg(McdogFlatFastAsymEnvCfg):
 
         # --------------------------------------------------------------- events
         self.events.reset_base.params = {
-            # start a bit higher than the stand height: tilted, the legs reach further down
-            "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "z": (0.1, 0.25),
+            # z is added to the 0.18 m default base height: base at 0.13-0.28 m, i.e. lying down
+            # or a short drop (r1-r3 used +0.10..+0.25 = 0.28-0.43 m, always a fall); slight
+            # penetrations at spawn are pushed out by PhysX (max_depenetration_velocity 1 m/s)
+            "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "z": (-0.05, 0.1),
                            "roll": (-START_ROLL, START_ROLL), "pitch": (-0.25 * START_ROLL, 0.25 * START_ROLL),
                            "yaw": (-math.pi, math.pi)},
             "velocity_range": {k: (0.0, 0.0) for k in ("x", "y", "z", "roll", "pitch", "yaw")},
@@ -89,6 +98,8 @@ class McdogRecoveryEnvCfg(McdogFlatFastAsymEnvCfg):
                                 params={"target_height": STAND_HEIGHT})
         r.stand_pose = RewTerm(func=mcdog_rewards.stand_pose_upright, weight=1.0)
         r.still = RewTerm(func=mcdog_rewards.still_when_up, weight=-0.5)
+        # every failed get-up from the side ended on the back (r3, side_test): keep off it
+        r.on_back = RewTerm(func=mcdog_rewards.on_back, weight=-1.0)
         # same servo care as the walking task, torque a bit stricter (getting up is the
         # hardest load case for the PLA parts and the servos)
         r.joint_power = RewTerm(func=mcdog_rewards.joint_power, weight=-0.02)

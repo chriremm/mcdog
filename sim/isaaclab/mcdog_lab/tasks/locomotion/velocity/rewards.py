@@ -85,3 +85,12 @@ def still_when_up(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntit
               + 0.1 * torch.sum(torch.square(asset.data.root_ang_vel_b), dim=1)
               + 0.01 * torch.sum(torch.square(asset.data.joint_vel), dim=1))
     return motion * (_upright(asset) > 0.95)
+
+
+def on_back(env: ManagerBasedRLEnv, threshold: float = 0.5,
+            asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008 (Isaac Lab idiom)
+    """1 while lying on the back (gravity z in the base frame above ``threshold``), else 0.
+
+    The recovery policy cannot get up from the back yet, and every failed attempt from the side
+    ended there: make tipping over backwards clearly worse than staying on the side."""
+    return (env.scene[asset_cfg.name].data.projected_gravity_b[:, 2] > threshold).float()
