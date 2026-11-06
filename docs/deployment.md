@@ -72,6 +72,7 @@ ros2 service call /policy_node/stop  std_srvs/srv/Trigger     # torque off immed
 # with a policy exported by play.py
 scp -r logs/rsl_rl/mcdog_flat/<run>/exported mcdog:~/policies/flat
 ros2 launch mcdog_bringup robot.launch.py deploy:=$HOME/policies/flat/deploy.yaml
+scp -r logs/rsl_rl/mcdog_recovery/<run>/exported mcdog:~/policies/recovery
 # optional getting-up policy (Mcdog-Recovery-v0): a fall while walking, ~/recover and ~/stand while lying
 # tilted run it instead of switching the torque off; after 8 s without getting up the torque goes off
 ros2 launch mcdog_bringup robot.launch.py deploy:=$HOME/policies/flat/deploy.yaml \
@@ -86,7 +87,8 @@ Whole stack without hardware (laptop): `ros2 launch mcdog_bringup robot.launch.p
 
 `tools/systemd/mcdog.service` runs `tools/mcdog-robot.sh` at boot: servo bridge, IMU, policy
 node and the web app on port 8080 ([web-control.md](web-control.md)). The script uses
-`/dev/mcdog_bus` if the udev rule made it and the policy in `~/policies/current` if there is one.
+`/dev/mcdog_bus` if the udev rule made it, the policy in `~/policies/current` and the
+getting-up policy in `~/policies/recovery` if they are there.
 The servos come up with the torque off; nothing moves until Stand.
 
 ```bash
@@ -116,14 +118,15 @@ The CPU temperature and throttling are shown in the web app (Status → System).
 
 | Node | Publishes | Subscribes | Services |
 |---|---|---|---|
-| `servo_bridge` | `/joint_states`, `/diagnostics` | `/joint_commands` | `~/enable` (SetBool) |
+| `servo_bridge` | `/joint_states`, `/diagnostics`, `/estop` | `/joint_commands` | `~/enable`, `~/estop` (SetBool) |
 | `imu_bno055` | `/imu/data` | | |
-| `policy_node` | `/joint_commands`, `~/mode` | `/joint_states`, `/imu/data`, `/cmd_vel` | `~/stand`, `~/walk`, `~/sit`, `~/stop` |
+| `policy_node` | `/joint_commands`, `~/mode` | `/joint_states`, `/imu/data`, `/cmd_vel`, `/estop` | `~/stand`, `~/walk`, `~/sit`, `~/recover`, `~/stop` |
 | `joy_modes` | | `/joy` | calls `policy_node/*` |
 | `robot_state_publisher` | `/tf`, `/robot_description` | `/joint_states` | |
 
 Modes: `idle → standing_up → stand ⇄ walk`, `sit` from stand/walk, `stop` from anywhere
-(torque off). `walk` tilting beyond 60° → `fallen` (torque off).
+(torque off). `walk` tilting beyond 60° → `fallen` (torque off), or `recover` with the
+getting-up policy. E-STOP (`servo_bridge/estop`) → torque off, latched until released.
 
 Monitor from a laptop in the same network (same `ROS_DOMAIN_ID`):
 `ros2 topic echo /policy_node/mode`, `ros2 run rqt_robot_monitor rqt_robot_monitor`,

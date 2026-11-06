@@ -18,8 +18,9 @@ off a table. The LiPo is the most dangerous part.
   **on a stand, feet free**.
 - Keep fingers out of the joints when torque is on. `Ctrl-C` in the tools switches torque off,
   so the robot drops onto the stand.
-- Emergency stop: gamepad **Y** or **LB + RB** (torque off), `ros2 service call /policy_node/stop
-  std_srvs/srv/Trigger`, or the main switch.
+- Emergency stop: web app **STOP** (or space / Esc, gamepad **Y**), gamepad (joy_modes) **LB + RB**,
+  `ros2 service call /servo_bridge/estop std_srvs/srv/SetBool "{data: true}"`, or the main switch.
+  See [E-STOP](#e-stop).
 - First walking tests on the floor with a soft surface and a tether. Expect falls.
 - Watch the servo temperature (`mcdog-servo monitor`, `/diagnostics`). PLA near the servo cases
   softens around 55-60 °C. The software stops at 65 °C.
@@ -32,4 +33,22 @@ off a table. The LiPo is the most dangerous part.
 | `safety.soft_limit_margin` | commands stay 0.05 rad inside the limits |
 | `safety.command_timeout` | no command for 0.25 s → the bridge stops forwarding (servos hold) |
 | `safety.max_temperature` | 65 °C → torque off |
-| fall detection | tilt > 60 ° while walking → torque off |
+| fall detection | tilt > 60 ° while walking → torque off (or the getting-up policy, if loaded) |
+
+## E-STOP
+
+The software emergency stop lives in `servo_bridge`, the last node before the servos, not in
+a node of its own: an extra node would be one more process that can hang, and the torque can
+only be switched where the bus is. So it also works when `policy_node` hangs.
+
+- `servo_bridge/estop` (`std_srvs/SetBool`): `true` switches the torque off at once (retried
+  every bus cycle if the write fails) and **latches**: joint commands and `~/enable true` are
+  refused until `false` releases it. The torque stays off after the release; Stand again.
+- `/estop` (`std_msgs/Bool`, transient local): the latched state. `policy_node` goes idle and
+  refuses stand / walk / sit / recover while it is true; the web app shows a red banner.
+- Triggered by the web app STOP (every device), gamepad LB + RB (joy_modes), or by hand:
+  `ros2 service call /servo_bridge/estop std_srvs/srv/SetBool "{data: true}"`.
+- Release: web app banner → **Release**, or the same call with `{data: false}`.
+
+A software stop is no replacement for the main switch: with a crashed `servo_bridge` or a
+dead Pi the servos hold their last goal. Keep the switch within reach.

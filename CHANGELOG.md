@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows
 - ROS 2 Jazzy packages `mcdog_description`, `mcdog_driver`, `mcdog_control`, `mcdog_bringup`.
 - Isaac Lab extension `mcdog_lab` with flat/rough velocity tasks, training, play and ONNX export.
 - `mcdog-servo mirror [--control]`: MuJoCo model follows the real joints, or drives them.
+- Software E-STOP latched in `servo_bridge` (`~/estop`, `/estop`): web app STOP, gamepad LB + RB; release in the web app.
+- Web app: Get up button (recovery policy); `mcdog-robot.sh` loads `~/policies/recovery` at boot.
 
 ### Changed
 - Actuator model in `config/robot.yaml` measured on the RH leg (kp 3.64, kd 0.64, armature 0.048,

@@ -25,7 +25,7 @@ class Backend(ABC):
 
     @abstractmethod
     def request(self, mode: str) -> tuple[bool, str]:
-        """stand | walk | sit | stop"""
+        """stand | walk | sit | recover | stop"""
 
     @abstractmethod
     def play_emote(self, emote: Emote) -> tuple[bool, str]:
@@ -46,6 +46,14 @@ class Backend(ABC):
     def joint_temperatures(self) -> dict[str, float]:
         """Servo temperature per joint in degC (optional, for the telemetry view)."""
         return {}
+
+    def estop(self, on: bool) -> tuple[bool, str]:
+        """Latched emergency stop (on) / release (off): torque off at the servo driver, every
+        other request refused until released. Without one, falls back to a plain stop."""
+        return self.request("stop") if on else (True, "no E-STOP on this backend")
+
+    def estop_active(self) -> bool:
+        return False
 
     def power_off(self) -> tuple[bool, str]:
         """Torque off, then shut the robot computer down (optional)."""
@@ -73,6 +81,7 @@ class DummyBackend(Backend):
         self.t0 = time.monotonic()
         self._stop = threading.Event()
         self.dt = 1.0 / rate
+        self._estop = False
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
@@ -91,12 +100,28 @@ class DummyBackend(Backend):
 
     def request(self, mode):
         with self.lock:
+            if self._estop and mode != "stop":
+                return False, "E-STOP active - release it first"
             if mode == "walk":  # no policy in the dummy: pretend walking is standing with a command
                 return False, "dummy backend has no policy (walk not available)"
             return self.ctrl.request(mode)
 
+    def estop(self, on):
+        with self.lock:
+            if on:
+                self._estop = True
+                self.ctrl.request("stop")
+                return True, "E-STOP: torque off"
+            was, self._estop = self._estop, False
+            return True, "E-STOP released, torque stays off - Stand to continue" if was else "no E-STOP active"
+
+    def estop_active(self):
+        return self._estop
+
     def set_pose(self, targets):
         with self.lock:
+            if self._estop:
+                return False, "E-STOP active - release it first"
             return self.ctrl.request_pose(targets)
 
     def joint_temperatures(self):
@@ -105,6 +130,8 @@ class DummyBackend(Backend):
     def play_emote(self, emote):
         poses = emote.poses(self.cfg)
         with self.lock:
+            if self._estop:
+                return False, "E-STOP active - release it first"
             return self.ctrl.request_emote(emote.name, poses, [f.duration for f in emote.keyframes],
                                            [f.hold for f in emote.keyframes])
 

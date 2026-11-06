@@ -5,6 +5,7 @@ Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
             /cmd_vel      (geometry_msgs/Twist)      from teleop / nav / web app
             ~/emote       (std_msgs/String)          emote name (config/emotes, saved emotes)
             ~/pose        (sensor_msgs/JointState)   pose editor targets (pose mode, from stand)
+            /estop        (std_msgs/Bool, latched)   from servo_bridge: true -> stop, refuse everything else
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
             ~/mode          (std_msgs/String)          idle | stand | walk | emote:<name> | ...
 Services    ~/stand ~/walk ~/sit ~/stop ~/recover (std_srvs/Trigger)
@@ -26,15 +27,17 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Imu, JointState
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool, Trigger
 
 from mcdog.config import load_config
 from mcdog.controller import Controller, Mode
 from mcdog.emotes import EmoteError, EmoteLibrary
 from mcdog.policy import DeploySpec, OnnxPolicy, RobotObservation, quat_to_matrix, rpy_to_matrix
+
+LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
 
 
 class PolicyNode(Node):
@@ -75,6 +78,7 @@ class PolicyNode(Node):
             import yaml
 
             self.cmd_ranges = yaml.safe_load(Path(p("deploy")).read_text()).get("command_ranges")
+        self.estop = False
         dt = spec.control_dt if spec else 1.0 / float(self.cfg.raw["control"]["rate"])
 
         imu = self.cfg.raw["imu"]
@@ -95,6 +99,7 @@ class PolicyNode(Node):
         self.emotes = EmoteLibrary(self.cfg)
         self.create_subscription(String, "~/emote", self.on_emote, 10)
         self.create_subscription(JointState, "~/pose", self.on_pose, 10)
+        self.create_subscription(Bool, "/estop", self.on_estop, LATCHED)
         self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
         self.pub_mode = self.create_publisher(String, "~/mode", 10)
         self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
@@ -128,6 +133,14 @@ class PolicyNode(Node):
         self.cmd = cmd
         self.cmd_stamp = self.now()
 
+    def on_estop(self, msg: Bool):
+        if msg.data and not self.estop:
+            self.ctrl.request("stop")
+            self.get_logger().error("E-STOP (servo_bridge): idle, torque off, everything but stop refused")
+        elif not msg.data and self.estop:
+            self.get_logger().warn("E-STOP released")
+        self.estop = bool(msg.data)
+
     def on_emote(self, msg: String):
         try:
             e = self.emotes.get(msg.data)
@@ -146,6 +159,9 @@ class PolicyNode(Node):
 
     def _make_handler(self, name):
         def handler(_req, resp):
+            if self.estop and name != "stop":
+                resp.success, resp.message = False, "E-STOP active - release it first"
+                return resp
             if name == "recover" and not self.have_imu:
                 resp.success, resp.message = False, "no IMU data on imu/data"
                 return resp

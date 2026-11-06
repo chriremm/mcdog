@@ -7,12 +7,14 @@ then open http://<robot>:8080 on the phone.
 
 WebSocket /ws (JSON, client -> server):
     {"t": "joy", "x": fwd, "y": left, "r": yaw_left, "speed": 0..1}   x, y, r in -1..1, ~20 Hz
-    {"t": "mode", "mode": "stand" | "walk" | "sit" | "stop"}
+    {"t": "mode", "mode": "stand" | "walk" | "sit" | "recover" | "stop"}   recover = get up (recovery policy)
+    {"t": "estop", "on": true | false}                                 latched E-STOP / release
     {"t": "emote", "name": "bow"}
     {"t": "pose", "pose_deg": {"LF_HFE": 60, ...}}                     pose mode (from stand), ~10 Hz
     {"t": "power_off"}                                                 torque off, shut the computer down
 server -> client:
-    {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", ...}  (status_rate)
+    {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", "estop": bool, ...}
+                                                                                          (status_rate)
     {"t": "imu", "rpy": [...], "gyro": [...], "gravity": [...], "age": s}               (imu_rate, if any)
     {"t": "reply", "ok": bool, "msg": "..."}
 
@@ -21,7 +23,10 @@ Safety: velocity goes back to zero when no joystick message arrives for
 device drives at a time (the last one that moved its joystick, until it is idle
 for ``web.lease`` seconds); stop works from every device.
 Status also carries the joint angles and servo temperatures (telemetry, 3D view).
-REST: /api/config, /api/model, /api/emotes[/{name}[/play]], /api/pose, /api/mode/{mode}.
+REST: /api/config, /api/model, /api/emotes[/{name}[/play]], /api/pose, /api/mode/{mode},
+      POST /api/estop/on | /api/estop/off.
+E-STOP: latched at the servo driver (servo_bridge/estop), works from every device like stop;
+only an explicit release (estop off) lets the robot stand again.
 """
 from __future__ import annotations
 
@@ -42,7 +47,7 @@ from .backend import Backend, DummyBackend, deg
 from .model import skeleton
 from .system import SystemInfo
 
-MODES = ("stand", "walk", "sit", "stop")
+MODES = ("stand", "walk", "sit", "recover", "stop")
 TASKS_KEY = web.AppKey("tasks", list)
 REMOTE_KEY: web.AppKey = web.AppKey("remote")
 DEFAULTS = {
@@ -139,6 +144,7 @@ class RemoteControl:
             base["temperatures"] = {k: round(float(v), 1) for k, v in self.backend.joint_temperatures().items()}
             base["imu"] = self.backend.imu()
             base["system"] = self.system.get()
+            base["estop"] = self.backend.estop_active()
             if isinstance(base.get("voltage"), (int, float)):
                 base["battery_pct"] = round(lipo_percent(float(base["voltage"])))
             for ws in list(self.clients):
@@ -234,6 +240,18 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         ok, msg = backend.request(mode)
         return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
 
+    async def api_estop(request):
+        state = request.match_info["state"]
+        if state not in ("on", "off"):
+            return web.json_response({"ok": False, "msg": "use /api/estop/on or /api/estop/off"}, status=400)
+        ok, msg = estop(state == "on")
+        return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
+
+    def estop(on: bool) -> tuple[bool, str]:
+        if on:
+            backend.set_velocity(0.0, 0.0, 0.0)
+        return backend.estop(on)
+
     async def ws_handler(request):
         ws = web.WebSocketResponse(heartbeat=5.0)
         await ws.prepare(request)
@@ -253,6 +271,9 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                     if msg["mode"] == "stop":
                         backend.set_velocity(0.0, 0.0, 0.0)
                     ok, text = backend.request(msg["mode"])
+                    await ws.send_json({"t": "reply", "ok": ok, "msg": text})
+                elif kind == "estop":
+                    ok, text = estop(bool(msg.get("on", True)))
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text})
                 elif kind == "emote":
                     ok, text = play(str(msg.get("name", "")))
@@ -298,6 +319,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_post("/api/emotes/{name}/play", api_emote_play)
     app.router.add_get("/api/pose", api_pose)
     app.router.add_post("/api/mode/{mode}", api_mode)
+    app.router.add_post("/api/estop/{state}", api_estop)
     app.router.add_static("/static", static)
     app[REMOTE_KEY] = rc
     return app

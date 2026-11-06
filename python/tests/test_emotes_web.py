@@ -235,3 +235,51 @@ def test_web_model_and_pose_over_websocket(tmp_path):
             backend.close()
 
     run(main())
+
+
+# ----------------------------------------------------------------------------- e-stop, get up
+def test_web_estop_latches_until_released(tmp_path):
+    async def main():
+        backend = DummyBackend(load_config())
+        c = await _client(tmp_path, backend)
+        try:
+            assert (await c.post("/api/mode/stand")).status == 200
+            ws = await c.ws_connect("/ws")
+            await ws.send_json({"t": "estop", "on": True})
+            reply = await ws.receive_json(timeout=2)
+            while reply.get("t") != "reply":
+                reply = await ws.receive_json(timeout=2)
+            assert reply["ok"] and backend.estop_active()
+            await asyncio.sleep(0.1)
+            assert backend.status()["mode"] == "idle"
+            assert (await c.post("/api/mode/stand")).status == 409            # refused while latched
+            assert (await c.post("/api/emotes/nod/play")).status == 409
+            status = await ws.receive_json(timeout=2)
+            while status.get("t") != "status":
+                status = await ws.receive_json(timeout=2)
+            assert status["estop"] is True
+            assert (await c.post("/api/estop/off")).status == 200
+            assert not backend.estop_active()
+            assert (await c.post("/api/mode/stand")).status == 200
+            assert (await c.post("/api/estop/maybe")).status == 400
+            await ws.close()
+        finally:
+            await c.close()
+            backend.close()
+
+    run(main())
+
+
+def test_web_recover_mode_is_routed(tmp_path):
+    async def main():
+        backend = DummyBackend(load_config())
+        c = await _client(tmp_path, backend)
+        try:
+            r = await c.post("/api/mode/recover")   # dummy has no recovery policy: refused, not 400
+            assert r.status == 409 and "recovery" in (await r.json())["msg"]
+            assert "recover" in (await (await c.get("/api/config")).json())["modes"]
+        finally:
+            await c.close()
+            backend.close()
+
+    run(main())

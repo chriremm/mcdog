@@ -5,8 +5,10 @@
 Publishes   /cmd_vel                (geometry_msgs/Twist)   joystick
             policy_node/emote       (std_msgs/String)       emote name
             policy_node/pose        (sensor_msgs/JointState) pose editor targets
-Calls       policy_node/{stand,walk,sit,stop} (std_srvs/Trigger)
-Subscribes  policy_node/mode (std_msgs/String), /joint_states, /diagnostics, /imu/data
+Calls       policy_node/{stand,walk,sit,recover,stop} (std_srvs/Trigger)
+            servo_bridge/estop (std_srvs/SetBool)   E-STOP straight at the servo driver
+Subscribes  policy_node/mode (std_msgs/String), /joint_states, /diagnostics, /imu/data,
+            /estop (std_msgs/Bool, latched)
 """
 from __future__ import annotations
 
@@ -22,16 +24,18 @@ from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import Twist
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Imu, JointState
-from std_msgs.msg import String
-from std_srvs.srv import Trigger
+from std_msgs.msg import Bool, String
+from std_srvs.srv import SetBool, Trigger
 
 from mcdog.config import load_config
 from mcdog.emotes import Emote
 from mcdog.policy import projected_gravity, quat_to_matrix, rpy_to_matrix
 from mcdog.web.backend import Backend
 from mcdog.web.server import make_app, web_config
+
+LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
 
 
 class RosBackend(Node, Backend):
@@ -49,7 +53,11 @@ class RosBackend(Node, Backend):
         self.pub_cmd = self.create_publisher(Twist, "cmd_vel", 10)
         self.pub_emote = self.create_publisher(String, "policy_node/emote", 10)
         self.pub_pose = self.create_publisher(JointState, "policy_node/pose", 10)
-        self.clients_ = {m: self.create_client(Trigger, f"policy_node/{m}") for m in ("stand", "walk", "sit", "stop")}
+        self.clients_ = {m: self.create_client(Trigger, f"policy_node/{m}")
+                         for m in ("stand", "walk", "sit", "recover", "stop")}
+        self.estop_cli = self.create_client(SetBool, "servo_bridge/estop")
+        self.estop_on = False
+        self.create_subscription(Bool, "/estop", self._on_estop, LATCHED)
         self.create_subscription(String, "policy_node/mode", self._on_mode, 10)
         self.create_subscription(JointState, "joint_states", self._on_joints, qos_profile_sensor_data)
         self.create_subscription(DiagnosticArray, "/diagnostics", self._on_diag, 10)
@@ -58,6 +66,9 @@ class RosBackend(Node, Backend):
     # ---------------------------------------------------------------- ROS in
     def _on_mode(self, msg: String):
         self.mode = msg.data
+
+    def _on_estop(self, msg: Bool):
+        self.estop_on = bool(msg.data)
 
     def _on_joints(self, msg: JointState):
         self.q.update(zip(msg.name, msg.position))
@@ -98,17 +109,42 @@ class RosBackend(Node, Backend):
         msg.linear.x, msg.linear.y, msg.angular.z = float(vx), float(vy), float(wz)
         self.pub_cmd.publish(msg)
 
+    @staticmethod
+    def _call(cli, req, timeout: float = 2.0):
+        done = threading.Event()
+        fut = cli.call_async(req)
+        fut.add_done_callback(lambda _: done.set())
+        if not done.wait(timeout):
+            return None
+        return fut.result()
+
     def request(self, mode):
         cli = self.clients_[mode]
         if not cli.service_is_ready():
             return False, "policy_node is not running"
-        done = threading.Event()
-        fut = cli.call_async(Trigger.Request())
-        fut.add_done_callback(lambda _: done.set())
-        if not done.wait(2.0):
+        res = self._call(cli, Trigger.Request())
+        if res is None:
             return False, f"{mode}: no answer from policy_node"
-        res = fut.result()
         return bool(res.success), res.message
+
+    def estop(self, on):
+        """At the servo driver first (works with a hung policy_node), then policy_node stop."""
+        if not self.estop_cli.service_is_ready():
+            if not on:
+                return False, "servo_bridge is not running"
+            ok, text = self.request("stop")
+            return ok, f"servo_bridge is not running - stop via policy_node: {text}"
+        res = self._call(self.estop_cli, SetBool.Request(data=bool(on)), timeout=1.0)
+        if on:
+            self.request("stop")
+        if res is None:
+            return False, "E-STOP: no answer from servo_bridge"
+        if on or res.success:
+            self.estop_on = bool(on)
+        return bool(res.success), res.message
+
+    def estop_active(self):
+        return self.estop_on
 
     def play_emote(self, emote: Emote):
         if self.pub_emote.get_subscription_count() == 0:

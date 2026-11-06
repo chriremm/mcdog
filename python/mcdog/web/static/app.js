@@ -40,8 +40,9 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
+// STOP = latched E-STOP at the servo driver: torque off, nothing moves until "Release" + Stand
 function stop() {
-  send({ t: "mode", mode: "stop" });
+  send({ t: "estop", on: true });
   $("#live").checked = false;
   if (navigator.vibrate) navigator.vibrate(80);
 }
@@ -79,7 +80,7 @@ const moveStick = new Stick($("#stick-move"));
 const turnStick = new Stick($("#stick-turn"));
 
 // ------------------------------------------------------------------ gamepad
-// Standard mapping: left stick move, right stick turn, A stand, B walk, X sit, Y / start = STOP.
+// Standard mapping: left stick move, right stick turn, A stand, B walk, X sit, Y / start = STOP (E-STOP).
 const padButtons = { 0: "stand", 1: "walk", 2: "sit", 3: "stop", 9: "stop" };
 let padPrev = [];
 function readGamepad() {
@@ -141,6 +142,8 @@ function showStatus(s) {
   $("#mode").textContent = s.mode || "?";
   for (const b of $$("#modes button")) b.classList.toggle("active", s.mode === b.dataset.mode);
   $("#control").textContent = { you: "you drive", other: "another device drives", free: "" }[s.control] || "";
+  $("#estop-banner").hidden = !s.estop;
+  $("#stop").textContent = s.estop ? "E-STOP ACTIVE" : "STOP";
   if (typeof s.voltage === "number") {
     const b = (config && config.battery) || { low: 11.1, stop: 10.0 };
     $("#battery").textContent = `${s.voltage.toFixed(1)} V` + (typeof s.battery_pct === "number" ? ` · ${s.battery_pct} %` : "");
@@ -163,6 +166,10 @@ for (const b of $$(".power-off")) b.addEventListener("click", () => {
     send({ t: "power_off" });
 });
 for (const b of $$(".stop-any")) b.addEventListener("click", stop);
+$("#estop-release").addEventListener("click", () => {
+  if (confirm("Release the E-STOP?\n\nThe torque stays off; the robot moves again only after Stand."))
+    send({ t: "estop", on: false });
+});
 $("#speed").addEventListener("input", () => ($("#speed-val").textContent = `${Math.round($("#speed").value * 100)}%`));
 document.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Escape") stop(); });
 

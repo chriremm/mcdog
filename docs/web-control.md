@@ -40,7 +40,8 @@ mcdog-web --dummy            # http://localhost:8080
 | right stick | turn (left/right) |
 | speed slider | scales both sticks (full deflection = `web.ranges` in `config/robot.yaml`) |
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
-| **STOP** | torque off at once, from every connected device (also in the side panel, space / Esc on a keyboard) |
+| Get up | getting-up policy (`recovery_deploy`, Mcdog-Recovery-v0) from idle or fallen; Stand while lying tilted does the same |
+| **STOP** | **E-STOP**: torque off at the servo driver (`servo_bridge/estop`), from every connected device (also in the side panel, space / Esc on a keyboard). Latched: a red banner stays until **Release**; after that the torque is still off until Stand |
 | center view | live video if configured, otherwise a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
@@ -141,10 +142,11 @@ browser. MJPEG (e.g. `ustreamer`) is simpler but has more latency and needs more
 |---|---|
 | `GET /api/config` | joystick ranges, video, joints, limits |
 | `GET /api/model` | kinematic skeleton for 3D views (joint origins, axes, body box, stand pose) |
-| `POST /api/mode/{stand,walk,sit,stop}` | change mode |
+| `POST /api/mode/{stand,walk,sit,recover,stop}` | change mode |
+| `POST /api/estop/{on,off}` | latched E-STOP / release |
 | `GET /api/emotes`, `GET/PUT/DELETE /api/emotes/{name}`, `POST /api/emotes/{name}/play` | emotes |
 | `GET /api/pose` | current joint angles (deg) |
-| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`; status (mode, battery, joint angles, temperatures) pushed back |
+| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`; status (mode, battery, joint angles, temperatures) pushed back |
 
 Code: `python/mcdog/web/` (server and protocol, app in `static/`), `python/mcdog/emotes.py`,
 `ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`.

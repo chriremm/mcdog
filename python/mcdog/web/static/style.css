@@ -29,7 +29,12 @@ main { display: grid; grid-template-columns: 1fr minmax(200px, 1.3fr) 1fr; align
 #video { aspect-ratio: 16/9; background: #000; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
   display: grid; place-items: center; color: var(--muted); }
 #video img, #video iframe, #video canvas { width: 100%; height: 100%; border: 0; object-fit: cover; display: block; }
-#modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#estop-banner { position: fixed; top: 44px; left: 0; right: 0; z-index: 5;   /* over main, no layout shift */
+  display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 12px;
+  background: var(--stop); color: #fff; font-weight: 700; letter-spacing: .05em; }
+#estop-banner[hidden] { display: none; }
+#estop-banner button { border-color: #fff; color: #fff; background: transparent; }
 button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
   border-radius: 10px; padding: 10px; }
 button:active { transform: scale(.97); }
