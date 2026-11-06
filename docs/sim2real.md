@@ -152,3 +152,47 @@ glitch neither shows up as a hot servo nor switches the torque off.
 - [ ] `deploy.yaml` control_dt = 0.02 s, joint order by name
 - [ ] IMU orientation checked: robot level → `projected_gravity ≈ (0, 0, −1)`, left side tilted down → y > 0
 - [ ] first runs on the stand, then on the floor with a tether, battery full
+
+## Foot friction
+
+The feet are natural rubber hemispheres (elastomer, 55 Shore A). The walking tasks (Fast and
+derived) sample the friction of every robot body per robot, set in
+`sim/isaaclab/mcdog_lab/tasks/locomotion/velocity/fast_env_cfg.py`:
+
+| | range |
+|---|---|
+| static friction | 0.3 - 1.3 (`STATIC_FRICTION`) |
+| dynamic friction | 0.6 - 0.9 × static, never above static (`DYNAMIC_RATIO`) |
+
+Wide on purpose, the robot should walk on any floor: rubber on dry wood, tiles or linoleum is
+around 0.6-1.0, polished or dusty floors go down to ~0.4, rough floors above 1. Before
+2026-11-06 it was Isaac Lab's fixed default (static 0.8, dynamic 0.6), no randomisation.
+
+To check a floor that is critical (the robot slips there), measure it with a spare foot and
+make sure it lies inside the range:
+
+- **Pull test (on the real floor):** 2-4 spare feet under a small box loaded to ~1.5 kg, pull it
+  horizontally with a luggage / kitchen scale. μ = F / (m · g), F in N (kg reading × 9.81), read
+  just before it moves; the force while it keeps sliding gives the dynamic friction.
+- **Tilt test (with a board of the floor material):** tilt until the box slides, μ = tan θ
+  (30° → 0.58, 40° → 0.84).
+
+## Domain randomisation (walking tasks, Fast and derived)
+
+| What | Range | Where |
+|---|---|---|
+| foot / body friction | static 0.3-1.3, dynamic 0.6-0.9 × static | `fast_env_cfg.py` `STATIC_FRICTION` |
+| motor strength (stall torque, torque limit, no-load speed) | 0.8-1.1 per robot and episode (battery 10-12.6 V, servo spread) | `MOTOR_STRENGTH` |
+| servo gains kp / kd | 0.8-1.2 × measured | `actuator_gains` |
+| command delay | 30-70 ms (measured 50 ± 20) | `robot.yaml` `actuator.latency*` |
+| calibration error per joint | ±2° per episode, in the action and the observation | `CAL_OFFSET` |
+| joint friction / armature | 0.5-2 × / 0.8-1.2 × measured | `JOINT_FRICTION_SCALE`, `ARMATURE_SCALE` |
+| base mass / CoM | -0.1..+0.3 kg, ±1 cm | `rough_env_cfg.py` |
+| leg link masses / CoMs | ±15 %, ±5 mm | `rough_env_cfg.py` |
+| joint / IMU reading delay | 0-20 ms | `MAX_OBS_DELAY` |
+| gyro bias, IMU mounting tilt | ±0.03 rad/s, ±2° | `GYRO_BIAS`, `IMU_TILT` |
+| observation noise | Isaac Lab defaults per term | `velocity_env_cfg.py` |
+| pushes | every 4-8 s, ±0.3 m/s forward, ±0.5 m/s sideways | `fast_env_cfg.py` |
+
+Not randomised (yet): uneven floors (the walking tasks train on a flat plane), the softness of the
+rubber feet (rigid contact in the simulation), timing jitter of the 50 Hz loop on the Pi.

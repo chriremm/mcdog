@@ -6,7 +6,7 @@ Sim-to-real choices:
     direction, joint encoders, last action and the velocity command
     (no base linear velocity, no height scan)
   * actuator model from config/robot.yaml (measured: DC motor torque-speed curve + command delay)
-  * randomised friction, pushes, base mass / CoM and leg link masses / CoMs (CAD masses are
+  * pushes, base mass / CoM and leg link masses / CoMs (CAD masses are
     partly estimated)
 """
 from __future__ import annotations

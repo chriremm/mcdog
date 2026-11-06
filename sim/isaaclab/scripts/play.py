@@ -70,6 +70,7 @@ def deploy_spec(env, env_cfg, agent_cfg) -> dict:
         "default_joint_pos": [round(v, 6) for v in default],
         "action_scale": float(act.scale),
         "action_clip": agent_cfg.clip_actions,
+        "action_filter": float(getattr(act, "filter_alpha", 0.0)),
         "control_dt": float(uw.step_dt),
         "observations": terms,
         "command_ranges": {"lin_vel_x": list(r.lin_vel_x), "lin_vel_y": list(r.lin_vel_y),

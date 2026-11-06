@@ -23,6 +23,14 @@ for name, env_cfg, ppo_cfg in (
     ("Mcdog-Velocity-Flat-Fast-Gru-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg", "McdogFlatFastGruPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Fast-Gru-Play-v0", "fast_env_cfg:McdogFlatFastAsymEnvCfg_PLAY",
      "McdogFlatFastGruPPORunnerCfg"),
+    # calm trot at low speed (round g1)
+    ("Mcdog-Velocity-Flat-Gait-v0", "gait_env_cfg:McdogFlatGaitEnvCfg", "McdogGaitPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Gait-Play-v0", "gait_env_cfg:McdogFlatGaitEnvCfg_PLAY", "McdogGaitPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Gait-Filt-v0", "gait_env_cfg:McdogFlatGaitFiltEnvCfg", "McdogGaitPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Gait-Filt-Play-v0", "gait_env_cfg:McdogFlatGaitFiltEnvCfg_PLAY", "McdogGaitPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Gait-NoImu-v0", "gait_env_cfg:McdogFlatGaitNoImuEnvCfg", "McdogGaitNoImuPPORunnerCfg"),
+    ("Mcdog-Velocity-Flat-Gait-NoImu-Play-v0", "gait_env_cfg:McdogFlatGaitNoImuEnvCfg_PLAY",
+     "McdogGaitNoImuPPORunnerCfg"),
     # crawling: walking low around the crouch pose
     ("Mcdog-Velocity-Flat-Crawl-v0", "crawl_env_cfg:McdogFlatCrawlEnvCfg", "McdogCrawlPPORunnerCfg"),
     ("Mcdog-Velocity-Flat-Crawl-Play-v0", "crawl_env_cfg:McdogFlatCrawlEnvCfg_PLAY", "McdogCrawlPPORunnerCfg"),

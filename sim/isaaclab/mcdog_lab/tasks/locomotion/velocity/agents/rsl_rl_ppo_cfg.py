@@ -68,6 +68,21 @@ class McdogFlatFastNoImuPPORunnerCfg(McdogFlatFastPPORunnerCfg):
 
 
 @configclass
+class McdogGaitPPORunnerCfg(McdogFlatFastPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.max_iterations = 4000
+        self.experiment_name = "mcdog_gait"
+
+
+@configclass
+class McdogGaitNoImuPPORunnerCfg(McdogGaitPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.experiment_name = "mcdog_gait_noimu"
+
+
+@configclass
 class McdogCrawlPPORunnerCfg(McdogFlatFastPPORunnerCfg):
     def __post_init__(self):
         super().__post_init__()

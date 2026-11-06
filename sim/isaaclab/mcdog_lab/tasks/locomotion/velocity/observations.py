@@ -5,6 +5,7 @@ import math
 from typing import TYPE_CHECKING
 
 import torch
+from isaaclab.envs import mdp
 from isaaclab.managers import ManagerTermBase
 
 if TYPE_CHECKING:
@@ -81,3 +82,11 @@ class sensor_obs(ManagerTermBase):
         a = (self._lag - k).unsqueeze(1)
         envs = torch.arange(self.num_envs, device=self.device)
         return (1 - a) * self._buf[k, envs] + a * self._buf[(k + 1).clamp(max=self._depth - 1), envs]
+
+
+def joint_pos_rel_calibrated(env: ManagerBasedRLEnv, action_name: str = "joint_pos") -> torch.Tensor:
+    """Joint angles relative to the default pose as a hand-calibrated robot reads them: plus the
+    per-episode calibration error of the action term (actions.CalibratedJointPositionAction)."""
+    q = mdp.joint_pos_rel(env)
+    bias = getattr(env.action_manager.get_term(action_name), "bias", None)
+    return q if bias is None else q + bias

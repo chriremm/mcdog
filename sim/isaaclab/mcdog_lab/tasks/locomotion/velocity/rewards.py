@@ -33,6 +33,38 @@ def joint_vel_over_limit(env: ManagerBasedRLEnv, limit: float, soft_ratio: float
     return torch.sum(torch.clamp(qd - soft_ratio * limit, min=0.0), dim=1)
 
 
+def foot_clearance(env: ManagerBasedRLEnv, target_height: float, foot_radius: float = 0.01,
+                   tanh_mult: float = 2.0, two_sided: bool = False,
+                   asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008 (Isaac Lab idiom)
+    """Sum over the feet of how far a SWINGING foot stays below ``target_height`` (m, gap
+    between the foot ball and the ground), weighted by tanh(tanh_mult * horizontal foot speed)
+    so feet on the ground do not count. Flat ground only: the ground is the plane z = 0.
+
+    feet_air_time only rewards how LONG a foot is in the air, not how HIGH: the real robot
+    dragged its feet and caught the floor."""
+    asset = env.scene[asset_cfg.name]
+    gap = asset.data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    speed = torch.norm(asset.data.body_lin_vel_w[:, asset_cfg.body_ids, :2], dim=2)
+    err = torch.abs(gap - target_height) if two_sided else torch.clamp(target_height - gap, min=0.0)
+    return torch.sum(err * torch.tanh(tanh_mult * speed), dim=1)
+
+
+def trot(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, command_name: str = "base_velocity",
+         threshold: float = 1.0, min_command: float = 0.05) -> torch.Tensor:
+    """Trot pattern from the foot contacts, 0..1, only while a motion is commanded.
+
+    ``sensor_cfg.body_names`` must list the feet in the order LF, RF, LH, RH (preserve_order).
+    1/3 each: LF and RH in the same contact state, RF and LH in the same state, and the two
+    diagonals in opposite states (one pair swings while the other stands)."""
+    sensor = env.scene.sensors[sensor_cfg.name]
+    contact = torch.norm(sensor.data.net_forces_w[:, sensor_cfg.body_ids, :], dim=-1) > threshold
+    lf, rf, lh, rh = contact.unbind(dim=1)
+    score = ((lf == rh).float() + (rf == lh).float() + (lf != rf).float()) / 3.0
+    cmd = env.command_manager.get_command(command_name)
+    moving = (torch.norm(cmd[:, :2], dim=1) + torch.abs(cmd[:, 2])) > min_command
+    return score * moving
+
+
 def stand_still(env: ManagerBasedRLEnv, command_name: str, threshold: float = 0.1,
                 max_base_speed: float | None = None,
                 asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008 (Isaac Lab idiom)
@@ -94,3 +126,12 @@ def on_back(env: ManagerBasedRLEnv, threshold: float = 0.5,
     The recovery policy cannot get up from the back yet, and every failed attempt from the side
     ended there: make tipping over backwards clearly worse than staying on the side."""
     return (env.scene[asset_cfg.name].data.projected_gravity_b[:, 2] > threshold).float()
+
+
+def feet_stumble(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, ratio: float = 2.0) -> torch.Tensor:
+    """Number of feet that hit something mostly sideways: horizontal contact force above
+    ``ratio`` x vertical. A toe catching the floor in the swing (real robot, 2026-11-06:
+    the leg caught the ground and folded back) shows up exactly like this."""
+    sensor = env.scene.sensors[sensor_cfg.name]
+    f = sensor.data.net_forces_w[:, sensor_cfg.body_ids, :]
+    return torch.sum(torch.norm(f[..., :2], dim=-1) > ratio * torch.abs(f[..., 2]) + 0.5, dim=1).float()

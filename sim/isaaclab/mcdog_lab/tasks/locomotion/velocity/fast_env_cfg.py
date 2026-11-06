@@ -5,6 +5,8 @@ Differences to ``McdogFlatEnvCfg`` (numbers from the tuning rounds in logs/tunin
     in 0.1 m/s stages up to 1.0 m/s while the robots track it well
   * tighter tracking kernels, smoother actions, longer steps, no foot sliding and joint
     speeds kept below the servo's no-load speed
+  * swinging feet lifted at least FOOT_CLEARANCE, no lower-leg ground contact (real robot,
+    2026-11-06: feet caught the floor, walked backwards on the shanks)
   * actuator with torque-speed curve AND a random command delay, kp/kd randomised
   * sensor realism: joint and IMU readings delayed, gyro bias and IMU mounting tilt per episode
   * looser base penalties (orientation, height, vertical / roll-pitch motion), so the
@@ -31,6 +33,7 @@ from mcdog_lab.paths import robot_config
 from . import curriculums as mcdog_curriculums
 from . import observations as mcdog_obs
 from . import rewards as mcdog_rewards
+from .actions import CalibratedJointPositionActionCfg
 from .flat_env_cfg import McdogFlatEnvCfg
 from .rough_env_cfg import FEET
 
@@ -39,6 +42,22 @@ SERVO_MAX_VELOCITY = float(robot_config()["servo"]["max_velocity"])  # rad/s, no
 MAX_OBS_DELAY = 0.02             # s, joint and IMU readings lag by 0..20 ms per episode
 GYRO_BIAS = 0.03                 # rad/s, constant gyro offset per episode (+-)
 IMU_TILT = math.radians(2.0)     # rad, IMU board mounting error per episode (+- roll / pitch)
+
+FOOT_CLEARANCE = 0.06  # m, gap foot ball <-> ground a swinging foot should reach (0.04 was the first try)
+FOOT_RADIUS = 0.01     # m, foot collision sphere (URDF *_foot_sphere)
+SHANKS = ".*_shank"    # lower legs: their collision box ends above the foot ball
+# Foot <-> floor friction. Isaac Lab's default is one fixed value (static 0.8, dynamic 0.6, ground 1.0,
+# multiplied) - no randomisation at all. The feet are natural rubber hemispheres (55 Shore A): dry on
+# wood / tiles / linoleum roughly mu 0.6-1.0, polished or dusty floors down to ~0.4, rubber on rough
+# floors above 1. Wide range on purpose: the robot should walk on any floor (docs/sim2real.md#foot-friction)
+STATIC_FRICTION = (0.3, 1.3)  # sampled per robot body
+DYNAMIC_RATIO = (0.6, 0.9)    # dynamic = static * this (kept <= static)
+# servo strength: stall torque, torque limit and no-load speed scale with the battery voltage
+# (12.6 V full ... 10 V cut-off, rated at 12 V: 0.83 ... 1.05) plus ~5 % servo spread
+MOTOR_STRENGTH = (0.8, 1.1)
+CAL_OFFSET = math.radians(2.0)  # rad, hand calibration error per joint (+-), per episode (measured max +-2 deg)
+JOINT_FRICTION_SCALE = (0.5, 2.0)  # joint Coulomb friction (measured on one leg only, robot.yaml)
+ARMATURE_SCALE = (0.8, 1.2)        # reflected rotor inertia
 
 MAX_FORWARD_VEL = 1.0  # m/s, upper end of the curriculum; the servo speed limit will stop it earlier
 HISTORY = 5            # policy steps (0.1 s) in the observation-history variant
@@ -63,6 +82,14 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
         self.rewards.track_ang_vel_z_exp.params["std"] = 0.3
 
         # feet sliding on the ground: wears the TPU feet and does not transfer to the real floor
+        # friction randomised per robot body: slippery floors teach careful foot placement
+        lo, hi = STATIC_FRICTION
+        self.events.physics_material.params.update({
+            "static_friction_range": (lo, hi),
+            "dynamic_friction_range": (DYNAMIC_RATIO[0] * lo, DYNAMIC_RATIO[1] * hi),
+            "make_consistent": True,   # dynamic <= static per sample
+        })
+
         self.rewards.feet_slide = RewTerm(
             func=mdp.feet_slide,
             weight=-0.1,
@@ -78,6 +105,21 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
         # steps stayed below the 0.25 s air-time threshold (5-7 steps/s per foot), so every
         # touchdown costs reward and a larger weight penalises the quick shuffle
         self.rewards.feet_air_time.weight = 1.0              # flat: 0.25
+        # the real robot (s1, 2026-11-06) caught the floor with its feet: lift them higher.
+        # Penalty in m below FOOT_CLEARANCE per swinging foot (feet_air_time only rewards time in the air)
+        self.rewards.foot_clearance = RewTerm(
+            func=mcdog_rewards.foot_clearance,
+            weight=-10.0,
+            params={"target_height": FOOT_CLEARANCE, "foot_radius": FOOT_RADIUS,
+                    "asset_cfg": SceneEntityCfg("robot", body_names=FEET)},
+        )
+        # walking backwards the real robot stepped on its lower legs instead of the feet:
+        # undesired_contacts only covered thighs and hips. Separate, stronger term for the shanks
+        self.rewards.shank_contact = RewTerm(
+            func=mdp.undesired_contacts,
+            weight=-2.0,
+            params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=SHANKS), "threshold": 1.0},
+        )
         # at 1 m/s the joints reached 5.6 rad/s and spent 32 % of the time above 90 % of the
         # servo's no-load speed (tuning round 7); keep the gait within what the servo can do
         self.rewards.joint_vel_over_limit = RewTerm(
@@ -99,6 +141,22 @@ class McdogFlatFastEnvCfg(McdogFlatEnvCfg):
         # the measurement 0..20 ms): without any delay round 8 escaped the joint speed limit by
         # stepping at up to 6.8 Hz per foot, which a bus servo cannot follow
         self.scene.robot.actuators = {"legs": actuator_cfg("delayed_dc_motor")}
+        self.scene.robot.actuators["legs"].strength_range = MOTOR_STRENGTH
+        # joint friction and armature: fitted on one leg only (robot.yaml actuator), spread per robot
+        self.events.joint_parameters = EventTerm(
+            func=mdp.randomize_joint_parameters,
+            mode="startup",
+            params={"asset_cfg": SceneEntityCfg("robot", joint_names=".*"),
+                    "friction_distribution_params": JOINT_FRICTION_SCALE,
+                    "armature_distribution_params": ARMATURE_SCALE,
+                    "operation": "scale"},
+        )
+        # hand calibration: every joint is off by a few degrees, in the action AND the observation
+        a = self.actions.joint_pos
+        self.actions.joint_pos = CalibratedJointPositionActionCfg(
+            asset_name=a.asset_name, joint_names=a.joint_names, scale=a.scale,
+            use_default_offset=a.use_default_offset, max_offset=CAL_OFFSET)
+        self.observations.policy.joint_pos.func = mcdog_obs.joint_pos_rel_calibrated
         # kp/kd in robot.yaml are measured on one leg only: +-20 % per episode for the servo spread
         self.events.actuator_gains = EventTerm(
             func=mdp.randomize_actuator_gains,
