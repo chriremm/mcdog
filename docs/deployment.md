@@ -89,6 +89,17 @@ Whole stack without hardware (laptop): `ros2 launch mcdog_bringup robot.launch.p
 node and the web app on port 8080 ([web-control.md](web-control.md)). The script uses
 `/dev/mcdog_bus` if the udev rule made it, the policy in `~/policies/current` and the
 getting-up policy in `~/policies/recovery` if they are there.
+
+With a walking policy that uses the IMU in `~/policies/current`, put one trained WITHOUT IMU
+(Fast-NoImu) in `~/policies/fallback`. When `imu/data` stops for 0.2 s (`imu_timeout`) the
+policy node walks on with it, also mid-stride; once the IMU sends again for 2 s
+(`imu_switch_back`) it returns to the main policy. The web app shows `WALK · no IMU` meanwhile.
+Without a fallback policy the robot stops walking and holds the stand pose on IMU loss.
+
+```bash
+ln -sfn ~/policies/s1_asym ~/policies/current && ln -sfn ~/policies/s1_noimu ~/policies/fallback
+sudo systemctl restart mcdog
+```
 The servos come up with the torque off; nothing moves until Stand.
 
 ```bash

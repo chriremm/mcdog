@@ -125,3 +125,40 @@ def test_recover_needs_recovery_policy():
     cfg, c = make()
     ok, msg = c.request("recover")
     assert not ok and "recovery" in msg
+
+
+# ----------------------------------------------------------------------------- fallback policy (no IMU)
+def make_fallback():
+    cfg = load_config()
+    names = cfg.joint_names
+    stand = np.array([cfg.pose("stand")[n] for n in names], dtype=np.float32)
+    main = DeploySpec(names, stand, 0.25, [ObsTerm("projected_gravity", 3), ObsTerm("joint_pos", 12),
+                                           ObsTerm("actions", 12)], 0.02)
+    noimu = DeploySpec(names, stand, 0.25, [ObsTerm("joint_pos", 12), ObsTerm("actions", 12)], 0.02)
+    seen = []
+    main_pol = lambda x: (seen.append(("main", len(x))), np.full(12, 0.4))[1]  # noqa: E731
+    fb_pol = lambda x: (seen.append(("fallback", len(x))), np.full(12, 0.4))[1]  # noqa: E731
+    return cfg, Controller(cfg, main, main_pol, fallback_spec=noimu, fallback_policy=fb_pol), seen
+
+
+def test_fallback_switches_mid_walk_and_back():
+    cfg, c, seen = make_fallback()
+    assert c.has_fallback and not c.using_fallback
+    c.request("stand")
+    run(c, cfg, 0.0, 4.0)
+    assert c.request("walk")[0]
+    run(c, cfg, 4.0, 4.5)
+    assert seen[-1] == ("main", 27)
+    last = np.array(c.obs_builder.last_action)
+    assert c.set_fallback(True) and c.using_fallback and not c.set_fallback(True)
+    assert np.allclose(c.obs_builder.last_action, last)          # carries over, no jump in the targets
+    run(c, cfg, 4.5, 5.0)
+    assert c.mode == Mode.WALK and seen[-1] == ("fallback", 24)  # keeps walking, without IMU inputs
+    assert c.set_fallback(False) and not c.using_fallback
+    run(c, cfg, 5.0, 5.2)
+    assert seen[-1] == ("main", 27)
+
+
+def test_no_fallback_policy_no_switch():
+    cfg, c = make()
+    assert not c.has_fallback and not c.set_fallback(True) and not c.using_fallback

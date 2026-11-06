@@ -7,7 +7,7 @@ Publishes   /cmd_vel                (geometry_msgs/Twist)   joystick
             policy_node/pose        (sensor_msgs/JointState) pose editor targets
 Calls       policy_node/{stand,walk,sit,recover,stop} (std_srvs/Trigger)
             servo_bridge/estop (std_srvs/SetBool)   E-STOP straight at the servo driver
-Subscribes  policy_node/mode (std_msgs/String), /joint_states, /diagnostics, /imu/data,
+Subscribes  policy_node/mode, policy_node/policy (std_msgs/String), /joint_states, /diagnostics, /imu/data,
             /estop (std_msgs/Bool, latched)
 """
 from __future__ import annotations
@@ -59,6 +59,8 @@ class RosBackend(Node, Backend):
         self.estop_on = False
         self.create_subscription(Bool, "/estop", self._on_estop, LATCHED)
         self.create_subscription(String, "policy_node/mode", self._on_mode, 10)
+        self.walk_policy = None
+        self.create_subscription(String, "policy_node/policy", self._on_policy, 10)
         self.create_subscription(JointState, "joint_states", self._on_joints, qos_profile_sensor_data)
         self.create_subscription(DiagnosticArray, "/diagnostics", self._on_diag, 10)
         self.create_subscription(Imu, "imu/data", self._on_imu, qos_profile_sensor_data)
@@ -66,6 +68,9 @@ class RosBackend(Node, Backend):
     # ---------------------------------------------------------------- ROS in
     def _on_mode(self, msg: String):
         self.mode = msg.data
+
+    def _on_policy(self, msg: String):
+        self.walk_policy = msg.data
 
     def _on_estop(self, msg: Bool):
         self.estop_on = bool(msg.data)
@@ -181,7 +186,8 @@ class RosBackend(Node, Backend):
         return {**self.imu_state, "age": round(time.monotonic() - self.imu_time, 3)}
 
     def status(self):
-        return {"mode": self.mode, "voltage": self.voltage, "max_temperature": self.max_temp, "backend": "ros"}
+        return {"mode": self.mode, "voltage": self.voltage, "max_temperature": self.max_temp, "backend": "ros",
+                "policy": self.walk_policy}
 
     def joint_positions(self):
         return dict(self.q)

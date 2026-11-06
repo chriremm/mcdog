@@ -55,3 +55,26 @@ def test_observation_builder(tmp_path):
     assert np.allclose(obs[9:21], 0) and np.allclose(obs[21:33], 0.1)
     t = b.targets(np.ones(12))
     assert np.isclose(t[names[0]], 0.35)
+
+
+def test_action_filter_low_passes_targets_and_resets():
+    import numpy as np
+
+    from mcdog.config import load_config
+    from mcdog.policy import DeploySpec, ObservationBuilder, ObsTerm
+
+    cfg = load_config()
+    names = cfg.joint_names
+    default = np.array([cfg.pose("stand")[n] for n in names], dtype=np.float32)
+    spec = DeploySpec(names, default, 0.25, [ObsTerm("joint_pos", 12), ObsTerm("actions", 12)], 0.02,
+                      action_filter=0.5)
+    b = ObservationBuilder(spec)
+    q1 = np.array(list(b.targets(np.ones(12)).values()))
+    assert np.allclose(q1, default + 0.125)                 # half way to default + 0.25
+    q2 = np.array(list(b.targets(np.ones(12)).values()))
+    assert np.allclose(q2, default + 0.1875)
+    assert np.allclose(b.last_action, 1.0)                  # the observation keeps the raw action
+    b.reset()
+    assert np.allclose(b.filtered, default) and np.allclose(b.last_action, 0.0)
+    plain = ObservationBuilder(DeploySpec(names, default, 0.25, spec.obs_terms, 0.02))
+    assert np.allclose(np.array(list(plain.targets(np.ones(12)).values())), default + 0.25)

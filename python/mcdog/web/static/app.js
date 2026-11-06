@@ -139,7 +139,8 @@ function connect() {
 
 function showStatus(s) {
   status = s;
-  $("#mode").textContent = s.mode || "?";
+  $("#mode").textContent = (s.mode || "?") + (s.policy === "fallback" ? " · no IMU" : "");
+  $("#mode").title = s.policy === "fallback" ? "IMU lost: walking with the fallback policy without IMU" : "";
   for (const b of $$("#modes button")) b.classList.toggle("active", s.mode === b.dataset.mode);
   $("#control").textContent = { you: "you drive", other: "another device drives", free: "" }[s.control] || "";
   $("#estop-banner").hidden = !s.estop;

@@ -8,6 +8,7 @@ Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
             /estop        (std_msgs/Bool, latched)   from servo_bridge: true -> stop, refuse everything else
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
             ~/mode          (std_msgs/String)          idle | stand | walk | emote:<name> | ...
+            ~/policy        (std_msgs/String)          walking policy in use: main | fallback
 Services    ~/stand ~/walk ~/sit ~/stop ~/recover (std_srvs/Trigger)
 Calls       servo_bridge/enable (std_srvs/SetBool)
 
@@ -16,6 +17,9 @@ Parameters  deploy: path to deploy.yaml exported by sim/isaaclab/scripts/play.py
             recovery_deploy / recovery_policy: the same for the getting-up policy
                 (Mcdog-Recovery-v0). With it a fall while walking, ~/recover and ~/stand while
                 lying tilted run the recovery policy instead of switching the torque off.
+            fallback_deploy / fallback_policy: a walking policy WITHOUT IMU inputs (e.g. Fast-NoImu).
+                No imu/data for imu_timeout s -> walking switches to it (also mid-stride) instead
+                of stopping; IMU back for imu_switch_back s -> back to the main policy.
 Without a policy the node can still stand and sit (useful for first tests).
 """
 from __future__ import annotations
@@ -48,6 +52,9 @@ class PolicyNode(Node):
         self.declare_parameter("policy", "")
         self.declare_parameter("recovery_deploy", "")
         self.declare_parameter("recovery_policy", "")
+        self.declare_parameter("fallback_deploy", "")
+        self.declare_parameter("fallback_policy", "")
+        self.declare_parameter("imu_switch_back", 2.0)  # s of IMU data again before the main policy returns
         self.declare_parameter("max_tilt_deg", 60.0)
         self.declare_parameter("cmd_timeout", 0.5)
         self.declare_parameter("imu_timeout", 0.2)  # s without imu/data while walking -> stop walking
@@ -70,9 +77,19 @@ class PolicyNode(Node):
             onnx = Path(p("recovery_policy") or Path(p("recovery_deploy")).with_name("policy.onnx"))
             rec_policy = OnnxPolicy(onnx)
             self.get_logger().info(f"recovery policy {onnx} ({rec_spec.obs_dim} obs)")
+        fb_spec = fb_policy = None
+        if p("fallback_deploy"):
+            fb_spec = DeploySpec.load(p("fallback_deploy"))
+            if fb_spec.uses_imu:
+                raise RuntimeError("the fallback walking policy must not use the IMU (train e.g. Fast-NoImu)")
+            if spec is not None and fb_spec.joint_names != spec.joint_names:
+                raise RuntimeError("main and fallback policy have different joint orders")
+            onnx = Path(p("fallback_policy") or Path(p("fallback_deploy")).with_name("policy.onnx"))
+            fb_policy = OnnxPolicy(onnx)
+            self.get_logger().info(f"fallback policy without IMU {onnx} ({fb_spec.obs_dim} obs)")
         self.ctrl = Controller(self.cfg, spec, policy, max_tilt=math.radians(p("max_tilt_deg")),
-                               recovery_spec=rec_spec, recovery_policy=rec_policy)
-        self.policy_uses_imu = spec is not None and spec.uses_imu
+                               recovery_spec=rec_spec, recovery_policy=rec_policy,
+                               fallback_spec=fb_spec, fallback_policy=fb_policy)
         self.cmd_ranges = None
         if spec is not None:
             import yaml
@@ -92,6 +109,7 @@ class PolicyNode(Node):
         self.have_imu = False
         self.imu_stamp = 0.0
         self.imu_lost = False
+        self.imu_back_t = 0.0   # when imu/data (re)started
 
         self.create_subscription(JointState, "joint_states", self.on_joint_states, qos_profile_sensor_data)
         self.create_subscription(Imu, "imu/data", self.on_imu, qos_profile_sensor_data)
@@ -102,6 +120,7 @@ class PolicyNode(Node):
         self.create_subscription(Bool, "/estop", self.on_estop, LATCHED)
         self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
         self.pub_mode = self.create_publisher(String, "~/mode", 10)
+        self.pub_policy = self.create_publisher(String, "~/policy", 10)
         self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
         for name in ("stand", "walk", "sit", "stop", "recover"):
             self.create_service(Trigger, f"~/{name}", self._make_handler(name))
@@ -118,6 +137,8 @@ class PolicyNode(Node):
         R_world_imu = quat_to_matrix([o.w, o.x, o.y, o.z])
         self.R_world_base = R_world_imu @ self.R_base_imu.T
         self.ang_vel = self.R_base_imu @ np.array([w.x, w.y, w.z])
+        if not self.have_imu or self.imu_lost:
+            self.imu_back_t = self.now()
         self.have_imu = True
         self.imu_stamp = self.now()
         if self.imu_lost:
@@ -165,7 +186,9 @@ class PolicyNode(Node):
             if name == "recover" and not self.have_imu:
                 resp.success, resp.message = False, "no IMU data on imu/data"
                 return resp
-            if name == "walk" and not self.have_imu:
+            if name == "walk" and (not self.have_imu or self.imu_lost):
+                if self.policy_uses_imu and self.ctrl.set_fallback(True):
+                    self.get_logger().warn("no IMU data: walking with the fallback policy (no IMU)")
                 if self.policy_uses_imu:
                     resp.success, resp.message = False, "no IMU data on imu/data"
                     return resp
@@ -180,9 +203,18 @@ class PolicyNode(Node):
     def now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
 
+    @property
+    def policy_uses_imu(self) -> bool:
+        return self.ctrl.spec is not None and self.ctrl.spec.uses_imu
+
     def check_imu(self, t: float) -> None:
-        """No imu/data for ``imu_timeout`` s: error, and stop walking if the policy needs the IMU
-        (it would run on frozen values and the tilt check would not see a fall)."""
+        """No imu/data for ``imu_timeout`` s: error; walking switches to the fallback policy
+        without IMU, or stops if there is none (the policy would run on frozen values and the
+        tilt check would not see a fall). IMU back for ``imu_switch_back`` s: main policy again."""
+        if (self.ctrl.using_fallback and self.have_imu and not self.imu_lost
+                and t - self.imu_back_t >= self.get_parameter("imu_switch_back").value
+                and self.ctrl.set_fallback(False)):
+            self.get_logger().info("IMU data stable again: back to the main walking policy")
         if not self.have_imu or self.imu_lost:
             return
         age = t - self.imu_stamp
@@ -196,6 +228,10 @@ class PolicyNode(Node):
             self.ctrl.request("stop")
             self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - getting up stopped, torque off. "
                                     "Check the IMU wiring (I2C SDA/SCL, 3.3 V, GND)")
+        elif self.policy_uses_imu and self.ctrl.set_fallback(True):
+            what = "walking on with" if walking else "switched to"
+            self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - {what} the fallback policy "
+                                    "WITHOUT IMU, no fall detection. Check the IMU wiring (I2C SDA/SCL, 3.3 V, GND)")
         elif walking and self.policy_uses_imu:
             self.ctrl.request("stand")
             self.get_logger().error(f"IMU LOST: no imu/data for {age:.2f} s - walking stopped, holding the "
@@ -226,6 +262,7 @@ class PolicyNode(Node):
         if self.ctrl.emote_name:
             mode = f"emote:{self.ctrl.emote_name}"
         self.pub_mode.publish(String(data=mode))
+        self.pub_policy.publish(String(data="fallback" if self.ctrl.using_fallback else "main"))
 
 
 def main():

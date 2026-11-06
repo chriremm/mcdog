@@ -60,6 +60,7 @@ class DeploySpec:
     obs_terms: list[ObsTerm]
     control_dt: float
     action_clip: float | None = None
+    action_filter: float = 0.0      # low-pass on the joint targets: weight of the previous target
     stiffness: float | None = None
     damping: float | None = None
 
@@ -79,6 +80,7 @@ class DeploySpec:
             obs_terms=terms,
             control_dt=float(d["control_dt"]),
             action_clip=d.get("action_clip"),
+            action_filter=float(d.get("action_filter") or 0.0),
             stiffness=d.get("stiffness"),
             damping=d.get("damping"),
         )
@@ -107,6 +109,12 @@ class ObservationBuilder:
     def __init__(self, spec: DeploySpec):
         self.spec = spec
         self.last_action = np.zeros(len(spec.joint_names), dtype=np.float32)
+        self.filtered = np.array(spec.default_joint_pos, dtype=np.float32)
+
+    def reset(self) -> None:
+        """Start of a walk: no previous action, filter state at the default pose (as in training)."""
+        self.last_action = np.zeros(len(self.spec.joint_names), dtype=np.float32)
+        self.filtered = np.array(self.spec.default_joint_pos, dtype=np.float32)
 
     def build(self, o: RobotObservation) -> np.ndarray:
         s = self.spec
@@ -139,6 +147,10 @@ class ObservationBuilder:
             a = np.clip(a, -self.spec.action_clip, self.spec.action_clip)
         self.last_action = a
         q = self.spec.default_joint_pos + self.spec.action_scale * a
+        if self.spec.action_filter > 0.0:  # same low-pass as in training (actions.CalibratedJointPositionAction)
+            alpha = self.spec.action_filter
+            self.filtered = (alpha * self.filtered + (1.0 - alpha) * q).astype(np.float32)
+            q = self.filtered
         return dict(zip(self.spec.joint_names, q.tolist()))
 
 

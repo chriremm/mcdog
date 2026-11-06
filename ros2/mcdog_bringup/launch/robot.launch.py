@@ -34,6 +34,8 @@ def generate_launch_description():
         DeclareLaunchArgument("policy", default_value="", description="policy.onnx (default: next to deploy)"),
         DeclareLaunchArgument("recovery_deploy", default_value="",
                               description="deploy.yaml of the getting-up policy (optional)"),
+        DeclareLaunchArgument("fallback_deploy", default_value="",
+                              description="deploy.yaml of a walking policy without IMU, used when the IMU fails"),
         DeclareLaunchArgument("web", default_value="true", description="web remote control on port 8080"),
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              parameters=[{"robot_description": urdf}]),
@@ -44,7 +46,7 @@ def generate_launch_description():
              parameters=[{"config": text("config"), "fake": ParameterValue(arg("virtual"), value_type=bool)}]),
         Node(package="mcdog_control", executable="policy_node", name="policy_node", output="screen",
              parameters=[{"config": text("config"), "deploy": text("deploy"), "policy": text("policy"),
-                         "recovery_deploy": text("recovery_deploy")}]),
+                         "recovery_deploy": text("recovery_deploy"), "fallback_deploy": text("fallback_deploy")}]),
         Node(package="mcdog_web", executable="web_node", name="web_node", output="screen",
              condition=IfCondition(arg("web"))),
     ])

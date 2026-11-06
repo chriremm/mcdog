@@ -14,6 +14,10 @@
     IDLE / FALLEN --recover--> RECOVER
     RECOVER --upright + near the stand pose for recover_hold s--> STANDING_UP (short ramp) --> STAND
     RECOVER --not up after recover_timeout s--> FALLEN (torque off; e.g. lying on its back)
+
+  with a fallback walking policy (e.g. one trained without IMU inputs):
+    set_fallback(True) swaps the walking policy in any mode, WALK keeps walking (the last
+    action carries over); set_fallback(False) swaps back. policy_node does it on IMU loss.
 """
 from __future__ import annotations
 
@@ -69,11 +73,16 @@ class Controller:
                  max_tilt: float = math.radians(60), stand_time: float = 1.5, pose_rate: float = 1.5,
                  recovery_spec: DeploySpec | None = None, recovery_policy=None,
                  recover_timeout: float = 8.0, recover_hold: float = 0.5,
-                 upright_tilt: float = math.radians(20), recover_pose_tol: float = 1.2):
+                 upright_tilt: float = math.radians(20), recover_pose_tol: float = 1.2,
+                 fallback_spec: DeploySpec | None = None, fallback_policy=None):
         self.cfg = cfg
         self.spec = spec
         self.policy = policy
         self.obs_builder = ObservationBuilder(spec) if spec else None
+        self._primary = (spec, policy, self.obs_builder)
+        self._fallback = ((fallback_spec, fallback_policy, ObservationBuilder(fallback_spec))
+                          if fallback_policy is not None and fallback_spec is not None else None)
+        self.using_fallback = False
         self.recovery_spec = recovery_spec
         self.recovery_policy = recovery_policy
         self.recovery_obs = ObservationBuilder(recovery_spec) if recovery_spec else None
@@ -95,6 +104,24 @@ class Controller:
         self._pose_q: dict[str, float] | None = None
         self._last_t: float | None = None
         self.last_targets: dict[str, float] | None = None
+
+    # ---------------------------------------------------------------- fallback
+    @property
+    def has_fallback(self) -> bool:
+        return self._fallback is not None
+
+    def set_fallback(self, on: bool) -> bool:
+        """Walk with the fallback policy (on) or the main one (off). Works in every mode, also
+        mid-stride: the last action carries over so the targets do not jump. True if it changed."""
+        if on == self.using_fallback or (on and self._fallback is None) or (not on and self._primary[1] is None):
+            return False
+        old = self.obs_builder
+        self.spec, self.policy, self.obs_builder = self._fallback if on else self._primary
+        if old is not None:
+            self.obs_builder.last_action = np.array(old.last_action, dtype=np.float32)
+            self.obs_builder.filtered = np.array(old.filtered, dtype=np.float32)
+        self.using_fallback = on
+        return True
 
     # ---------------------------------------------------------------- requests
     def request(self, what: str) -> tuple[bool, str]:
@@ -203,7 +230,7 @@ class Controller:
             self.mode = Mode.SITTING_DOWN
 
         if req == "walk":
-            self.obs_builder.last_action[:] = 0.0
+            self.obs_builder.reset()
             self.mode = Mode.WALK
 
         if self.mode == Mode.IDLE or self.mode == Mode.FALLEN:
