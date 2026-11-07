@@ -1,23 +1,30 @@
 """BNO055 IMU -> sensor_msgs/Imu on /imu/data, frame ``imu_link``.
 
-Runs the BNO055 in IMUPLUS fusion mode (gyro + accelerometer, no
-magnetometer: no heading jumps near the servos' magnets; yaw drifts slowly,
-the policy only uses tilt and angular rate). ``fake:=true`` publishes a
-level, motionless IMU for testing without the sensor.
+IMUPLUS fusion (gyro + accelerometer, no magnetometer: no heading jumps near the servos'
+magnets; yaw drifts slowly, the policy only uses tilt and angular rate). ``fake:=true``
+publishes a level, motionless IMU for testing without the sensor.
 
-    pip install adafruit-circuitpython-bno055 adafruit-blinka
-
-Interface (config/robot.yaml -> imu): I2C at 0x28 by default. The BNO055
-stretches the I2C clock; if reads fail on the Raspberry Pi, switch to
-``interface: uart`` (PS1 high on the breakout, TX/RX to the Pi UART).
+Robust by design (docs/imu-issue.md):
+  * UART by default (config/robot.yaml -> imu.interface), no I2C clock stretching; one burst
+    read per sample (mcdog.bno055), ~200 samples/s possible
+  * the sensor is read in a background thread (mcdog.bno055.ImuReader); the timer here only
+    publishes the latest sample, so a blocking or failing read never stops publishing
+  * every message carries the time of its read; a sample is published once, so a stall shows
+    up as a gap on /imu/data (the policy node's imu_timeout catches it), never as frozen data
+  * no valid sample for 0.1 s: the reader opens and sets up the sensor again
 """
 from __future__ import annotations
 
+import time
+
 import rclpy
+import rclpy.executors
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from rclpy.time import Time
 from sensor_msgs.msg import Imu
 
+from mcdog.bno055 import ImuReader, open_from_config
 from mcdog.config import load_config
 
 
@@ -28,80 +35,75 @@ class Bno055Node(Node):
         self.declare_parameter("fake", False)
         cfg = load_config(self.get_parameter("config").value or None)
         imu = cfg.raw["imu"]
-        self.imu_cfg = imu
         self.frame = imu.get("frame", "imu_link")
         self.fake = bool(self.get_parameter("fake").value)
-        if not self.fake:
-            self.bno = self._open(imu)
-        self.pub = self.create_publisher(Imu, "imu/data", qos_profile_sensor_data)
-        self.failures = 0  # consecutive steps without a valid sample (read error or no data)
         self.rate = float(imu.get("rate", 100))
+        self.pub = self.create_publisher(Imu, "imu/data", qos_profile_sensor_data)
+        self.reader = None
+        self.last_t = None
+        self.lost_since = None
+        self.started = time.monotonic()
+        if not self.fake:
+            log = {"warn": lambda m: self.get_logger().warn(m, throttle_duration_sec=1.0),
+                   "error": lambda m: self.get_logger().error(m, throttle_duration_sec=1.0)}
+            self.reader = ImuReader(lambda: open_from_config(imu), rate=self.rate,
+                                    reopen_after=float(imu.get("reopen_after", 0.1)),
+                                    log=lambda level, m: log.get(level, log["warn"])(m),
+                                    stamp=lambda: self.get_clock().now().nanoseconds).start()
         self.create_timer(1.0 / self.rate, self.step)
-        self.get_logger().info(f"BNO055 {'(fake) ' if self.fake else ''}publishing imu/data in {self.frame}")
-
-    def _open(self, imu: dict):
-        import adafruit_bno055
-
-        if imu.get("interface", "i2c") == "uart":
-            import serial
-
-            bno = adafruit_bno055.BNO055_UART(serial.Serial(imu.get("uart_port", "/dev/ttyAMA0"), 115200))
-        else:
-            import board
-            import busio
-
-            i2c = busio.I2C(board.SCL, board.SDA)
-            bno = adafruit_bno055.BNO055_I2C(i2c, address=int(imu.get("i2c_address", 0x28)))
-        modes = {"IMUPLUS": adafruit_bno055.IMUPLUS_MODE, "NDOF": adafruit_bno055.NDOF_MODE}
-        bno.mode = modes[imu.get("mode", "IMUPLUS")]
-        self.get_logger().info(f"BNO055 calibration (sys, gyro, accel, mag): {bno.calibration_status} "
-                               "- keep the robot still for a few seconds to calibrate the gyro")
-        return bno
-
-    def _bad_sample(self, problem: str) -> None:
-        """Read error or invalid (None) values. A few are hiccups; 0.2 s is an error; after 2 s
-        the sensor is set up again (seen once after a restart: reads went on, no valid sample)."""
-        self.failures += 1
-        if self.failures < int(0.2 * self.rate):
-            self.get_logger().warn(f"BNO055 {problem}", throttle_duration_sec=1.0)
-            return
-        self.get_logger().error(f"IMU LOST: no valid sample for {self.failures / self.rate:.1f} s ({problem}) - "
-                                "check the BNO055 wiring (SDA/SCL, 3.3 V, GND)", throttle_duration_sec=1.0)
-        if self.failures % int(2.0 * self.rate) == 0:
-            try:
-                self.bno = self._open(self.imu_cfg)
-                self.get_logger().warn("BNO055 set up again")
-            except Exception as e:  # noqa: BLE001
-                self.get_logger().error(f"BNO055 setup failed: {e}", throttle_duration_sec=1.0)
+        self.create_timer(5.0, self.report)
+        where = "fake" if self.fake else f"{imu.get('interface', 'uart')} " + (
+            imu.get("uart_port", "/dev/ttyAMA2") if imu.get("interface", "uart") == "uart" else
+            f"0x{int(imu.get('i2c_address', 0x28)):02x}")
+        self.get_logger().info(f"BNO055 ({where}) publishing imu/data in {self.frame} at {self.rate:.0f} Hz")
 
     def step(self):
         msg = Imu()
-        msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = self.frame
         if self.fake:
+            msg.header.stamp = self.get_clock().now().to_msg()
             msg.orientation.w = 1.0
             msg.linear_acceleration.z = 9.81
         else:
-            try:
-                qw, qx, qy, qz = self.bno.quaternion   # BNO055 order: w, x, y, z
-                gx, gy, gz = self.bno.gyro             # rad/s
-                ax, ay, az = self.bno.acceleration     # m/s^2, includes gravity
-                problem = "no data (None)" if None in (qw, qx, qy, qz, gx, gy, gz, ax, ay, az) else None
-            except Exception as e:  # noqa: BLE001 - I2C hiccups happen, skip the sample
-                problem = f"read failed: {e}"
-            if problem:
-                self._bad_sample(problem)
-                return
-            if self.failures >= int(0.2 * self.rate):
-                self.get_logger().info("IMU data valid again")
-            self.failures = 0
-            msg.orientation.x, msg.orientation.y, msg.orientation.z, msg.orientation.w = qx, qy, qz, qw
-            msg.angular_velocity.x, msg.angular_velocity.y, msg.angular_velocity.z = gx, gy, gz
-            msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = ax, ay, az
+            s = self.reader.latest()
+            if s is None or s.t == self.last_t:
+                self._check_lost(s)
+                return   # nothing new: publish nothing rather than an old sample again
+            if self.lost_since is not None:
+                self.get_logger().info(f"IMU data back after {time.monotonic() - self.lost_since:.2f} s")
+                self.lost_since = None
+            self.last_t = s.t
+            msg.header.stamp = Time(nanoseconds=s.stamp_ns).to_msg() if s.stamp_ns else \
+                self.get_clock().now().to_msg()
+            (msg.orientation.w, msg.orientation.x, msg.orientation.y, msg.orientation.z) = s.quat_wxyz
+            msg.angular_velocity.x, msg.angular_velocity.y, msg.angular_velocity.z = s.gyro
+            msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = s.accel
         msg.orientation_covariance[0] = msg.orientation_covariance[4] = msg.orientation_covariance[8] = 1e-3
         msg.angular_velocity_covariance[0] = msg.angular_velocity_covariance[4] = \
             msg.angular_velocity_covariance[8] = 1e-4
         self.pub.publish(msg)
+
+    def _check_lost(self, s):
+        if time.monotonic() - self.started < 2.0:
+            return   # the sensor and its fusion are still starting (setup restarts the fusion)
+        age = time.monotonic() - (s.t if s else 0.0) if s else None
+        if (s is None or age > 0.2) and self.lost_since is None:
+            self.lost_since = time.monotonic()
+            self.get_logger().error("IMU LOST: no new sample" + (f" for {age:.2f} s" if age else " yet") +
+                                    " - check the IMU wiring and imu.interface / uart_port in robot.yaml")
+
+    def report(self):
+        if self.reader and (self.reader.errors or self.reader.reopens):
+            self.get_logger().info(f"BNO055 reader: {self.reader.errors} failed reads, "
+                                   f"{self.reader.reopens} re-setups since start", throttle_duration_sec=60.0)
+
+    def destroy_node(self):
+        if self.reader:
+            self.reader.stop()
+        try:
+            super().destroy_node()
+        except Exception:  # noqa: BLE001 - shutting down on SIGINT, the context may already be gone
+            pass
 
 
 def main():
@@ -109,11 +111,14 @@ def main():
     node = Bno055Node()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
-        node.destroy_node()
-        rclpy.try_shutdown()
+        try:
+            node.destroy_node()
+            rclpy.try_shutdown()
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":

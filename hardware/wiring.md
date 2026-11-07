@@ -18,8 +18,8 @@ How the HAT is wired (from its schematic):
   ESP32. Connect the **bus port** to a Pi USB-A port. It shows up as `/dev/ttyACM0`
   (USB ID `1a86`), which is what `config/robot.yaml → bus.port` expects. The ESP32 is not
   used.
-- The Pi UART on GPIO14/15 goes to the ESP32, not to the bus. Do not use it for the bus, and
-  keep the IMU on I2C (an IMU on UART would share these pins).
+- The Pi UART on GPIO14/15 goes to the ESP32, not to the bus. Do not use it for the bus or
+  the IMU. The IMU uses the Pi 5's UART2 on GPIO4/5 instead (below).
 - Power in: XT60 (H1) or DC jack. The same 12 V goes, unfused, over the PCB to its two
   servo headers (H2, H3). Two headers are not enough for a star to four legs, so **the
   servo current bypasses the HAT**: the legs are fed from the star point X1 / X2, and the
@@ -42,7 +42,7 @@ flowchart LR
     STAR -->|leg RF| RF1[4 RF_HAA] --> RF2[5 RF_HFE] --> RF3[6 RF_KFE]
     STAR -->|leg LH| LH1[7 LH_HAA] --> LH2[8 LH_HFE] --> LH3[9 LH_KFE]
     STAR -->|leg RH| RH1[10 RH_HAA] --> RH2[11 RH_HFE] --> RH3[12 RH_KFE]
-    PI ---|I2C| IMU[BNO055]
+    PI ---|UART2| IMU[BNO055]
 ```
 
 ## Power
@@ -95,16 +95,19 @@ and GND), and the 0.3 m USB-A → USB-C cable goes from a Pi USB-A port to the H
 |---|---|---|
 | 2, 4 / GND | 5 V | Bus Servo Driver HAT (A) on the header |
 | USB-A | USB | HAT bus USB-C port (servo bus) |
-| 1 | 3V3 | BNO055 VIN |
-| 3 (GPIO2) | SDA | BNO055 SDA |
-| 5 (GPIO3) | SCL | BNO055 SCL |
+| 1 | 3V3 | BNO055 VIN, and **PS1** (UART mode, read at power-up) |
+| 7 (GPIO4, UART2 TX) | sensor RX | BNO055 **SCL** pad (RX in UART mode) |
+| 29 (GPIO5, UART2 RX) | sensor TX | BNO055 **SDA** pad (TX in UART mode) |
 | 6 | GND | BNO055 GND |
 
-Enable I2C (`dtparam=i2c_arm=on` in `/boot/firmware/config.txt`). The BNO055 uses I2C
-clock stretching, which some Raspberry Pi I2C controllers handle badly. If reads fail, try a
-lower bus speed (`dtparam=i2c_arm_baudrate=50000`). **On this robot 50 kHz was not enough: the
-IMU stalls for ~0.33 s while walking** - the fix is UART on the Pi 5's UART2 (GPIO4/5, pins 7/29;
-GPIO14/15 are taken by the HAT), see [docs/imu-issue.md](../docs/imu-issue.md).
+The BNO055 runs over **UART** (115200 baud), on the Pi 5's UART2: add `dtoverlay=uart2-pi5` to
+`/boot/firmware/config.txt` (on its own line: `config.txt` has no end-of-line comments), reboot,
+`/dev/ttyAMA2` appears. PS2 and ADDR stay open (low). The driver reads all values in one burst,
+~200 samples/s possible, in a background thread (`mcdog.bno055`).
+
+Why not I2C: the BNO055 stretches the I2C clock, and the Pi's controller stalls for ~0.3 s now
+and then, also at 50 kHz ([docs/imu-issue.md](../docs/imu-issue.md)). I2C still works as a
+fallback (`imu.interface: i2c`, SDA pin 3, SCL pin 5, PS1 open).
 
 ## IMU mounting
 

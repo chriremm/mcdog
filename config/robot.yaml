@@ -81,11 +81,16 @@ poses:
 imu:
   model: BNO055
   frame: imu_link
-  interface: i2c           # i2c | uart (UART if I2C clock stretching causes read errors)
-  i2c_address: 0x28        # 0x29 with ADR pulled high
-  uart_port: /dev/ttyAMA0  # only for interface: uart
+  # uart (default): PS1 high on the breakout, UART2 of the Pi 5 (dtoverlay=uart2-pi5).
+  # i2c only as a fallback: the BNO055's clock stretching stalls the Pi's I2C for ~0.3 s
+  # now and then (docs/imu-issue.md)
+  interface: uart          # uart | i2c
+  uart_port: /dev/ttyAMA2  # UART2: sensor TX (SDA pad) -> pin 29, sensor RX (SCL pad) -> pin 7
+  uart_baudrate: 115200    # fixed by the BNO055
+  i2c_address: 0x28        # only for interface: i2c (0x29 with ADR pulled high)
+  reopen_after: 0.1        # s without a valid sample -> the driver sets the sensor up again
   mode: IMUPLUS            # accel + gyro fusion, no magnetometer (servo magnets disturb it)
-  rate: 100                # Hz (BNO055 fusion output rate)
+  rate: 100                # Hz, /imu/data (UART burst reads manage ~200)
   # Pose of imu_link in base_link. Mount the board flat with its x axis
   # pointing forward, then only xyz changes.
   xyz: [0.0, 0.0, 0.016]

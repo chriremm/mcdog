@@ -1,7 +1,8 @@
-# IMU dropouts (BNO055 on I2C) — open issue
+# IMU dropouts (BNO055 on I2C) — fixed with UART2 and a new driver
 
-Status: **open** (2026-11-07). Fix decided: move the BNO055 from I2C to **UART2** of the Pi 5
-(wiring below). Until that is done and verified, walking on the real robot is unreliable.
+Status: **fixed on the bench** (2026-11-07): BNO055 on **UART2** of the Pi 5 and a new driver
+(`python/mcdog/bno055.py`, see [the fix as built](#the-fix-as-built-2026-11-07)). Still to do: the
+walk test under servo load (see Verification).
 
 This page is written so that someone (or another agent) picking this up has everything:
 symptoms, evidence, cause, what was tried, the current state of the robot, the fix and how
@@ -109,13 +110,40 @@ to the HAT schematic the HAT does not use GPIO4/5; **verify on the robot before 
 - Check tilt sign / axes once (lean the robot forward: `projected_gravity` x changes as before);
   the sensor frame does not depend on the bus, but confirm.
 
+## The fix as built (2026-11-07)
+
+Hardware: PS1 → VCC on the SEN0374, SDA pad (sensor TX) → pin 29 (GPIO5), SCL pad (sensor RX) →
+pin 7 (GPIO4), VCC / GND unchanged. `dtoverlay=uart2-pi5` in `/boot/firmware/config.txt`, **on its
+own line**: config.txt has no end-of-line comments, `dtoverlay=uart2-pi5  # ...` silently loads
+nothing. Then `/dev/ttyAMA2` exists. Without PS1 high the sensor stays on I2C (0x28 answers);
+with it, 0x28 is gone from `i2cdetect`, which is the first check that the mode switch worked.
+
+Driver (`mcdog.bno055`, used by `imu_bno055`):
+
+| | |
+|---|---|
+| protocol | own UART register protocol, **one burst read** of 0x08..0x27 (accel, gyro, quaternion) per sample; retries on `BUS_OVER_RUN` / no reply |
+| reader | a **background thread** reads as fast as `imu.rate`; the ROS timer only publishes the latest sample, once. A blocking or failing read never stops the node, it shows up as a gap on `/imu/data` (the policy node's `imu_timeout` catches it), never as frozen data |
+| recovery | no valid sample for `imu.reopen_after` (0.1 s): port opened and sensor set up again; 1 s grace after each setup while the fusion starts |
+| stamps | `header.stamp` = time the read started |
+| fallback | `imu.interface: i2c` uses the same reader with the Adafruit I2C driver |
+
+Measured on the Pi (Adafruit `BNO055_UART` for comparison):
+
+| | samples/s | slowest sample |
+|---|---|---|
+| Adafruit driver over UART (one transaction per value, mode read each time) | 16 | 115 ms |
+| burst read over UART | **198** | 6.5 ms |
+| I2C at 50 kHz (before) | 83 | stalls of 0.2-0.33 s |
+
+The I2C stalls were not limited to walking: some happened idle (torque off) and once 3 s after
+start, so servo current was a trigger but not the only one. The old driver read in the ROS timer
+itself, so one blocking read stopped publishing; that is what the background reader removes for
+any bus.
+
 ## Further improvements (independent of the bus)
 
-- Read quaternion + gyro + acceleration in **one burst** (registers 0x14-0x27 contiguous on the
-  BNO055) instead of three transactions.
-- Read in a **separate thread** and publish the latest sample from the timer; a blocking read
-  then does not stop publishing, the stamp shows the age.
-- If no valid sample for > 0.1 s: reopen the port / set the sensor up again (today only after 2 s).
+- ~~Burst read~~, ~~separate reader thread~~, ~~reopen after 0.1 s~~: done (above).
 - Long term: an IMU without these issues (e.g. ICM-42688 / ICM-20948 over SPI, or BNO085 over
   UART-RVC).
 

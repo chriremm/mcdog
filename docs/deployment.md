@@ -5,8 +5,9 @@
 - Flash **Ubuntu Server 24.04 LTS (64-bit)** for Raspberry Pi with the Raspberry Pi Imager.
   Set hostname (`mcdog`), user, Wi-Fi and SSH in the imager.
 - `sudo apt update && sudo apt full-upgrade`
-- Enable I2C: add `dtparam=i2c_arm=on` to `/boot/firmware/config.txt`, reboot, check with
-  `sudo i2cdetect -y 1` (BNO055 at `0x28`).
+- IMU on UART2: add `dtoverlay=uart2-pi5` to `/boot/firmware/config.txt` (on its own line, the
+  file has no end-of-line comments), reboot, check that `/dev/ttyAMA2` exists. Only for the I2C
+  fallback: `dtparam=i2c_arm=on`, BNO055 at `0x28` in `sudo i2cdetect -y 1`.
 - Groups for serial and I2C: `sudo usermod -aG dialout,i2c $USER`
 
 ## 2. ROS 2 Jazzy
@@ -28,6 +29,7 @@ sudo rosdep init && rosdep update
 git clone git@github.com:chriremm/mcdog.git ~/mcdog && cd ~/mcdog
 # the robot is a dedicated device, so installing into the system Python is fine:
 pip3 install --break-system-packages -e "python[policy,web]"
+# only for the I2C fallback of the IMU (imu.interface: i2c); UART needs nothing extra (pyserial).
 # gpiod: Blinka's GPIO backend on the Pi 5 (board/busio fail without it)
 pip3 install --break-system-packages adafruit-circuitpython-bno055 adafruit-blinka "gpiod>=2.2.2,<3"
 source /opt/ros/jazzy/setup.bash
@@ -37,8 +39,10 @@ echo "source ~/mcdog/ros2/install/setup.bash" >> ~/.bashrc
 echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.bashrc    # mcdog-servo, mcdog-sysid
 ```
 
-Check the IMU on the I2C bus (BNO055 at `0x28`, chip id `0xa0`):
-`sudo i2cdetect -y 1` and `sudo i2cget -y 1 0x28 0x00`.
+The IMU runs over UART2 ([wiring](../hardware/wiring.md#raspberry-pi-5)): add
+`dtoverlay=uart2-pi5` on its own line to `/boot/firmware/config.txt` (no end-of-line comments
+there), reboot, check that `/dev/ttyAMA2` exists. `mcdog` must be in the group `dialout`.
+On I2C (fallback) the BNO055 answers at `0x28` (`sudo i2cdetect -y 1`); in UART mode it does not.
 
 ## Serial port
 
