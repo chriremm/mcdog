@@ -314,7 +314,7 @@ def main(argv=None) -> None:
         else:   # the presets of config/robot.yaml, else SETS
             from mcdog.config import load_config
             pre = (load_config().raw.get("control", {}).get("pwm", {}) or {}).get("presets") or []
-            sets = [(float(x["kp"]), float(x["kd"])) for x in pre] or SETS
+            sets = [(float(x["kp"]), float(x["kd"])) for x in pre if float(x.get("backemf", 1.0)) == 1.0] or SETS
         run(args.out, sets)
     else:
         print(json.dumps(analyze(args.npz), indent=1))

@@ -46,6 +46,7 @@ import os
 import signal
 import threading
 import time
+from contextlib import contextmanager
 
 import numpy as np
 import rclpy
@@ -106,6 +107,9 @@ class ServoBridge(Node):
         self.robot.set_profile(0, 0)
         self.gains = PwmGains.from_config(control, self.robot.stall, float(self.cfg.servo["max_velocity"]))
         self.lock = threading.Lock()  # PWM mode: the bus is used from the control thread and the services
+        # services waiting for the bus: the control loop yields it to them (a plain Lock is not fair: with
+        # a 0.1 ms gap per cycle the e-stop never got it, 2026-11-07)
+        self.bus_waiters = 0
 
         self.enabled = False
         self.estop = False
@@ -170,6 +174,16 @@ class ServoBridge(Node):
             self.get_logger().info(f"{len(self.cfg.joints)} servos at {rate:.0f} Hz, torque OFF")
 
     # ------------------------------------------------------------------ callbacks
+    @contextmanager
+    def _bus(self):
+        """The bus lock for a service: tells the control loop to make room, then waits for it."""
+        self.bus_waiters += 1
+        try:
+            with self.lock:
+                yield
+        finally:
+            self.bus_waiters -= 1
+
     def _on_gain_params(self, params) -> SetParametersResult:
         """pwm_kp / pwm_kd / pwm_backemf set at runtime (web app, ros2 param set): checked against
         GAIN_PARAMS, then used by the very next control cycle."""
@@ -204,7 +218,7 @@ class ServoBridge(Node):
             return resp
         try:
             if self.pwm:
-                with self.lock:
+                with self._bus():
                     if req.data:  # hold where the joints are until the first command
                         s = self.robot.read_state(retries=2)
                         self.hold = dict(zip(s.names, s.position.tolist()))
@@ -227,6 +241,7 @@ class ServoBridge(Node):
 
     def on_estop(self, req: SetBool.Request, resp: SetBool.Response):
         if req.data:
+            self.estop_torque_off = False
             self.estop, self.enabled, self.targets = True, False, {}
             self._estop_torque_off()
             resp.message = "E-STOP: torque off" + ("" if self.estop_torque_off else " (bus error, retrying)")
@@ -243,7 +258,8 @@ class ServoBridge(Node):
     def _estop_torque_off(self) -> None:
         try:
             if self.pwm:
-                with self.lock:
+                # the control loop also does it (below): an e-stop must not wait for the bus
+                with self._bus():
                     self.robot.torque_pwm(False)
             else:
                 self.robot.torque(False)
@@ -332,6 +348,12 @@ class ServoBridge(Node):
             prof.start(t0)
             with self.lock:
                 prof.mark("lock")
+                if self.estop and not self.estop_torque_off:   # e-stop: torque off from here at once
+                    try:
+                        self.robot.torque_pwm(False)
+                        self.estop_torque_off = True
+                    except Exception:  # noqa: BLE001 - next cycle again
+                        pass
                 try:
                     duty = None
                     if s is None or not self.enabled:
@@ -383,9 +405,11 @@ class ServoBridge(Node):
             prof.mark("publish")
             if t0 - t_rate >= 5.0:
                 self.loop_hz, n_cycles, t_rate = n_cycles / (t0 - t_rate), 0, t0
-            # always give up the bus lock for a moment: the services (enable, e-stop) need it too.
-            # 0.1 ms is enough for them (was 0.5 ms: ~9 % of every cycle, profiled 2026-11-07)
-            time.sleep(max(period - (time.monotonic() - t0), 0.0001))
+            # give up the bus lock for a moment; a waiting service (enable, e-stop) gets 2 ms for it
+            if self.bus_waiters:
+                time.sleep(0.002)
+            else:
+                time.sleep(max(period - (time.monotonic() - t0), 0.0001))
             prof.mark("sleep")
             line = prof.report(time.monotonic())
             if line:
@@ -420,7 +444,10 @@ class ServoBridge(Node):
             age = time.monotonic() - self.last_cycle
             if not self.enabled or age <= self.watchdog_s:
                 continue
-            if self.lock.acquire(timeout=0.1):
+            self.bus_waiters += 1
+            got = self.lock.acquire(timeout=0.1)
+            self.bus_waiters -= 1
+            if got:
                 try:
                     age = time.monotonic() - self.last_cycle
                     if self.enabled and age > self.watchdog_off_s:

@@ -149,11 +149,15 @@ control:
     # live (parameters pwm_kp / pwm_kd / pwm_backemf). Trained: kp 3.64 / kd 0.64, +-20 %.
     # Gain sweep in the air 2026-11-07: 1-3 stable, 4 starts a limit cycle (docs/sim2real.md)
     presets:
-      - {name: "1 old training (3.64)", kp: 3.64, kd: 0.64, backemf: 1.0}
-      - {name: "2 default, training from 2026-11-07", kp: 4.4, kd: 0.77, backemf: 1.0}
+      - {name: "1 v3 3.64 (old training)", kp: 3.64, kd: 0.64, backemf: 1.0}
+      - {name: "2 v3 4.4 default, training from 2026-11-07", kp: 4.4, kd: 0.77, backemf: 1.0}
       - {name: "3", kp: 5.5, kd: 1.0, backemf: 1.0}
       - {name: "4 oscillates in the air (HAA 8-9 Hz)", kp: 7.0, kd: 1.3, backemf: 1.0}
       - {name: "5 unstable, not tested", kp: 9.0, kd: 1.6, backemf: 1.0}
+      # controller v1 = the plain PD (backemf 0): ~190 ms lag, calm; v3 = backemf 1 (the presets above).
+      # For comparing policies trained before the PWM v3 fit (kp 3.64) on both controllers
+      - {name: "v1 3.64 (plain PD, backemf 0)", kp: 3.64, kd: 0.64, backemf: 0.0}
+      - {name: "v1 4.4 (plain PD, backemf 0)", kp: 4.4, kd: 0.77, backemf: 0.0}
     read_current: false    # Present_Current with every state read (~/actuator, actuator network data).
                            # The longer block (15 instead of 8 bytes) gives servo 11 bad checksums:
                            # 1.4 % of the reads, 0 % without (2026-11-07). On only for recordings.
