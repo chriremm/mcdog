@@ -15,8 +15,12 @@ Environment=HOME=/home/mcdog
 # yet, the servo bridge sets the mode itself and fails if it cannot)
 ExecStartPre=-/usr/bin/python3 /home/mcdog/mcdog/tools/servo_safe_off.py
 ExecStart=/home/mcdog/mcdog/tools/mcdog-robot.sh
-# ros2 launch shuts its nodes down on SIGINT (the servo bridge switches the torque off)
+# ros2 launch shuts its nodes down on SIGINT (the servo bridge switches the torque off).
+# mixed: the SIGINT goes to ros2 launch only, which stops the nodes once and in order (with the
+# default control-group every node also got systemd's SIGINT: two interrupts cut the servo
+# bridge's clean-up short); whatever is left after TimeoutStopSec gets SIGKILL
 KillSignal=SIGINT
+KillMode=mixed
 TimeoutStopSec=15
 # always (also after a crash): duty 0, torque off, position mode, verified. In PWM mode a servo
 # keeps turning with its last duty when nobody writes (docs/servo-setup.md#operating-mode)

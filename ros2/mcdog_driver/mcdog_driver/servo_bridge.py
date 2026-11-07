@@ -36,6 +36,7 @@ Drive mode (``control.mode`` in robot.yaml, or the ``mode`` parameter):
 """
 from __future__ import annotations
 
+import signal
 import threading
 import time
 
@@ -264,14 +265,21 @@ class ServoBridge(Node):
             cur = s.current if s.current is not None else np.zeros(len(names))
             d_out = duty if duty is not None else np.zeros(len(names))
             row = np.stack([q_t, s.position, s.velocity, d_out, cur], axis=1).ravel()
-            self.pub_act.publish(Float64MultiArray(data=[s.stamp, float(np.mean(s.voltage)), *row.tolist()]))
-            if t0 >= next_pub:
-                next_pub = t0 + self.publish_period
-                self._publish_state(s)
-                if duty is not None:
-                    m = JointState(name=names, effort=duty.tolist())
-                    m.header.stamp = self.get_clock().now().to_msg()
-                    self.pub_duty.publish(m)
+            if not rclpy.ok():   # shutting down: the publishers are gone, shutdown() takes over the bus
+                break
+            try:
+                self.pub_act.publish(Float64MultiArray(data=[s.stamp, float(np.mean(s.voltage)), *row.tolist()]))
+                if t0 >= next_pub:
+                    next_pub = t0 + self.publish_period
+                    self._publish_state(s)
+                    if duty is not None:
+                        m = JointState(name=names, effort=duty.tolist())
+                        m.header.stamp = self.get_clock().now().to_msg()
+                        self.pub_duty.publish(m)
+            except Exception:  # noqa: BLE001 - RCLError "context is invalid" while ROS shuts down
+                if not rclpy.ok():
+                    break
+                raise
             if t0 - t_rate >= 5.0:
                 self.loop_hz, n_cycles, t_rate = n_cycles / (t0 - t_rate), 0, t0
             # always give up the bus lock for a moment: the services (enable, e-stop) need it too
@@ -336,6 +344,11 @@ class ServoBridge(Node):
         self.pub_diag.publish(arr)
 
     def shutdown(self):
+        """Duty 0 + torque off first, then position mode (the servo tools expect it). A second
+        SIGINT / SIGTERM must not cut this short: they are ignored from here on (on a stop, systemd
+        and ros2 launch both signal the node). tools/servo_safe_off.py runs after it anyway."""
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, signal.SIG_IGN)
         if self.pwm:
             self.running = False
             self.thread.join(timeout=1.0)
