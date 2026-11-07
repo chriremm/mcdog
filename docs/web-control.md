@@ -41,7 +41,7 @@ mcdog-web --dummy            # http://localhost:8080
 | speed slider | scales both sticks (full deflection = `web.ranges` in `config/robot.yaml`) |
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
 | Get up | getting-up policy (`recovery_deploy`, Mcdog-Recovery-v0) from idle or fallen; Stand while lying tilted does the same |
-| **STOP** | **E-STOP**: torque off at the servo driver (`servo_bridge/estop`), from every connected device (also in the side panel, space / Esc on a keyboard). Latched: a red banner stays until **Release**; after that the torque is still off until Stand |
+| **STOP** | **E-STOP**: torque off at the servo driver (`servo_bridge/estop`), from every connected device (also in the side panel, space / Esc on a keyboard). Latched: a red banner stays until **Release**; after that the torque is still off until Stand. If the STOP does not get through (no connection, no answer within 4 s, refused) a dark red **E-STOP FAILED** banner says to hold the robot and pull the battery, with *STOP again* |
 | center view | live video if configured, otherwise a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
@@ -60,6 +60,7 @@ the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
 | Pose | 3D preview + a slider per joint, mirror left = right / front = hind, keyframes, save as emote |
 | Status | System (battery V and ~%, CPU temperature and load, undervoltage / throttling, Wi-Fi signal, uptime, **Power off robot**), joint angles and servo temperatures, connected devices |
 | IMU | the IMU as a 3D box with its x/y/z axes, live in roll, pitch and yaw (20 Hz), with gyro, gravity direction and data age (STALE when it stops) |
+| Tests | test settings: walking policy, PWM joint gains (presets or by hand), recording, notes, test log ([below](#test-settings)) |
 
 **Pose editor:** the 3D view shows the edited pose (colored) over the robot's current pose
 (grey). With **live on robot** (from Stand) the robot follows the sliders, rate limited to
@@ -79,6 +80,51 @@ Safety built in:
 - Optional shared secret: `web.token` in `config/robot.yaml`, then open
   `http://<robot>:8080/?token=...`. Only meant against curious people in the same network.
   For anything more, put it behind a VPN.
+
+## Test settings
+
+The **Tests** tab is for trying policies and joint gains on the robot. Every test gets logged,
+so it can be evaluated later (by you or another Claude session) with nothing else at hand.
+
+> Use **kp ≤ 5.5**: kp 7 / kd 1.3 already starts an 8-9 Hz limit cycle on the HAA joints (gain
+> sweep 2026-11-07, robot held in the air, docs/sim2real.md); raise kd together with kp. Each policy was trained with kp / kd ±20 % around the `stiffness` /
+> `damping` in its deploy.yaml (before 2026-11-07: 3.64 / 0.64, since then 4.4 / 0.77). Outside that
+> the robot may shake: keep the **STOP** at hand.
+
+| Section | |
+|---|---|
+| Recording | **Start recording** runs `tools/actuator_test.py record --out ~/act_tests/web_<date_time> --seconds N` on the Pi (every PWM control cycle, joint_commands, cmd_vel, mode / policy / gain changes), **Stop** ends it with SIGINT and keeps the data. The text in *Note* goes with the start. A restart of the web app also stops it cleanly |
+| Walking policy | every `~/policies/*/deploy.yaml` (except `current`, `recovery`, `fallback`), with its task, IMU or not, trained kp/kd and forward speed range. **load** switches it at runtime, **only in idle** (Sit first; web app and policy_node both refuse it otherwise). *keep after a restart* also points `~/policies/current` at it, otherwise the next start of mcdog uses the old one again |
+| PWM joint gains | the gains in use (from `/servo_bridge/pwm_gains`) and which preset they are; preset buttons from `control.pwm.presets` in `config/robot.yaml`; kp / kd / back-EMF by hand (yellow: outside ±20 % of the `stiffness` / `damping` in the deploy.yaml of the policy in use, `actuator.stiffness` / `damping` if it has none; red: kp above 5.5; back-EMF below 1 = v1-like plain PD, also yellow; all ask before setting; the preset name matches on kp, kd and back-EMF). **default** = `control.pwm` kp / kd / backemf (4.4 / 0.77 / 1). Out-of-range values (kp 0.5-12, kd 0-2.5, back-EMF 0-1) are refused by servo_bridge, the reason shows up. Gains go back to the config values when mcdog restarts |
+| Note | free text into the log, e.g. "shakes when walking backward" |
+| Test log | the last 30 entries, newest first, refused requests in red |
+
+Folders: `web.tests.policies_dir` (`~/policies`) and `web.tests.log_dir` (`~/act_tests`) in
+`config/robot.yaml`.
+
+**How it works:** the policy is switched with the `deploy` parameter of policy_node
+(`ros2 param set /policy_node deploy ~/policies/s1_asym/deploy.yaml` does the same; policy.onnx next
+to it; a different `control_dt` needs a restart), the latched topic `/policy_node/deploy` carries
+the path in use. The gains are the servo_bridge parameters `pwm_kp`, `pwm_kd`, `pwm_backemf`, set
+together (SetParametersAtomically). Changes made outside the app (`ros2 param set`) are logged too.
+
+**Test log** `~/act_tests/web_tests.jsonl`, one JSON object per line. Every line carries the
+context: time, `policy` (deploy.yaml), `gains`, `preset` (name, or null when set by hand), `mode`,
+`recording` (the .npz running at that moment, or null), plus the event fields:
+
+| event | fields | |
+|---|---|---|
+| `mode` / `policy` / `gains` | `from`, `to` | what changed (also from outside the app) |
+| `set_policy` / `set_gains` | `name`, `keep` / `requested`, `requested_preset`; `ok`, `msg` | requests from the app, also the refused ones |
+| `record_start` / `record_stop` | `file`, `seconds`, `text` / `how` (stopped / ended), `returncode`, `bytes` | recordings; the recorder output goes to the `.log` next to the `.npz` |
+| `note` | `text` | your notes |
+| `estop` | `on`, `ok`, `msg` | STOP / Release |
+
+```bash
+# on the Pi or after scp: the tests with their notes
+jq -c 'select(.event=="note" or .event=="record_start") | [.time, .policy, .preset, .gains, .recording, .text]' ~/act_tests/web_tests.jsonl
+python3 tools/actuator_test.py stats ~/act_tests/web_2026-11-07_21-57-35.npz
+```
 
 ## Emotes
 
@@ -144,15 +190,20 @@ browser. MJPEG (e.g. `ustreamer`) is simpler but has more latency and needs more
 | `GET /api/model` | kinematic skeleton for 3D views (joint origins, axes, body box, stand pose) |
 | `POST /api/mode/{stand,walk,sit,recover,stop}` | change mode |
 | `POST /api/estop/{on,off}` | latched E-STOP / release |
+| `GET /api/tests` | test settings: policies, policy in use / after restart, gains, presets, recording, log tail |
+| `POST /api/tests/policy` `{"name", "keep"}` | load a walking policy (idle only) |
+| `POST /api/tests/gains` `{"kp", "kd", "backemf"}` \| `{"preset"}` \| `{"reset": true}` | PWM gains |
+| `POST /api/tests/record` `{"action": "start", "seconds", "note"}` \| `{"action": "stop"}` | recording |
+| `POST /api/tests/note` `{"text"}` | note into the test log |
 | `GET /api/emotes`, `GET/PUT/DELETE /api/emotes/{name}`, `POST /api/emotes/{name}/play` | emotes |
 | `GET /api/pose` | current joint angles (deg) |
 | `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`; status (mode, battery, joint angles, temperatures) pushed back |
 
-Code: `python/mcdog/web/` (server and protocol, app in `static/`), `python/mcdog/emotes.py`,
+Code: `python/mcdog/web/` (server and protocol, test settings in `testing.py`, app in `static/`), `python/mcdog/emotes.py`,
 `ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`.
 
 ## Ideas for later
 
 - tilt control with the phone's motion sensors
-- plots of currents / temperatures over time, recording runs from the app
+- plots of currents / temperatures over time
 - sounds, LEDs, "follow me" with the camera

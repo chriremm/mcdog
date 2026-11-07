@@ -16,6 +16,7 @@ from ..config import RobotConfig
 from ..controller import Controller
 from ..emotes import Emote
 from ..policy import RobotObservation
+from .testing import gain_defaults
 
 
 class Backend(ABC):
@@ -59,6 +60,23 @@ class Backend(ABC):
         """Torque off, then shut the robot computer down (optional)."""
         return False, "power off is not supported by this backend"
 
+    # test settings (web app Tests tab): main walking policy and PWM joint gains, all optional
+    def deploy(self) -> str | None:
+        """deploy.yaml of the walking policy in use ("" = none, None = unknown)."""
+        return None
+
+    def set_deploy(self, path: str) -> tuple[bool, str]:
+        """Load another walking policy (only while idle)."""
+        return False, "switching the policy is not supported by this backend"
+
+    def gains(self) -> dict[str, float] | None:
+        """PWM joint gains in use: {"kp": .., "kd": .., "backemf": ..}."""
+        return None
+
+    def set_gains(self, gains: dict[str, float]) -> tuple[bool, str]:
+        """Set some of kp, kd, backemf at runtime (the servo driver checks the limits)."""
+        return False, "setting gains is not supported by this backend"
+
     def imu(self) -> dict | None:
         """Base orientation from the IMU (optional, for the telemetry and 3D view):
         {"rpy": [roll, pitch, yaw] rad, "gyro": [x, y, z] rad/s, "gravity": [x, y, z], "age": s}."""
@@ -82,6 +100,8 @@ class DummyBackend(Backend):
         self._stop = threading.Event()
         self.dt = 1.0 / rate
         self._estop = False
+        self._deploy = ""
+        self._gains = gain_defaults(cfg.raw)
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
@@ -117,6 +137,27 @@ class DummyBackend(Backend):
 
     def estop_active(self):
         return self._estop
+
+    def deploy(self):
+        return self._deploy
+
+    def set_deploy(self, path):
+        with self.lock:
+            if self.ctrl.mode.value != "idle":
+                return False, f"switch the policy only while idle (mode {self.ctrl.mode.value})"
+        self._deploy = path
+        return True, f"policy {path} (dummy: not loaded)"
+
+    def gains(self):
+        return dict(self._gains)
+
+    def set_gains(self, gains):
+        for k, v in gains.items():   # the same limits as servo_bridge
+            lo, hi = {"kp": (0.5, 12.0), "kd": (0.0, 2.5), "backemf": (0.0, 1.0)}[k]
+            if not lo <= v <= hi:
+                return False, f"pwm_{k} {v} outside [{lo}, {hi}]"
+        self._gains.update(gains)
+        return True, "gains set"
 
     def set_pose(self, targets):
         with self.lock:

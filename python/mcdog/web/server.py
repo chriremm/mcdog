@@ -16,7 +16,7 @@ server -> client:
     {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", "estop": bool, ...}
                                                                                           (status_rate)
     {"t": "imu", "rpy": [...], "gyro": [...], "gravity": [...], "age": s}               (imu_rate, if any)
-    {"t": "reply", "ok": bool, "msg": "..."}
+    {"t": "reply", "ok": bool, "msg": "..."}                        ("kind": "estop", "on": .. for E-STOP)
 
 Safety: velocity goes back to zero when no joystick message arrives for
 ``web.deadman`` seconds (phone locked, Wi-Fi gone, thumb lifted). Only one
@@ -25,6 +25,10 @@ for ``web.lease`` seconds); stop works from every device.
 Status also carries the joint angles and servo temperatures (telemetry, 3D view).
 REST: /api/config, /api/model, /api/emotes[/{name}[/play]], /api/pose, /api/mode/{mode},
       POST /api/estop/on | /api/estop/off.
+Test settings (Tests tab, see testing.py): GET /api/tests, POST /api/tests/policy {"name", "keep"},
+      /api/tests/gains {"kp", "kd", "backemf"} | {"reset": true}, /api/tests/record {"action": "start" |
+      "stop", "seconds", "note"}, /api/tests/note {"text"}. Every change and mode change goes to the
+      JSONL test log.
 E-STOP: latched at the servo driver (servo_bridge/estop), works from every device like stop;
 only an explicit release (estop off) lets the robot stand again.
 """
@@ -46,6 +50,7 @@ from ..servo.supply import lipo_percent
 from .backend import Backend, DummyBackend, deg
 from .model import skeleton
 from .system import SystemInfo
+from .testing import GAINS, KP_OSCILLATES, TRAINED_SPREAD, TestBench, gain_defaults, trained_gains
 
 MODES = ("stand", "walk", "sit", "recover", "stop")
 TASKS_KEY = web.AppKey("tasks", list)
@@ -60,6 +65,7 @@ DEFAULTS = {
     "token": None,
     "ranges": {"lin_vel_x": [-0.3, 0.4], "lin_vel_y": [-0.2, 0.2], "ang_vel_z": [-0.8, 0.8]},
     "video": {"url": None, "kind": "webrtc"},
+    "tests": {"policies_dir": "~/policies", "log_dir": "~/act_tests"},
 }
 
 
@@ -82,8 +88,9 @@ def scale(v: float, lo: float, hi: float) -> float:
 class RemoteControl:
     """Protocol state shared by all connections."""
 
-    def __init__(self, backend: Backend, wcfg: dict):
+    def __init__(self, backend: Backend, wcfg: dict, bench: TestBench | None = None):
         self.backend = backend
+        self.bench = bench
         self.w = wcfg
         self.system = SystemInfo()
         self.clients: set[web.WebSocketResponse] = set()
@@ -118,6 +125,28 @@ class RemoteControl:
             if self.moving and time.monotonic() - self.last_joy > self.w["deadman"]:
                 self.backend.set_velocity(0.0, 0.0, 0.0)
                 self.moving = False
+
+    async def watch_tests(self) -> None:
+        """Test log: every change of mode, walking policy and gains (from the app or from
+        elsewhere, e.g. ros2 param set), and recordings that ran out."""
+        if self.bench is None:
+            return
+        while True:
+            await asyncio.sleep(0.1)
+            try:
+                self.sync_tests()
+            except Exception as e:  # noqa: BLE001 - logging must never stop the app
+                print(f"test log: {e}")
+                await asyncio.sleep(2.0)
+
+    def sync_tests(self) -> None:
+        """Log what changed since the last look, so the next entry carries the current context."""
+        self.bench.recording()
+        deploy = self.backend.deploy()   # resolved: "current" would not say which policy it was
+        deploy = str(Path(deploy).resolve()) if deploy else deploy
+        for key, old, new in self.bench.update_context(mode=self.backend.status().get("mode"),
+                                                       policy=deploy, gains=self.backend.gains()):
+            self.bench.log(key, **{"from": old, "to": new})
 
     async def broadcast_imu(self) -> None:
         """IMU orientation at a higher rate than the status, for a smooth IMU view."""
@@ -156,9 +185,11 @@ class RemoteControl:
 
 
 def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = None,
-             static_dir: Path | None = None) -> web.Application:
+             static_dir: Path | None = None, bench: TestBench | None = None) -> web.Application:
     wcfg = web_config(cfg)
-    rc = RemoteControl(backend, wcfg)
+    bench = bench or TestBench(wcfg["tests"]["policies_dir"], wcfg["tests"]["log_dir"],
+                               presets=((cfg.raw.get("control") or {}).get("pwm") or {}).get("presets"))
+    rc = RemoteControl(backend, wcfg, bench)
     lib = library or EmoteLibrary(cfg)
     static = Path(static_dir or resources.files("mcdog.web") / "static")
     token = wcfg.get("token")
@@ -171,7 +202,16 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                 return web.json_response({"ok": False, "msg": "token required"}, status=401)
         return await handler(request)
 
-    app = web.Application(middlewares=[auth])
+    @web.middleware
+    async def revalidate(request, handler):
+        # the app is updated by copying files onto the robot: without this the phone kept running
+        # an old app.js from its cache (heuristic caching on Last-Modified)
+        resp = await handler(request)
+        if request.path == "/" or request.path.startswith("/static"):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    app = web.Application(middlewares=[auth, revalidate])
 
     def emote_json(e: Emote) -> dict:
         return {**e.to_dict(), "builtin": e.builtin, "length": round(e.length, 2)}
@@ -244,13 +284,107 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         state = request.match_info["state"]
         if state not in ("on", "off"):
             return web.json_response({"ok": False, "msg": "use /api/estop/on or /api/estop/off"}, status=400)
-        ok, msg = estop(state == "on")
+        ok, msg = await asyncio.get_running_loop().run_in_executor(None, estop, state == "on")
         return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
 
     def estop(on: bool) -> tuple[bool, str]:
         if on:
             backend.set_velocity(0.0, 0.0, 0.0)
-        return backend.estop(on)
+        ok, msg = backend.estop(on)
+        rc.sync_tests()
+        bench.log("estop", on=on, ok=ok, msg=msg)
+        return ok, msg
+
+    # ------------------------------------------------------------ test settings
+    def tests_state() -> dict:
+        deploy, gains = backend.deploy(), backend.gains()
+        # resolved: policy_node starts with ~/policies/current/deploy.yaml (a symlink)
+        current = next((p for p in bench.policies() if deploy and Path(p["path"]).resolve() == Path(deploy).resolve()),
+                       None)
+        return {"policies": bench.policies(), "deploy": deploy, "current": current and current["name"],
+                "default": bench.default_policy(), "gains": gains, "gain_spec": GAINS,
+                "gain_defaults": gain_defaults(cfg.raw), "trained": trained_gains(cfg.raw, current),
+                "trained_spread": TRAINED_SPREAD, "kp_red": KP_OSCILLATES,
+                "presets": bench.presets, "preset": bench.preset_of(gains), "mode": backend.status().get("mode"),
+                "recording": bench.recording(), "log": bench.tail(30), "log_path": str(bench.log_path)}
+
+    async def body(request) -> dict:
+        try:
+            data = await request.json()
+        except (json.JSONDecodeError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def answer(ok: bool, msg: str, **extra):
+        return web.json_response({"ok": ok, "msg": msg, **extra}, status=200 if ok else 409)
+
+    async def api_tests(_):
+        return web.json_response(tests_state())
+
+    async def api_tests_policy(request):
+        data = await body(request)
+        name, keep = str(data.get("name", "")), bool(data.get("keep", False))
+        path = bench.resolve(name)
+        mode = backend.status().get("mode")
+        if path is None:
+            ok, msg = False, f"no policy {name!r} in {bench.policies_dir}"
+        elif mode != "idle":
+            ok, msg = False, f"switch the policy only while idle (mode {mode}): Sit first"
+        else:
+            ok, msg = await asyncio.get_running_loop().run_in_executor(None, backend.set_deploy, str(path))
+            if ok and keep:
+                try:
+                    bench.set_default(name)
+                    msg += f", {bench.policies_dir / 'current'} -> {name} (also after a restart)"
+                except OSError as e:
+                    ok, msg = False, f"{msg}, but the default symlink failed: {e}"
+        bench.log("set_policy", name=name, keep=keep, ok=ok, msg=msg)
+        rc.sync_tests()
+        return answer(ok, msg, state=tests_state())
+
+    async def api_tests_gains(request):
+        data = await body(request)
+        preset = None
+        if data.get("reset"):
+            want = gain_defaults(cfg.raw)
+        elif data.get("preset") is not None:
+            preset = bench.preset(str(data["preset"]))
+            if preset is None:
+                return answer(False, f"no gain preset {data['preset']!r} (control.pwm.presets)")
+            want = {k: preset[k] for k in GAINS}
+        else:
+            try:
+                want = {k: round(float(data[k]), 4) for k in GAINS if data.get(k) is not None}
+            except (TypeError, ValueError):
+                return answer(False, "gains must be numbers")
+        if not want:
+            return answer(False, "nothing to set (kp, kd, backemf)")
+        ok, msg = await asyncio.get_running_loop().run_in_executor(None, backend.set_gains, want)
+        bench.log("set_gains", requested=want, requested_preset=preset and preset["name"], ok=ok, msg=msg)
+        rc.sync_tests()
+        return answer(ok, msg, state=tests_state())
+
+    async def api_tests_record(request):
+        data = await body(request)
+        loop = asyncio.get_running_loop()
+        if data.get("action") == "stop":
+            ok, msg = await loop.run_in_executor(None, bench.stop_recording)
+        else:
+            try:
+                seconds = float(data.get("seconds") or 600)
+            except (TypeError, ValueError):
+                return answer(False, "seconds must be a number")
+            rc.sync_tests()
+            ok, msg = bench.start_recording(seconds, str(data.get("note") or "").strip())
+        return answer(ok, msg, state=tests_state())
+
+    async def api_tests_note(request):
+        text = str((await body(request)).get("text") or "").strip()
+        if not text:
+            return answer(False, "empty note")
+        rc.sync_tests()
+        bench.log("note", text=text[:2000])
+        return answer(True, "note saved", state=tests_state())
 
     async def ws_handler(request):
         ws = web.WebSocketResponse(heartbeat=5.0)
@@ -273,8 +407,11 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                     ok, text = backend.request(msg["mode"])
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text})
                 elif kind == "estop":
-                    ok, text = estop(bool(msg.get("on", True)))
-                    await ws.send_json({"t": "reply", "ok": ok, "msg": text})
+                    # in a thread: a hung servo_bridge makes this wait up to ~3 s, the other phones
+                    # (and their STOP) must not wait with it
+                    on = bool(msg.get("on", True))
+                    ok, text = await asyncio.get_running_loop().run_in_executor(None, estop, on)
+                    await ws.send_json({"t": "reply", "ok": ok, "msg": text, "kind": "estop", "on": on})
                 elif kind == "emote":
                     ok, text = play(str(msg.get("name", "")))
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text})
@@ -299,12 +436,13 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
 
     async def start_tasks(app_):
         app_[TASKS_KEY] = [asyncio.create_task(rc.watchdog()), asyncio.create_task(rc.broadcast_status()),
-                            asyncio.create_task(rc.broadcast_imu())]
+                            asyncio.create_task(rc.broadcast_imu()), asyncio.create_task(rc.watch_tests())]
 
     async def stop_tasks(app_):
         for t in app_[TASKS_KEY]:
             t.cancel()
         backend.set_velocity(0.0, 0.0, 0.0)
+        bench.close()   # a running recording keeps its data
 
     app.on_startup.append(start_tasks)
     app.on_cleanup.append(stop_tasks)
@@ -320,6 +458,11 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_get("/api/pose", api_pose)
     app.router.add_post("/api/mode/{mode}", api_mode)
     app.router.add_post("/api/estop/{state}", api_estop)
+    app.router.add_get("/api/tests", api_tests)
+    app.router.add_post("/api/tests/policy", api_tests_policy)
+    app.router.add_post("/api/tests/gains", api_tests_gains)
+    app.router.add_post("/api/tests/record", api_tests_record)
+    app.router.add_post("/api/tests/note", api_tests_note)
     app.router.add_static("/static", static)
     app[REMOTE_KEY] = rc
     return app

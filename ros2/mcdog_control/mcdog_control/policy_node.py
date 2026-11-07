@@ -9,10 +9,13 @@ Subscribes  /joint_states (sensor_msgs/JointState)   from servo_bridge
 Publishes   /joint_commands (sensor_msgs/JointState) position targets
             ~/mode          (std_msgs/String)          idle | stand | walk | emote:<name> | ...
             ~/policy        (std_msgs/String)          walking policy in use: main | fallback
+            ~/deploy        (std_msgs/String, latched) deploy.yaml of the main walking policy ("" = none)
 Services    ~/stand ~/walk ~/sit ~/stop ~/recover (std_srvs/Trigger)
 Calls       servo_bridge/enable (std_srvs/SetBool)
 
-Parameters  deploy: path to deploy.yaml exported by sim/isaaclab/scripts/play.py
+Parameters  deploy: path to deploy.yaml exported by sim/isaaclab/scripts/play.py. Settable at runtime
+                while idle (web app test settings): loads that policy (policy.onnx next to it),
+                the latched ~/deploy topic carries the path in use
             policy: path to policy.onnx (default: next to deploy.yaml)
             recovery_deploy / recovery_policy: the same for the getting-up policy
                 (Mcdog-Recovery-v0). With it a fall while walking, ~/recover and ~/stand while
@@ -64,13 +67,8 @@ class PolicyNode(Node):
         p = lambda n: self.get_parameter(n).value  # noqa: E731
 
         self.cfg = load_config(p("config") or None)
-        spec = policy = None
-        if p("deploy"):
-            spec = DeploySpec.load(p("deploy"))
-            onnx = Path(p("policy") or Path(p("deploy")).with_name("policy.onnx"))
-            policy = OnnxPolicy(onnx)
-            self.get_logger().info(f"policy {onnx} ({spec.obs_dim} obs -> {len(spec.joint_names)} actions)")
-        else:
+        spec, policy, self.cmd_ranges = self._load_walk_policy(p("deploy"), p("policy"))
+        if spec is None:
             self.get_logger().warn("no deploy.yaml given: stand/sit only")
         rec_spec = rec_policy = None
         if p("recovery_deploy"):
@@ -94,13 +92,10 @@ class PolicyNode(Node):
                                recovery_spec=rec_spec, recovery_policy=rec_policy,
                                fallback_spec=fb_spec, fallback_policy=fb_policy, pose_rate=p("pose_rate"))
         self.add_on_set_parameters_callback(self._on_params)
-        self.cmd_ranges = None
-        if spec is not None:
-            import yaml
-
-            self.cmd_ranges = yaml.safe_load(Path(p("deploy")).read_text()).get("command_ranges")
+        self.add_on_set_parameters_callback(self._on_deploy_param)
         self.estop = False
         dt = spec.control_dt if spec else 1.0 / float(self.cfg.raw["control"]["rate"])
+        self.dt = dt
 
         imu = self.cfg.raw["imu"]
         self.R_base_imu = rpy_to_matrix(imu.get("rpy", [0, 0, 0]))
@@ -125,6 +120,8 @@ class PolicyNode(Node):
         self.pub_cmd = self.create_publisher(JointState, "joint_commands", qos_profile_sensor_data)
         self.pub_mode = self.create_publisher(String, "~/mode", 10)
         self.pub_policy = self.create_publisher(String, "~/policy", 10)
+        self.pub_deploy = self.create_publisher(String, "~/deploy", LATCHED)
+        self.pub_deploy.publish(String(data=p("deploy")))
         self.enable_cli = self.create_client(SetBool, "servo_bridge/enable")
         for name in ("stand", "walk", "sit", "stop", "recover"):
             self.create_service(Trigger, f"~/{name}", self._make_handler(name))
@@ -138,6 +135,42 @@ class PolicyNode(Node):
                 if not 0.1 <= v <= 20.0:
                     return SetParametersResult(successful=False, reason=f"pose_rate {v} outside [0.1, 20] rad/s")
                 self.ctrl.pose_rate = v
+        return SetParametersResult(successful=True)
+
+    def _load_walk_policy(self, deploy: str, onnx: str = ""):
+        """(spec, policy, command_ranges) from deploy.yaml, (None, None, None) without one."""
+        if not deploy:
+            return None, None, None
+        import yaml
+
+        spec = DeploySpec.load(deploy)
+        onnx = Path(onnx or Path(deploy).with_name("policy.onnx"))
+        policy = OnnxPolicy(onnx)
+        self.get_logger().info(f"policy {onnx} ({spec.obs_dim} obs -> {len(spec.joint_names)} actions)")
+        return spec, policy, yaml.safe_load(Path(deploy).read_text()).get("command_ranges")
+
+    def _on_deploy_param(self, params) -> SetParametersResult:
+        """deploy set at runtime: load that walking policy (idle only, same control rate)."""
+        for prm in params:
+            if prm.name != "deploy":
+                continue
+            path = str(prm.value)
+            if self.ctrl.mode != Mode.IDLE:
+                return SetParametersResult(successful=False,
+                                           reason=f"switch the policy only while idle (mode {self.ctrl.mode.value})")
+            try:
+                spec, policy, ranges = self._load_walk_policy(path)
+            except Exception as e:  # noqa: BLE001 - missing file, broken yaml / onnx: keep the old one
+                return SetParametersResult(successful=False, reason=f"cannot load {path}: {e}")
+            if spec is not None and abs(spec.control_dt - self.dt) > 1e-9:
+                return SetParametersResult(successful=False, reason=f"control_dt {spec.control_dt} differs from "
+                                           f"the running loop ({self.dt}): restart mcdog with this policy")
+            ok, text = self.ctrl.set_policy(spec, policy)
+            if not ok:
+                return SetParametersResult(successful=False, reason=text)
+            self.cmd_ranges = ranges
+            self.pub_deploy.publish(String(data=path))
+            self.get_logger().warn(f"walking policy switched to {path or 'none'}")
         return SetParametersResult(successful=True)
 
     # ------------------------------------------------------------------ inputs

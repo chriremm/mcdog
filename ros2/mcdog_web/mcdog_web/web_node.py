@@ -7,8 +7,11 @@ Publishes   /cmd_vel                (geometry_msgs/Twist)   joystick
             policy_node/pose        (sensor_msgs/JointState) pose editor targets
 Calls       policy_node/{stand,walk,sit,recover,stop} (std_srvs/Trigger)
             servo_bridge/estop (std_srvs/SetBool)   E-STOP straight at the servo driver
+            policy_node/set_parameters  deploy (test settings: another walking policy, idle only)
+            servo_bridge/set_parameters_atomically  pwm_kp, pwm_kd, pwm_backemf (test settings)
 Subscribes  policy_node/mode, policy_node/policy (std_msgs/String), /joint_states, /diagnostics, /imu/data,
-            /estop (std_msgs/Bool, latched)
+            /estop (std_msgs/Bool, latched), policy_node/deploy (std_msgs/String, latched),
+            servo_bridge/pwm_gains (std_msgs/Float64MultiArray [kp, kd, backemf], latched)
 """
 from __future__ import annotations
 
@@ -22,11 +25,13 @@ import rclpy
 from aiohttp import web
 from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import Twist
+from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters, SetParametersAtomically
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Imu, JointState
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Float64MultiArray, String
 from std_srvs.srv import SetBool, Trigger
 
 from mcdog.config import load_config
@@ -64,6 +69,12 @@ class RosBackend(Node, Backend):
         self.create_subscription(JointState, "joint_states", self._on_joints, qos_profile_sensor_data)
         self.create_subscription(DiagnosticArray, "/diagnostics", self._on_diag, 10)
         self.create_subscription(Imu, "imu/data", self._on_imu, qos_profile_sensor_data)
+        self.deploy_path: str | None = None
+        self.pwm_gains: dict[str, float] | None = None
+        self.create_subscription(String, "policy_node/deploy", self._on_deploy, LATCHED)
+        self.create_subscription(Float64MultiArray, "servo_bridge/pwm_gains", self._on_gains, LATCHED)
+        self.policy_params = self.create_client(SetParameters, "policy_node/set_parameters")
+        self.bridge_params = self.create_client(SetParametersAtomically, "servo_bridge/set_parameters_atomically")
 
     # ---------------------------------------------------------------- ROS in
     def _on_mode(self, msg: String):
@@ -71,6 +82,13 @@ class RosBackend(Node, Backend):
 
     def _on_policy(self, msg: String):
         self.walk_policy = msg.data
+
+    def _on_deploy(self, msg: String):
+        self.deploy_path = msg.data
+
+    def _on_gains(self, msg: Float64MultiArray):
+        if len(msg.data) >= 3:
+            self.pwm_gains = {k: round(float(v), 4) for k, v in zip(("kp", "kd", "backemf"), msg.data)}
 
     def _on_estop(self, msg: Bool):
         self.estop_on = bool(msg.data)
@@ -179,6 +197,37 @@ class RosBackend(Node, Backend):
         self.get_logger().warn("power off requested from the web app")
         threading.Timer(1.5, lambda: subprocess.run(["sudo", "-n", "systemctl", "poweroff"], check=False)).start()
         return True, "torque off, shutting down - unplug when the LED is red"
+
+    def deploy(self):
+        return self.deploy_path
+
+    def set_deploy(self, path):
+        if not self.policy_params.service_is_ready():
+            return False, "policy_node is not running"
+        req = SetParameters.Request(parameters=[Parameter(name="deploy", value=ParameterValue(
+            type=ParameterType.PARAMETER_STRING, string_value=str(path)))])
+        res = self._call(self.policy_params, req, timeout=15.0)   # loads the onnx
+        if res is None:
+            return False, "policy: no answer from policy_node"
+        r = res.results[0]
+        return (True, f"policy {path} loaded") if r.successful else (False, r.reason or "refused by policy_node")
+
+    def gains(self):
+        return dict(self.pwm_gains) if self.pwm_gains else None
+
+    def set_gains(self, gains):
+        if not self.bridge_params.service_is_ready():
+            return False, "servo_bridge is not running (or not in PWM mode)"
+        req = SetParametersAtomically.Request(parameters=[
+            Parameter(name=f"pwm_{k}", value=ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(v)))
+            for k, v in gains.items()])
+        res = self._call(self.bridge_params, req)
+        if res is None:
+            return False, "gains: no answer from servo_bridge"
+        r = res.result
+        if not r.successful:
+            return False, r.reason or "refused by servo_bridge"
+        return True, "gains set: " + ", ".join(f"{k} {v:g}" for k, v in gains.items())
 
     def imu(self):
         if self.imu_state is None:

@@ -123,6 +123,18 @@ class Controller:
         self.using_fallback = on
         return True
 
+    def set_policy(self, spec: DeploySpec | None, policy) -> tuple[bool, str]:
+        """Replace the main walking policy (test settings in the web app). Idle only: a new
+        policy mid-stride would start from a different action history."""
+        if self.mode != Mode.IDLE:
+            return False, f"switch the policy only while idle (mode {self.mode.value})"
+        if spec is not None and self._fallback is not None and self._fallback[0].joint_names != spec.joint_names:
+            return False, "the new policy and the fallback policy have different joint orders"
+        self._primary = (spec, policy, ObservationBuilder(spec) if spec else None)
+        if not self.using_fallback:
+            self.spec, self.policy, self.obs_builder = self._primary
+        return True, "policy loaded"
+
     # ---------------------------------------------------------------- requests
     def request(self, what: str) -> tuple[bool, str]:
         allowed = {

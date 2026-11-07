@@ -40,11 +40,31 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
-// STOP = latched E-STOP at the servo driver: torque off, nothing moves until "Release" + Stand
+// STOP = latched E-STOP at the servo driver: torque off, nothing moves until "Release" + Stand.
+// If it does not get through (no connection, no answer, refused) a red banner says to cut the power:
+// three STOPs once went nowhere while the servo bridge hung (2026-11-07)
+let estopTimer = null, estopPending = false;
 function stop() {
-  send({ t: "estop", on: true });
   $("#live").checked = false;
   if (navigator.vibrate) navigator.vibrate(80);
+  if (!ws || ws.readyState !== WebSocket.OPEN) return estopFailed("no connection to the robot");
+  clearTimeout(estopTimer);
+  estopPending = true;
+  send({ t: "estop", on: true });
+  estopTimer = setTimeout(() => estopFailed("no answer from the robot"), 4000);
+}
+function estopFailed(msg) {
+  clearTimeout(estopTimer);
+  estopPending = false;
+  $("#estop-fail-msg").textContent = `(${msg})`;
+  $("#estop-fail").hidden = false;
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+}
+function estopReply(m) {
+  if (!m.on) return toast(m.msg);
+  clearTimeout(estopTimer);
+  estopPending = false;
+  if (m.ok) { $("#estop-fail").hidden = true; toast(m.msg); } else estopFailed(m.msg);
 }
 
 // ------------------------------------------------------------------ touch joysticks
@@ -133,6 +153,9 @@ function connect() {
     const m = JSON.parse(ev.data);
     if (m.t === "status") showStatus(m);
     else if (m.t === "imu") showImu(m);
+    else if (m.t === "reply" && m.kind === "estop") estopReply(m);
+    // a server from before "kind" answers a STOP with a plain reply: count it while a STOP is pending
+    else if (m.t === "reply" && m.kind === undefined && estopPending) estopReply({ ...m, on: true });
     else if (m.t === "reply") toast(m.msg);
   };
 }
@@ -161,6 +184,8 @@ function showStatus(s) {
 // ------------------------------------------------------------------ buttons, tabs
 for (const b of $$("#modes button")) b.addEventListener("click", () => send({ t: "mode", mode: b.dataset.mode }));
 $("#stop").addEventListener("click", stop);
+$("#estop-retry").addEventListener("click", stop);
+$("#estop-fail-close").addEventListener("click", () => ($("#estop-fail").hidden = true));
 for (const b of $$(".power-off")) b.addEventListener("click", () => {
   if (confirm("Power off the robot?\n\nThe torque goes off first: a standing robot drops - hold it or let it sit first. " +
               "Unplug the power only when the LED on the Pi is red."))
@@ -172,7 +197,10 @@ $("#estop-release").addEventListener("click", () => {
     send({ t: "estop", on: false });
 });
 $("#speed").addEventListener("input", () => ($("#speed-val").textContent = `${Math.round($("#speed").value * 100)}%`));
-document.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Escape") stop(); });
+document.addEventListener("keydown", (e) => {   // a space typed into a text field is not a STOP, Esc always is
+  const typing = e.target.matches && e.target.matches("input:not([type=range]):not([type=checkbox]), textarea");
+  if (e.key === "Escape" || (e.key === " " && !typing)) stop();
+});
 
 function renderSystem() {
   const s = status.system || {}, rows = [];
@@ -227,6 +255,7 @@ function openTab(tab) {
     if (!imuView) imuView = new ImuView($("#imu-view"));
     if (lastImu) showImu(lastImu); else imuView.show(null);
   }
+  if (tab === "tests") loadTests(true);
 }
 for (const b of $$(".tab-open, .tab")) b.addEventListener("click", () => openTab(b.dataset.tab));
 $("#close-drawer").onclick = () => { $("#drawer").hidden = true; $("#live").checked = false; };
@@ -455,6 +484,164 @@ function renderTelemetry() {
     `IMU${imu.age > 0.5 ? ` - STALE (${imu.age.toFixed(1)} s)` : ""} · roll ${deg(imu.rpy[0])} pitch ${deg(imu.rpy[1])} ` +
     `yaw ${deg(imu.rpy[2])} · gyro [${imu.gyro.map(f).join(", ")}] rad/s · gravity [${imu.gravity.map(f).join(", ")}]`;
 }
+
+// ------------------------------------------------------------------ test settings
+// walking policy, PWM gains, recordings, notes; everything lands in the JSONL test log on the robot
+let tests = null;
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const fmtG = (g) => (g ? `kp ${g.kp} · kd ${g.kd} · back-EMF ${g.backemf}` : "– (servo_bridge/pwm_gains: no data)");
+
+async function loadTests(fillInputs = false) {
+  const r = await api("/api/tests");
+  if (r && r.policies) showTests(r, fillInputs);
+}
+setInterval(() => { if (!$("#drawer").hidden && currentTab === "tests") loadTests(); }, 1000);
+
+// warn (yellow) outside the +-20 % the policy in use was trained with, hot (red) above kp_red:
+// kp 7 / kd 1.3 already oscillates (HAA 8-9 Hz limit cycle, gain sweep 2026-11-07)
+function gainLevel(k, v) {
+  if (!tests || !Number.isFinite(v)) return "";
+  const c = tests.trained[k], s = tests.trained_spread;
+  if (k === "kp" && v > tests.kp_red + 1e-9) return "hot";
+  if ((k === "kp" || k === "kd") && (v < c * (1 - s) - 1e-9 || v > c * (1 + s) + 1e-9)) return "warn";
+  if (k === "backemf" && v !== 1) return "warn";
+  return "";
+}
+function markGainInputs() {
+  for (const k of ["kp", "kd", "backemf"]) {
+    const el = $(`#gain-${k}`), lvl = gainLevel(k, parseFloat(el.value));
+    el.classList.toggle("warn", lvl === "warn");
+    el.classList.toggle("hot", lvl === "hot");
+  }
+}
+
+function showTests(t, fillInputs) {
+  const first = !tests;
+  tests = t;
+  const idle = t.mode === "idle";
+  // recording
+  const rec = t.recording;
+  $("#rec-toggle").textContent = rec ? "■ Stop recording" : "● Start recording";
+  $("#rec-toggle").classList.toggle("recording", !!rec);
+  $("#rec-state").textContent = rec ? `recording ${rec.file} · ${Math.round(rec.elapsed)} s of max ${rec.seconds} s` : "not recording";
+  // policies
+  $("#policy-state").textContent = `in use: ${t.current || t.deploy || "–"} · after a restart: ${t.default || "–"}` +
+    (idle ? "" : ` · switching only while idle (now ${t.mode || "?"}): Sit first`);
+  // rebuilt only when something in it changes: the 1 s poll replaced the buttons under the finger,
+  // a tap that straddled a poll went to a button that no longer existed (2026-11-07)
+  const ul = $("#policy-list");
+  ul.classList.toggle("locked", !idle);
+  const sig = JSON.stringify([t.policies, t.current]);
+  if (ul.dataset.sig !== sig) {
+    ul.dataset.sig = sig;
+    ul.innerHTML = "";
+    for (const p of t.policies) {
+      const li = document.createElement("li");
+      li.classList.toggle("current", p.name === t.current);
+      const trained = p.stiffness != null ? ` · trained kp ${p.stiffness} kd ${p.damping}` : "";
+      const vx = p.command_ranges && p.command_ranges.lin_vel_x ? ` · vx ${p.command_ranges.lin_vel_x.join("…")}` : "";
+      li.innerHTML = `<div class="info"><b>${esc(p.name)}</b>${p.name === t.current ? " · in use" : ""}` +
+        `<div class="desc">${esc(p.task || p.error || "")}</div>` +
+        `<div class="desc">${p.uses_imu === false ? "no IMU" : "IMU"}${trained}${vx}${p.modified ? " · " + esc(p.modified.slice(0, 16).replace("T", " ")) : ""}</div></div>`;
+      const b = document.createElement("button");
+      b.className = "small";
+      b.textContent = p.name === t.current ? "reload" : "load";
+      b.onclick = () => loadPolicy(p.name);
+      li.appendChild(b);
+      ul.appendChild(li);
+    }
+    if (!t.policies.length) ul.innerHTML = `<li class="desc">no policies found</li>`;
+  }
+  // gains
+  $("#gains-state").textContent = `in use: ${fmtG(t.gains)}` + (t.gains ? ` · ${t.preset ? "preset " + t.preset : "set by hand"}` : "");
+  const box = $("#gain-presets");
+  if (first || box.childElementCount !== t.presets.length) {
+    box.innerHTML = "";
+    for (const pr of t.presets) {
+      const b = document.createElement("button");
+      b.className = "small";
+      b.dataset.preset = pr.name;
+      b.textContent = pr.name;
+      b.title = `kp ${pr.kp} · kd ${pr.kd} · back-EMF ${pr.backemf}`;
+      b.onclick = () => setGains({ preset: pr.name }, pr);
+      box.appendChild(b);
+    }
+  }
+  for (const b of box.children) b.classList.toggle("active", b.dataset.preset === t.preset);
+  for (const [k, g] of Object.entries(t.gain_spec)) {
+    const el = $(`#gain-${k}`);
+    Object.assign(el, { min: g.min, max: g.max, step: g.step });
+    if ((fillInputs || first) && t.gains) el.value = t.gains[k];
+  }
+  const tr = t.trained, pct = Math.round(t.trained_spread * 100), d = t.gain_defaults;
+  $("#trained-info").textContent = `${tr.source === "actuator" ? "trained (config actuator)" : tr.source + " was trained with"}: ` +
+    `kp ${tr.kp} ±${pct} %, kd ${tr.kd} ±${pct} % · default kp ${d.kp} kd ${d.kd} back-EMF ${d.backemf}`;
+  $("#kp-red").textContent = t.kp_red;
+  markGainInputs();
+  // log, newest first
+  $("#log-path").textContent = t.log_path;
+  $("#test-log").innerHTML = t.log.slice().reverse().map((e) => {
+    const time = (e.time || "").slice(11, 19);
+    let what = e.event;
+    if (e.event === "mode" || e.event === "policy") what += ` ${esc(typeof e.to === "string" ? e.to.split("/").slice(-2, -1)[0] || e.to : e.to)}`;
+    else if (e.event === "gains") what += ` ${esc(fmtG(e.to))}${e.preset ? " (" + esc(e.preset) + ")" : ""}`;
+    else if (e.event === "note") what += `: ${esc(e.text)}`;
+    else if (e.event === "record_start" || e.event === "record_stop") what += ` ${esc(e.file)}${e.text ? ": " + esc(e.text) : ""}`;
+    else if (e.event === "estop") what += e.on ? " on" : " off";
+    else if (e.event === "set_gains" || e.event === "set_policy") what += ` ${esc(e.name || e.requested_preset || fmtG(e.requested))}`;
+    const bad = e.ok === false ? ` <span class="bad">refused: ${esc(e.msg)}</span>` : "";
+    return `<li><span class="t">${time}</span>${what}${bad}</li>`;
+  }).join("");
+}
+
+// never disabled (a disabled button did nothing, without a word): outside idle the server refuses,
+// says why and logs the attempt
+async function loadPolicy(name) {
+  const keep = $("#policy-keep").checked;
+  if (tests && tests.mode === "idle" &&
+      !confirm(`Load the walking policy ${name}?` + (keep ? "\n\nIt also becomes the default after a restart." : ""))) return;
+  const r = await api("/api/tests/policy", { method: "POST", body: JSON.stringify({ name, keep }) });
+  if (r.ok) toast(r.msg, 4000);
+  else if (!r.msg) toast("no answer from the robot");
+  if (r.state) showTests(r.state);
+}
+
+async function setGains(body, shown) {
+  const g = shown || body;
+  const lv = ["kp", "kd", "backemf"].map((k) => gainLevel(k, g[k]));
+  const msg = lv[0] === "hot" ? `kp above ${tests.kp_red}: kp 7 already starts an 8-9 Hz oscillation on the HAA joints.\n\n` :
+              lv[0] || lv[1] ? `Outside kp ${tests.trained.kp} / kd ${tests.trained.kd} ±20 %, what the policy in use was trained with.\n\n` :
+              lv[2] ? "back-EMF below 1: the joints lag more than the sim actuator the policies were trained with (0 = v1, plain PD).\n\n" : "";
+  if (msg && !confirm(`${msg}Set kp ${g.kp}, kd ${g.kd}, back-EMF ${g.backemf}?\nKeep the STOP at hand.`)) return;
+  const r = await api("/api/tests/gains", { method: "POST", body: JSON.stringify(body) });
+  if (r.ok) toast(r.msg);
+  if (r.state) showTests(r.state, r.ok);
+}
+for (const k of ["kp", "kd", "backemf"]) $(`#gain-${k}`).addEventListener("input", markGainInputs);
+$("#gains-set").onclick = () => {
+  const g = Object.fromEntries(["kp", "kd", "backemf"].map((k) => [k, parseFloat($(`#gain-${k}`).value)]));
+  if (Object.values(g).some((v) => !Number.isFinite(v))) return toast("kp, kd and back-EMF must be numbers");
+  setGains(g);
+};
+$("#gains-reset").onclick = () => tests && setGains({ reset: true }, tests.gain_defaults);
+$("#rec-toggle").onclick = async () => {
+  const stopping = tests && tests.recording;
+  const body = stopping ? { action: "stop" } : { action: "start", seconds: parseFloat($("#rec-seconds").value) || 600,
+                                                 note: $("#test-note").value.trim() };
+  $("#rec-toggle").disabled = true;
+  const r = await api("/api/tests/record", { method: "POST", body: JSON.stringify(body) });
+  $("#rec-toggle").disabled = false;
+  toast(r.msg || "?");
+  if (r.ok && !stopping) $("#test-note").value = "";
+  if (r.state) showTests(r.state);
+};
+$("#note-save").onclick = async () => {
+  const text = $("#test-note").value.trim();
+  if (!text) return toast("write a note first");
+  const r = await api("/api/tests/note", { method: "POST", body: JSON.stringify({ text }) });
+  if (r.ok) { $("#test-note").value = ""; toast(r.msg); }
+  if (r.state) showTests(r.state);
+};
 
 // ------------------------------------------------------------------ start
 async function init() {

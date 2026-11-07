@@ -23,12 +23,19 @@
     <button class="small tab-open" data-tab="pose">Pose</button>
     <button class="small tab-open" data-tab="status">Status</button>
     <button class="small tab-open" data-tab="imu">IMU</button>
+    <button class="small tab-open" data-tab="tests">Tests</button>
     <button class="small danger power-off" title="power off the robot">⏻</button>
   </header>
 
   <div id="estop-banner" hidden>
     <span>E-STOP active · torque off</span>
     <button id="estop-release" class="small">Release</button>
+  </div>
+
+  <div id="estop-fail" hidden>
+    <b>E-STOP FAILED</b> <span id="estop-fail-msg"></span>
+    <div>The torque may still be on: <b>hold the robot and pull the battery.</b></div>
+    <button id="estop-retry" class="small">STOP again</button> <button id="estop-fail-close" class="small">✕</button>
   </div>
 
   <main>
@@ -56,6 +63,7 @@
         <button class="tab" data-tab="pose">Pose</button>
         <button class="tab" data-tab="status">Status</button>
         <button class="tab" data-tab="imu">IMU</button>
+        <button class="tab" data-tab="tests">Tests</button>
       </nav>
       <button class="stop-small stop-any">STOP</button>
       <button id="close-drawer" class="small">✕</button>
@@ -116,6 +124,49 @@
       <table id="imu-table"><tbody></tbody></table>
       <p class="hint">Base frame: x forward (red), y left (green), z up (blue). Robot level: roll = pitch = 0,
         gravity [0, 0, -1]. Left side down: roll &lt; 0. Nose down: pitch &gt; 0. Yaw drifts without a magnetometer.</p>
+    </section>
+
+    <!-- test settings ------------------------------------------------------->
+    <section class="panel" data-panel="tests">
+      <p class="warnbox">Use <b>kp ≤ <span id="kp-red">5.5</span></b>: kp 7 / kd 1.3 already starts an 8-9 Hz
+        oscillation on the HAA joints (gain sweep, held in the air); raise kd together with kp. Outside what the
+        policy was trained with the robot may shake: keep the <b>STOP</b> at hand.</p>
+
+      <h3>Recording</h3>
+      <div class="row wrap">
+        <label class="inline">max <input id="rec-seconds" type="number" min="5" max="3600" step="5" value="600"> s</label>
+        <button id="rec-toggle">● Start recording</button>
+      </div>
+      <p class="hint" id="rec-state">not recording</p>
+
+      <h3>Walking policy</h3>
+      <p class="hint" id="policy-state"></p>
+      <ul id="policy-list" class="pick-list"></ul>
+      <div class="row wrap">
+        <label class="check"><input type="checkbox" id="policy-keep"> keep after a restart (~/policies/current)</label>
+      </div>
+
+      <h3>PWM joint gains</h3>
+      <p class="hint" id="gains-state">–</p>
+      <p class="hint" id="trained-info"></p>
+      <div id="gain-presets" class="row wrap"></div>
+      <div class="gain-grid">
+        <label>kp <input id="gain-kp" type="number"> <span class="unit">N·m/rad</span></label>
+        <label>kd <input id="gain-kd" type="number"> <span class="unit">N·m·s/rad</span></label>
+        <label>back-EMF <input id="gain-backemf" type="number"> <span class="unit">0…1</span></label>
+      </div>
+      <div class="row wrap">
+        <button id="gains-set">Set gains</button>
+        <button id="gains-reset" class="small">default</button>
+      </div>
+
+      <h3>Note</h3>
+      <textarea id="test-note" rows="2" placeholder="e.g. shakes when walking backward"></textarea>
+      <div class="row"><button id="note-save" class="small">Save note</button></div>
+
+      <h3>Test log</h3>
+      <p class="hint" id="log-path"></p>
+      <ol id="test-log"></ol>
     </section>
   </aside>
 
