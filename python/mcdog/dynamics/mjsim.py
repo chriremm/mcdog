@@ -5,6 +5,8 @@ torque actuators (``force = ctrl``, still clipped to the stall torque 2.94 N m).
 damping (0.64, the servo's own loop/back-EMF), armature and friction of the MJCF stay unless
 they are overridden. A controller runs at ``rate`` Hz and its torque reaches the joints
 ``delay`` seconds later, to see what the measured bus timing of the real robot does.
+With ``torque_actuators=False`` the MJCF's position actuators stay and the controller returns
+joint position targets instead (used for the crawl gait).
 """
 from __future__ import annotations
 

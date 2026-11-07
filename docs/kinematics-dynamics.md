@@ -8,7 +8,7 @@ A complete rigid-body model of mcdog in the notation of the ETH lecture *Robot D
 - Numbers in this page: [`tools/dynamics_report.py`](../tools/dynamics_report.py) (`--sim` adds the closed-loop MuJoCo runs)
 
 ```bash
-cd python && pytest -q tests/test_dynamics.py           # 35 tests (pinocchio one skipped), ~10 s
+cd python && pytest -q tests/test_dynamics.py tests/test_gait.py   # 41 tests (pinocchio one skipped), ~15 s
 .venv/bin/python tools/dynamics_report.py --sim         # from the repository root, ~1 min
 ```
 
@@ -20,16 +20,21 @@ printed bottom right. In S5-S7 the PDF page is one or two lower (S7 p25 = PDF pa
 - **The model is exact w.r.t. the URDF.** FK, Jacobians, `M`, `b`, `g` agree with MuJoCo to 1e-9
   (kinematics) and 1e-6 (dynamics; the MJCF rounds masses to 6 digits). A MuJoCo simulation with
   ground contact satisfies `M u̇ + b + g = Sᵀτ + τ_passive + Σ J_Pᵀ F` at every step.
-- **mcdog is an armature-dominated robot.** The reflected rotor inertia (0.048 kg m² per joint)
-  is 27× (HAA), 38× (HFE) and 352× (KFE) the link inertia about the joint axis. `M` is close to
-  diagonal, Coriolis terms are negligible (≤ 0.03 N m even at full speed on all joints). Gravity
+- **The rotor inertia dominates the legs.** The reflected rotor inertia (armature, PWM fit
+  2026-11-07: 0.01 kg m², poorly determined, 0.0002-0.02) is 6× (HAA), 8× (HFE) and 73× (KFE) the
+  link inertia about the joint axis (with the earlier position-mode value 0.048: 27-352×). `M` is
+  close to diagonal, Coriolis terms are negligible (≤ 0.03 N m even at full speed on all joints). Gravity
   is tiny: standing needs ≤ 0.23 N m per knee (8 % of stall), a hanging leg ≤ 0.16 N m.
 - **What limits model-based control is the actuator, not the model:** no torque sensor, an
   unsigned current reading, a loop that ran at 81 Hz with 0.33 s stalls, and above all the
-  **gearbox friction**: the measured break-away duty of 5-15 % (`config/robot.yaml → control.pwm.friction`)
+  **gearbox friction**: the measured break-away duty of 5-15 % (docs/sim2real.md#pwm-controller-on-the-pi)
   is 0.15-0.44 N m, as large as or larger than every gravity torque. With 0.3 N m the robot stands
   in simulation with zero motor torque. The torque model of the motor (duty ↔ torque) is not
   identified yet.
+- **Crawl gait (section 7):** a statically stable crawl, solved only with the kinematics (body
+  shift into the support triangle, each foot on a half circle, then the body forward), walks in
+  MuJoCo with the PWM-fitted position actuators: 3 cm per cycle, ≥ 19 mm CoM margin, ≤ 1° tilt.
+  Not run on the robot yet.
 - **What works now:** everything kinematic (IK, inverse differential kinematics, prioritized
   kinematic tasks) in either drive mode, and gravity compensation as a *feed-forward* (in
   position mode as a shifted set point), with a small effect next to the friction. **Next:** identify the PWM actuator from the existing
@@ -203,11 +208,11 @@ Checks (all in `test_dynamics.py`):
 | quantity | value | consequence |
 |---|---|---|
 | link inertia about the joint (LF HAA / HFE / KFE) | 1.8e-3 / 1.3e-3 / 1.4e-4 kg m² | |
-| armature / link inertia | 27 / 38 / 352 | `M_jj ≈ diag(armature)`: the joints are almost decoupled, configuration dependence (S6 p12) is small |
+| armature / link inertia (armature 0.01) | 6 / 8 / 73 (with 0.048: 27 / 38 / 352) | `M_jj` dominated by the armature: the joints are nearly decoupled, the configuration dependence (S6 p12) is small for KFE, noticeable for HAA/HFE |
 | max \|b\| at 4.4 rad/s on all joints | 0.028 N m | Coriolis can be dropped |
 | max \|g_j\| (stand, base fixed) | 0.064 N m | |
-| armature torque at 50 rad/s² | 2.4 N m (= 82 % of stall) | acceleration, not gravity, needs the torque |
-| apparent foot mass `Λ = (J M⁻¹ Jᵀ)⁻¹` (base fixed, S6 p20) | eig 1.6 / 1.8 / 16.5 kg (without armature 0.015 / 0.06 / 0.1 kg) | each foot is heavier than the whole robot (1.55 kg), along the leg 10× |
+| armature torque at 50 rad/s² | 0.5 N m (17 % of stall; 2.4 N m with 0.048) | fast motions need more torque than gravity does |
+| apparent foot mass `Λ = (J M⁻¹ Jᵀ)⁻¹` (base fixed, S6 p20) | eig 0.38 / 0.42 / 3.5 kg (with 0.048: 1.6 / 1.8 / 16.5; without armature 0.015 / 0.06 / 0.1) | along the leg the foot is heavier than the whole robot (1.55 kg) |
 
 ### 4.3 Contacts, constraint-consistent dynamics (S7 p25)
 
@@ -245,6 +250,7 @@ feet at 0.3 m/s (`dynamics.impact`):
 
 | | energy lost | joint speed after | impulse per foot (z) |
 |---|---|---|---|
+| with armature 0.01 | 63 of 70 mJ (91 %) | 0.53 rad/s | 0.10-0.11 N s |
 | with armature 0.048 | 68 of 70 mJ (98 %) | 0.13 rad/s | 0.11-0.12 N s |
 | without armature | 12 of 70 mJ (17 %) | 4.9 rad/s | 0.02 N s |
 
@@ -261,7 +267,7 @@ gearbox. Soft touchdowns (low foot speed at contact) matter more on this robot t
 | who closes the loop | servo firmware | the Pi (`python/mcdog/servo/pwm.py`, `servo_bridge.py`) |
 | measured behaviour | ~60 ms dead time, fixed acceleration ramp (~8.5 rad/s²), fitted as PD kp 3.64 N m/rad, kd 0.64, 50 ms delay | motion after ~10 ms, 20° in 116 ms (position mode 366 ms) |
 | what the host sets | goal position | motor voltage `duty · V_supply` |
-| loop rate | firmware | 235-250 Hz possible on one bus; measured ~81 Hz with 0.33 s stalls, now ~220 Hz (4 ms cycle, USB-UART frames, work in progress) |
+| loop rate | firmware | measured ~81 Hz with 0.33 s stalls before; now ~160 Hz real-time thread, ~6 ms from measurement to duty (docs/sim2real.md) |
 | torque | not commandable (only via the goal offset) | open loop through the motor model (5.2) |
 
 ### 5.2 DC-motor model (`dynamics/actuator.py`)
@@ -277,17 +283,20 @@ $$
 `τ_stall = 2.94 N m` (12 V datasheet), `ω₀ ≈ 4.5 rad/s` (extrapolated, docs/sim2real.md). The
 back-EMF acts as damping `τ_stall/ω₀ = 0.65 N m s/rad`. One duty LSB (1/1000) = 2.9 mN m.
 
-**Friction.** `actuator.friction` = 6.5 mN m was fitted on position-mode data (where the firmware
-hides it). In PWM mode the break-away duty is 5-15 % (`control.pwm.friction`, controller v2),
-i.e. **0.15-0.44 N m**: 2-3× the largest gravity torque of a hanging leg (0.16 N m) and about the
+**Friction.** The position-mode fit gave 6.5 mN m (the firmware hides it). In PWM mode the
+break-away duty is 5-15 % (docs/sim2real.md#pwm-controller-on-the-pi), i.e. **0.15-0.44 N m**, and
+the PWM-mode fit of 2026-11-07 (`sysid/pwm_v3_2026-11-07.yaml`) gives a Coulomb friction of
+0.06-0.10 N m, now `actuator.friction: 0.08` in `config/robot.yaml` and in the MJCF. Break-away: 2-3× the largest gravity torque of a hanging leg (0.16 N m) and about the
 standing knee torque (0.19-0.23 N m). The gearbox is effectively not back-drivable for the
 torques gravity produces. MuJoCo results with this friction are in 6.2.
 
 What is **not** known yet, and the reason "torque control" is open loop for now:
 
-1. **τ_stall and ω₀ at our supply** were never measured in PWM mode (datasheet / extrapolation).
-2. **Armature.** 0.048 kg m² was fitted on position-mode data, where the firmware's acceleration
-   ramp dominates. The two PWM step times do not pin it down: on the DC-motor model anything from
+1. **τ_stall and ω₀ at our supply** were never measured on their own (datasheet / extrapolation;
+   the PWM fit keeps them fixed and fits kp, kd, armature, friction).
+2. **Armature.** 0.048 kg m² came from position-mode data, where the firmware's acceleration ramp
+   dominates. The PWM fit gives 0.01 with a spread of 0.0002-0.02: it is poorly determined. The
+   two PWM step times alone do not pin it down either: on the DC-motor model anything from
    J = 0.003 to 0.03 reproduces 116 ms / 185 ms with ω₀ 4.7-6 rad/s and τ_stall 2.9-4 N m (the
    steps are speed limited). Other STS3215 models use 0.021-0.028.
 3. **Current → torque.** Present_Current (6.5 mA/LSB) has **no sign** on the STS3215
@@ -315,15 +324,34 @@ hold and one sample of computation, plus the bus). Largest kp for 45° phase mar
 
 - The gains of `tools/gain_test.py` (8000 duty/rad = 23.5 N m/rad) have 42° phase margin at
   250 Hz but only **20° at 81 Hz**: the slow loop costs more than half of the usable stiffness.
-- **Do not cancel the back-EMF with the measured velocity.** Its damping is what keeps the
-  delayed loop stable; `c_emf = 1` drops the stable kp by a factor of 5. Compensate with the
-  *reference* velocity (feed-forward, `duty(tau, qd=q_dot_des)`) or not at all. Controller v2
-  (`control.pwm.ff_velocity`, `v*/v_max`) does exactly that, and its kd acts on the velocity error.
-- At ~220 Hz (4 ms cycle) the margins are close to the 250 Hz row.
-- For model torques on the robot use `mcdog.servo.pwm.duty_for_torque(tau, qd, gains, friction, v_dir)`
-  (controller v2, docs/sim2real.md#pwm-controller-on-the-pi), the same inverse as
-  `ServoMotorModel.duty`. Following the margins above, pass the **reference** velocity as `qd`
-  (or 0 for gravity compensation at rest), not the measured one.
+- **Back-EMF compensation on the measured velocity costs stiffness.** The motor's back-EMF is
+  damping that acts without delay; cancelling it with the measured (delayed) velocity leaves only
+  the delayed kd. Controller v3 does this on purpose (`control.pwm.backemf: 1`, so that the joint
+  acts like the simulation's `delayed_dc_motor`, docs/sim2real.md#pwm-controller-on-the-pi). With
+  its gains it is fine, but it limits how far kp can be raised (kd 0.64, ~160 Hz, ~6 ms bus,
+  i.e. ~15 ms total delay):
+
+  | | phase margin at kp 3.64 | largest kp for 45° |
+  |---|---|---|
+  | v3, `backemf: 1`, J = 0.048 / 0.025 | 56° / 55° | 6.1 / 6.7 N m/rad |
+  | v1, `backemf: 0`, J = 0.048 / 0.025 | 108° / 121° | 22.8 / 29.4 N m/rad |
+
+  With the PWM-fitted armature J = 0.01 the limit moves from kp to **kd**: the crossover sits near
+  kd/J (~12 Hz at kd 0.77), where a few ms of delay cost a lot of phase. kp 4.4 / kd 0.77 (the
+  current preset): 59° / 42° / 19° phase margin at 6 / 10 / 15 ms delay; kp 7 / kd 1.3: 43° / 13° / −24°.
+  The gain sweep found a limit cycle at kp 7 / kd 1.3 on HAA (docs/sim2real.md "Gain sweep"),
+  which agrees qualitatively; the measured 8-9 Hz is lower than this model's ~20 Hz crossover
+  (friction, the 0.077 rad/s velocity quantization and the 10 ms filter are not in the model).
+
+  To get a stiffer joint (the "raise kp" step in docs/sim2real.md), either keep part of the
+  back-EMF (`backemf` < 1, and fit/train the actuator with it) or raise kd together with kp and
+  shorten the delay. Feed-forward on the *reference* velocity (`ff_velocity`, v2) has no such
+  limit, but needs a policy trained for it.
+- At ~160-250 Hz the margins are close to the 250 Hz row of the table above.
+- For model torques on the robot use `mcdog.servo.pwm.duty_for_torque(tau, qd, gains, friction, v_dir)`,
+  the same inverse as `ServoMotorModel.duty`. Pass the **reference** velocity as `qd` (or 0 for
+  gravity compensation at rest), not the measured one: v3's `backemf` term already handles the
+  measured velocity.
 - The bandwidth of any joint loop is a few Hz. This bounds every controller below.
 
 ## 6. The controllers of the lecture on mcdog
@@ -338,14 +366,14 @@ actuators, clipped at 2.94 N m, controller rate and command delay as parameters)
 
 | controller | slides | ✔◐✘ | mode | missing measurement | what it needs |
 |---|---|---|---|---|---|
-| **Closed-form / numerical IK**, foot trajectories → joint goals | S4 p10, p39 | ✔ | position or PWM (PD on Pi) | – | done: `leg_ik`, `whole_body_ik` |
+| **Closed-form / numerical IK**, foot trajectories → joint goals | S4 p10, p39 | ✔ | position or PWM (PD on Pi) | – | done: `leg_ik`, `whole_body_ik`, the crawl gait of section 7 |
 | **Inverse differential kinematics / trajectory control** `q̇* = J⁺(ṙ* + K(r* − r))` | S4 p12-13, p45 | ✔ | position (integrate q̇* to a goal) | – | joint goals at ≥ 50 Hz. Position mode adds ~60 ms lag, so K ≲ 5/s |
 | **Multi-task kinematics, prioritized** (feet fixed > base pose > posture) | S4 p21-31 | ✔ | position | base pose (IMU + leg odometry) | `prioritized_accelerations` / `hierarchical_lsq` on velocity level |
 | **C0 joint PD / impedance** `τ = kp e + kd ė` | S6 p12 | ✔ | position: fixed by the firmware (≈ kp 3.64, P-coefficient only); PWM: free | – | PWM already does it (`pwm.py`). kp ≤ 13 (81 Hz) / 21 (250 Hz) N m/rad |
 | **C1 PD + gravity compensation** `τ = kp e + kd ė + ĝ(q)` | S6 p12 | ◐ → ✔ | PWM: `duty = d_PD + ĝ/τ_stall`. Position mode: shift the goal, `q_goal = q* + ĝ/kp_eff` | duty→torque scale (τ_stall) | identify the actuator (5.2). On the floor `ĝ` = `static_torques` (contact distribution), not `g[6:]`. Small effect: the static error is dominated by the friction band ±f/kp (±2.4-6.9° at kp 3.64), `ĝ` only moves its centre (6.2) |
 | **C2 joint inverse dynamics / computed torque** `τ = M(q̈* + kp e + kd ė) + b + g` | S6 p13 | ◐ | PWM | armature (it *is* M), τ_stall | ≈ `J_a q̈* + ĝ` because M is diagonal and b ≈ 0: an acceleration feed-forward. Bandwidth limit as C0 |
 | **C3 task-space inverse dynamics** (one foot, path 1) | S6 p14, p21 | ◐ | PWM, swing leg | as C2 | foot trajectories in swing; feedback better kept in joint space (cond J = 3) |
-| **C4 operational space** `τ = Jᵀ(Λẇ* + μ + p)` | S6 p20-21 | ◐ | PWM | as C2 | Λ is dominated by the armature (1.6-16.5 kg), so the "dynamically consistent" weighting is just the armature: no gain over C3 |
+| **C4 operational space** `τ = Jᵀ(Λẇ* + μ + p)` | S6 p20-21 | ◐ | PWM | as C2 | Λ is dominated by the armature (foot 0.4-3.5 kg), so the "dynamically consistent" weighting is just the armature: no gain over C3 |
 | **Task-space impedance** `τ = Jᵀ(K Δr − D v) + ĝ` | S6 p12, p21 | ◐ | PWM | τ_stall, friction | foot stiffness ≈ kp_joint / (lever 0.07-0.17 m)² → 500-4000 N/m at kp 13. Useful for soft touchdown (4.4) |
 | **C5 hybrid force/motion** (selection matrices) | S6 p27-28 | ✘ (◐ later) | PWM | contact force: no foot sensor, unsigned current | the standing foot force is ~4 N = 0.2 N m at the knee, inside the static friction band (0.15-0.44 N m): an open-loop force command is off by ±100 %. Needs a current-based torque estimate after the motor (the current sees the motor torque, before the gearbox friction) and a scale to check |
 | **C6/C7 null space, hierarchical tasks (dynamic level)** | S6 p14, p35-38 | ◐ | PWM | as C2 | the algebra is done; with 4 feet down the base task uses up all motion DoF (only the 6 internal forces are left) |
@@ -362,45 +390,105 @@ for understanding what the policy has to deal with.
 
 **Stand WBC** (C8, base height step −15 mm, base PD kp 100 1/s², kd 20 1/s, perfect state):
 
+Armature 0.01 (PWM fit), the MJCF joint damping compensated:
+
 | loop | delay | torque scale | joint friction | error after 1 s | tilt |
 |---|---|---|---|---|---|
-| 250 Hz | 4 ms | 1.0 | 0.0065 N m | 0.1 mm | 0.01° |
-| 81 Hz | 12 ms | 1.0 | 0.0065 | 0.1 mm | 0.01° |
-| 81 Hz | 50 ms | 1.0 | 0.0065 | 0.0 mm | 0.04° |
-| 250 Hz | 4 ms | 0.7 | 0.0065 | 1.3 mm | 0.06° |
-| 250 Hz | 4 ms | 1.3 | 0.0065 | 0.8 mm | 0.02° |
-| 250 Hz | 4 ms | 1.0 | 0.05 | 0.7 mm | 0.01° |
+| 250 Hz | 4 ms | 1.0 | 0.0065 N m | 0.3 mm | 0.02° |
+| 81 Hz | 12 ms | 1.0 | 0.0065 | 0.4 mm | 0.04° |
+| 81 Hz | 50 ms | 1.0 | 0.0065 | 1.5 mm | 0.13° |
+| 250 Hz | 4 ms | 0.7 | 0.0065 | 5.2 mm | 0.03° |
+| 250 Hz | 4 ms | 1.3 | 0.0065 | 3.1 mm | 0.34° |
+| 250 Hz | 4 ms | 1.0 | 0.05 | 3.0 mm | 0.17° |
+| 220 Hz | 5 ms | 1.0 | **0.15** | 8.7 mm | 0.24° |
+| 220 Hz | 5 ms | 1.0 | **0.30** | 13.0 mm | 0.02° |
+| 220 Hz | 5 ms | 1.0 | **0.44** | 13.0 mm | 0.02° |
 
-| 220 Hz | 5 ms | 1.0 | **0.15** | 2.0 mm | 0.04° |
-| 220 Hz | 5 ms | 1.0 | **0.30** | 3.8 mm | 0.07° |
-| 220 Hz | 5 ms | 1.0 | **0.44** | 5.4 mm | 0.10° |
-
-The slow base task (1.6 Hz) tolerates delay and ±30 % torque error, as long as base pose and
-velocity are known. The measured break-away friction leaves a static error of a few mm (the base
-PD has no integrator); friction feed-forward or an integrator on the base height would remove it. On the robot they are not measured directly: orientation and angular
-velocity come from the IMU, position and velocity from leg kinematics with the feet in contact.
+The slow base task (1.6 Hz) tolerates delay, as long as base pose and velocity are known. With
+the smaller armature a ±30 % torque error costs 3-5 mm. The WBC has no joint friction model: from
+0.15 N m friction on, the base stops 8-13 mm short of the 15 mm step (the WBC torques, 0.15-0.2 N m,
+are below the friction), so a friction feed-forward or an integrator on the base task is needed
+before it is useful on the robot. Base pose and velocity are not measured directly on the robot:
+orientation and angular velocity come from the IMU, position and velocity from leg kinematics
+with the feet in contact.
 
 **Hanging leg** (fixed base, q* = (0.3, 1.2, −0.6), start 10° below, kd 0.3, static error of LF HFE):
 
 | kp [N m/rad] | friction [N m] | PD | PD + g |
 |---|---|---|---|
-| 3.64 | 0.0065 | −1.80° | −0.10° |
+| 3.64 | 0.0065 | −1.81° | −0.11° |
 | 23.5 | 0.0065 | −0.27° | 0.00° |
-| 3.64 | 0.15 | −3.89° | −2.25° |
-| 3.64 | 0.30 | −6.01° | −4.43° |
-| 23.5 | 0.30 | −0.08° | +0.18° |
+| 3.64 | 0.15 | −3.58° | −1.97° |
+| 3.64 | 0.30 | −5.10° | −3.60° |
+| 23.5 | 0.30 | −0.29° | −0.02° |
 
 With the real friction, gravity compensation removes the gravity part (~1.6° at kp 3.64) and
 leaves the friction band ±f/kp (0.3/3.64 = ±4.7°, 0.3/23.5 = ±0.7°). At the PWM gains the effect
 of `ĝ` is a few encoder ticks (1 tick = 0.088°). What helps more on this robot: higher kp (needs
-the fast loop, 5.3) and friction feed-forward (controller v2).
+the fast loop, 5.3) and friction feed-forward (`control.pwm.friction`, on in v2, off in v3).
 
-**Standing with zero motor torque** (MuJoCo, 1 s): friction 0.0065 N m → the base drops 26 mm,
-0.15 N m → 6 mm, 0.3 N m → 0.6 mm. The gearbox carries the robot on its own.
+**Standing with zero motor torque** (MuJoCo, 1 s): friction 0.0065 N m → the base drops 23 mm,
+0.15 N m → 6 mm, 0.3 N m → 1.7 mm. The gearbox carries the robot on its own.
 
-## 7. Recommendation: what to try first, and how to test it safely
+## 7. Crawl gait
 
-### 7.1 Preconditions
+A statically stable crawl, solved only with the kinematics of section 3 (`dynamics/gait.py`).
+The base keeps its height and orientation, the feet are planned in the world frame, and every
+sample is one `whole_body_ik` call (closed-form leg IK in the base frame, S4 p10).
+
+One cycle, the legs in the order **LH → LF → RH → RF** (each swing is followed by the front leg of
+the same side, so the body moves little between them):
+
+1. **Shift.** Move the base, feet fixed, until the CoM lies inside the triangle of the other three
+   feet with `margin` (default 20 mm) to every edge. The target is the closest point on the line
+   from the current CoM to the triangle's incentre that has this margin (`com_target`); the base
+   moves by the CoM error, iterated because the CoM moves with the legs.
+2. **Swing.** That foot moves forward by `step_length` on a half circle,
+   `p(φ) = p₀ + (L/2 (1 − cos φ), 0, h sin φ)`, `h = L/2`, with `φ = π (1 − cos(π s))/2` so the
+   foot starts and lands with zero speed.
+3. After the four swings, **body**: the base moves forward by `step_length` with all four feet down.
+
+Why the shift is needed: in the stand pose the CoM is 15 mm behind the centre, almost on the
+diagonals of the support. Its distance to the tipping edge when one foot lifts:
+
+| foot in the air | LF | RF | LH | RH |
+|---|---|---|---|---|
+| CoM margin, no shift | +7.9 mm | +7.2 mm | **−7.2 mm** (tips) | **−7.9 mm** (tips) |
+
+With position control (servo position mode, the PD on the Pi, or MuJoCo's position actuators)
+the joints sag under load by `g/kp`. `goal_offsets` adds the static torque of the current support
+(`static_torques`) divided by the stiffness to the goals: the gravity compensation of S6 p12 for
+a position-controlled joint.
+
+Results in MuJoCo (`sim/mujoco/crawl_demo.py`; MJCF position actuators = the PWM-fitted actuator,
+kp 4.4, damping 0.77, armature 0.01, joint friction 0.08 N m; 2 cycles of 3 cm, 25.5 s):
+
+| variant | base moved (planned 7.6 cm incl. the final centring) | sideways | lowest base | max tilt |
+|---|---|---|---|---|
+| with goal offsets | +8.0 cm | +0.9 cm | 0.159 m | 0.8° |
+| without goal offsets | +6.0 cm | +0.9 cm | 0.154 m | 1.9° |
+| with offsets, 50 ms command delay | +7.7 cm | +0.9 cm | 0.159 m | 0.8° |
+| 4 cm steps, no offsets, 50 ms delay | +8.6 cm (planned 9.8) | +0.9 cm | 0.153 m | 2.3° |
+
+The stance feet do not slip (6.1-6.2 cm per foot for 6.0 planned). The minimal CoM margin on
+three feet is 19 mm (the swinging leg moves the CoM by ~1 mm). Joint tracking error up to 8°
+(at the swing lift-off, kp 4.4 is soft). `tests/test_gait.py` checks the plan (margin, IK, feet
+fixed in stance, half circle) and one cycle in MuJoCo with 20 ms delay.
+
+```bash
+.venv/bin/python sim/mujoco/crawl_demo.py --viewer                  # watch it
+.venv/bin/python sim/mujoco/crawl_demo.py --step 0.04 --delay 0.05  # longer steps, slower servo
+```
+
+**Not run on the robot.** Before that: replay the saved trajectory (`--save`) with the robot on
+the stand (legs in the air), then on the floor with a tether; the 50 Hz joint targets go to the
+servo bridge like the policy's `/joint_commands`. Open points: the real CoM (kitchen scale test,
+8.2 step 4), friction-induced sag beyond `g/kp` (±0.08/4.4 = ±1°), and the IMU to check that
+the base stays level.
+
+## 8. Recommendation: what to try first, and how to test it safely
+
+### 8.1 Preconditions
 
 - The PWM loop at ~250 Hz **without the 0.33 s stalls**. With the 50 ms watchdog a stall switches
   the torque off: harmless for a hanging leg, a fall when standing on torque control. Before
@@ -414,7 +502,7 @@ the fast loop, 5.3) and friction feed-forward (controller v2).
 - Every step runs in MuJoCo first (`TorqueSim` with the measured rate, delay and a ±30 % torque
   error) before it runs on the robot.
 
-### 7.2 Steps
+### 8.2 Steps
 
 1. **No new measurement: identify the PWM actuator from the existing recordings.** The bag of
    `tools/actuator_excite.py air` has q, q̇, duty and current per joint at every cycle, legs hanging
@@ -444,7 +532,7 @@ the fast loop, 5.3) and friction feed-forward (controller v2).
    impedance on the swing foot. Hybrid force control and torque-based walking only with a
    current-based torque estimate that is checked against a scale.
 
-## 8. Module overview
+## 9. Module overview
 
 | file | content |
 |---|---|
@@ -454,4 +542,6 @@ the fast loop, 5.3) and friction feed-forward (controller v2).
 | `dynamics/dynamics.py` | `eom` (M, b, g), energy, momentum, forward dynamics, contact dynamics (Λ_c, N_c, F_c), impacts, foot apparent mass |
 | `dynamics/control.py` | C0-C9, `static_torques`, `stand_wbc`, `friction_cone_ok`, `pinv_tol` (absolute tolerance like MATLAB `pinv(A, tol)`, needed for null-space projections) |
 | `dynamics/actuator.py` | `ServoMotorModel` (duty ↔ torque, back-EMF, current), loop margins, `link_torques`, `identify_pwm_actuator` |
-| `dynamics/mjsim.py` | `TorqueSim`: MuJoCo with torque actuators, controller rate and delay, fixed or floating base |
+| `dynamics/mjsim.py` | `TorqueSim`: MuJoCo with torque actuators (or the MJCF position actuators, `torque_actuators=False`), controller rate and delay, fixed or floating base |
+| `dynamics/gait.py` | kinematic crawl gait: `plan_crawl`, `support_margin`, `com_target`, `goal_offsets`, `sample` |
+| `sim/mujoco/crawl_demo.py` | the crawl gait in MuJoCo (headless or `--viewer`, `--delay`, `--save`) |

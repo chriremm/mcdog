@@ -161,7 +161,9 @@ def actuator(model, act):
 
 
 def simulate(model):
+    from mcdog.config import load_config
     from mcdog.dynamics.mjsim import TorqueSim
+    kd_mjcf = float(load_config().raw["actuator"]["damping"])
     section("closed loop in MuJoCo: stand WBC, base height step -15 mm (torque actuators)")
     q0 = stand_state(model)
     target = q0[:3] + [0.0, 0.0, -0.015]
@@ -174,7 +176,7 @@ def simulate(model):
 
         def controller(t, q, u, scale=scale):
             out = ctl.stand_wbc(model, q, u, target, np.eye(3))
-            return scale * (out["tau"] + 0.64 * u[6:])
+            return scale * (out["tau"] + kd_mjcf * u[6:])        # compensate the MJCF joint damping
         log = sim.run(controller, 2.0, log_every=5)
         z = log["q"][:, 2]
         t = log["t"]
