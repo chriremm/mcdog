@@ -61,6 +61,34 @@ class McdogFlatGaitEnvCfg(McdogFlatFastAsymEnvCfg):
 
 
 @configclass
+class McdogFlatGait2EnvCfg(McdogFlatGaitEnvCfg):
+    """Round g2: g1 trotted cleanly but shuffled (apex ~1 cm, 1.8 steps/s, air 0.2 s): the
+    speed-weighted clearance let slow feet off. Clearance now counts for every foot without
+    ground contact (one-sided minimum, so a short lift is penalised all the way), and longer
+    steps are worth more again."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        r = self.rewards
+        r.foot_clearance.params["two_sided"] = False
+        r.foot_clearance.params["target_height"] = TARGET_CLEARANCE
+        r.foot_clearance.params["sensor_cfg"] = SceneEntityCfg("contact_forces", body_names=FEET_ORDERED,
+                                                               preserve_order=True)
+        r.foot_clearance.params["asset_cfg"] = SceneEntityCfg("robot", body_names=FEET_ORDERED,
+                                                              preserve_order=True)
+        r.foot_clearance.weight = -20.0          # g1: -10 (tanh-weighted)
+        r.feet_air_time.weight = 0.5             # g1: 0.25
+
+
+@configclass
+class McdogFlatGait2EnvCfg_PLAY(McdogFlatGait2EnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+@configclass
 class McdogFlatGaitEnvCfg_PLAY(McdogFlatGaitEnvCfg):
     def __post_init__(self):
         super().__post_init__()
@@ -103,6 +131,171 @@ class McdogFlatGaitFiltEnvCfg(McdogFlatGaitEnvCfg):
 
 @configclass
 class McdogFlatGaitFiltEnvCfg_PLAY(McdogFlatGaitFiltEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+@configclass
+class McdogFlatGait2FiltEnvCfg(McdogFlatGait2EnvCfg):
+    """g2 + the same low-pass on the joint targets as Gait-Filt (g1f: no loss in the simulation)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.actions.joint_pos.filter_alpha = FILTER_ALPHA
+
+
+@configclass
+class McdogFlatGait2FiltEnvCfg_PLAY(McdogFlatGait2FiltEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+# ------------------------------------------------------------------ round g3
+APEX_WEIGHT = -4.0   # per landing and metre below the target, x dt (feet_air_time is 0.25 per landing and second)
+
+
+@configclass
+class McdogFlatGait3FiltEnvCfg(McdogFlatGaitFiltEnvCfg):
+    """Round g3: g1f (clean trot, filter) + a penalty at each touchdown for how far that swing's
+    highest point stayed below TARGET_CLEARANCE. g1/g1f shuffled at ~1 cm apex, g2 (penalty for
+    every foot in the air) stopped stepping."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_apex = RewTerm(
+            func=mcdog_rewards.swing_apex, weight=APEX_WEIGHT,
+            params={"target_height": TARGET_CLEARANCE,
+                    "sensor_cfg": SceneEntityCfg("contact_forces", body_names=FEET_ORDERED, preserve_order=True),
+                    "asset_cfg": SceneEntityCfg("robot", body_names=FEET_ORDERED, preserve_order=True)})
+
+
+@configclass
+class McdogFlatGait3FiltEnvCfg_PLAY(McdogFlatGait3FiltEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+@configclass
+class McdogFlatGait3FiltStrongEnvCfg(McdogFlatGait3FiltEnvCfg):
+    """g3 with the apex penalty twice as strong."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_apex.weight = 2 * APEX_WEIGHT
+
+
+@configclass
+class McdogFlatGait3FiltStrongEnvCfg_PLAY(McdogFlatGait3FiltStrongEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+# ------------------------------------------------------------------ round g4
+TRACK_STD_LIN, TRACK_STD_YAW = 0.1, 0.2   # fast: 0.25 / 0.3
+
+
+@configclass
+class McdogFlatGait4FiltEnvCfg(McdogFlatGait3FiltEnvCfg):
+    """Round g4: g3f with tighter velocity tracking. With std 0.25 m/s standing still on a
+    0.2 m/s command still earned 53 % of the tracking reward: g1 reached only 0.13 of 0.2 m/s,
+    g2 stopped walking at no real cost. std 0.1: standing earns 2 %, 0.07 m/s error still 61 %."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.track_lin_vel_xy_exp.params["std"] = TRACK_STD_LIN
+        self.rewards.track_ang_vel_z_exp.params["std"] = TRACK_STD_YAW
+
+
+@configclass
+class McdogFlatGait4FiltEnvCfg_PLAY(McdogFlatGait4FiltEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+# ------------------------------------------------------------------ round g5
+APEX_WEIGHT_G5 = -100.0
+
+
+@configclass
+class McdogFlatGait5FiltEnvCfg(McdogFlatGait4FiltEnvCfg):
+    """Round g5: g4f with an apex penalty that matters. Per-landing terms are scaled by dt (0.02 s):
+    -4 cost a shuffling g3f (~3 cm short, ~7 landings/s) 0.02/s against 1.8/s tracking, the apex
+    did not change. -100: ~0.4/s while shuffling, 0 at 4 cm."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_apex.weight = APEX_WEIGHT_G5
+
+
+@configclass
+class McdogFlatGait5FiltEnvCfg_PLAY(McdogFlatGait5FiltEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+@configclass
+class McdogFlatGait5FiltStrongEnvCfg(McdogFlatGait5FiltEnvCfg):
+    """g5f with apex -250 (~1/s while shuffling): brackets the weight."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_apex.weight = 2.5 * APEX_WEIGHT_G5
+
+
+@configclass
+class McdogFlatGait5FiltStrongEnvCfg_PLAY(McdogFlatGait5FiltStrongEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+# ------------------------------------------------------------------ round g6
+APEX_REWARD = 4.0   # per touchdown at >= TARGET_CLEARANCE, x dt: ~0.5/s at ~7 touchdowns/s
+
+
+@configclass
+class McdogFlatGait6FiltEnvCfg(McdogFlatGait4FiltEnvCfg):
+    """Round g6: g4f (strict tracking, filter) with the swing apex as a REWARD per touchdown,
+    min(apex, 4 cm) / 4 cm. g2 and g5 (penalties for low or any swing) stopped stepping."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_apex.weight = APEX_REWARD
+        self.rewards.swing_apex.params["positive"] = True
+
+
+@configclass
+class McdogFlatGait6FiltEnvCfg_PLAY(McdogFlatGait6FiltEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play(self)
+        _ranges(self)
+
+
+@configclass
+class McdogFlatGait6FiltStrongEnvCfg(McdogFlatGait6FiltEnvCfg):
+    """g6f with the apex reward twice as large."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_apex.weight = 2 * APEX_REWARD
+
+
+@configclass
+class McdogFlatGait6FiltStrongEnvCfg_PLAY(McdogFlatGait6FiltStrongEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _play(self)
