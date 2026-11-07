@@ -16,6 +16,11 @@ from .supply import SupplyMonitor
 
 TWO_PI = 2.0 * math.pi
 CURRENT_UNIT = 0.0065  # A per Present_Current unit
+# OPERATING_MODE 2 (PWM): a positive duty turns the shaft towards SMALLER ticks (all 12 servos,
+# measured 2026-11-07). In that mode Present_Position is the raw encoder value: raw = (position
+# in mode 0 + homing offset) mod 4096, so the offset is subtracted here.
+PWM_SIGN = -1
+MODE_POSITION, MODE_PWM = 0, 2
 
 
 class TorqueJumpError(RuntimeError):
@@ -47,6 +52,7 @@ class JointState:
     voltage: np.ndarray        # V
     temperature: np.ndarray    # degC
     stamp: float
+    current: np.ndarray | None = None  # A, MAGNITUDE (Present_Current has no sign; only with Robot.read_current)
 
     def as_dict(self) -> dict[str, float]:
         return dict(zip(self.names, self.position.tolist()))
@@ -63,6 +69,8 @@ class Robot:
         self.load_fs = float(cfg.servo.get("load_full_scale", 1000))
         self.margin = float(cfg.safety.get("soft_limit_margin", 0.0))
         self.read_errors = 0  # corrupted / missing state replies (retried), for diagnostics
+        self.pwm_offsets: dict[int, int] | None = None  # set by set_operating_mode(MODE_PWM)
+        self.read_current = False  # read_state also reads Present_Current (one longer SYNC_READ)
         # low-voltage warnings on stderr from every read_state (the ROS bridge sets this to None
         # and reports the voltage in /diagnostics instead)
         self.supply: SupplyMonitor | None = SupplyMonitor(
@@ -75,7 +83,8 @@ class Robot:
         joints = joints or self.cfg.joints
         for attempt in range(retries + 1):
             try:
-                raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, R.STATE_BLOCK_SIZE, [j.id for j in joints])
+                size = R.CURRENT_BLOCK_SIZE if self.read_current else R.STATE_BLOCK_SIZE
+                raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, size, [j.id for j in joints])
                 break
             except (ProtocolError, TimeoutError_):
                 self.read_errors += 1
@@ -83,16 +92,22 @@ class Robot:
                     raise
         n = len(joints)
         pos, vel, eff, volt, temp = (np.zeros(n) for _ in range(5))
+        cur = np.zeros(n) if self.read_current else None
         for i, j in enumerate(joints):
             d = raw[j.id]
-            pos[i] = ticks_to_rad(decode_sm(d[0:2], 15), j, self.tpr)
+            tick = decode_sm(d[0:2], 15)
+            if self.pwm_offsets is not None:  # PWM mode reports the raw encoder value
+                tick = (tick - self.pwm_offsets[j.id]) % self.tpr
+            pos[i] = ticks_to_rad(tick, j, self.tpr)
             vel[i] = j.sign * decode_sm(d[2:4], 15) * TWO_PI / self.tpr
             eff[i] = j.sign * decode_sm(d[4:6], 10) / self.load_fs * self.stall
             volt[i] = d[6] / 10.0
             temp[i] = d[7]
+            if cur is not None:
+                cur[i] = abs(decode_sm(d[13:15], 15)) * CURRENT_UNIT  # unsigned on the STS3215 (2026-11-07)
         if self.supply is not None:
             self.supply.update(volt)
-        return JointState([j.name for j in joints], pos, vel, eff, volt, temp, time.monotonic())
+        return JointState([j.name for j in joints], pos, vel, eff, volt, temp, time.monotonic(), cur)
 
     def currents(self, joints: list[JointConfig] | None = None) -> np.ndarray:
         """Motor current per joint in A (Present_Current, 6.5 mA per unit)."""
@@ -158,6 +173,35 @@ class Robot:
         ids = [self.cfg.joint(n).id for n in names] if names else self.cfg.ids
         v = int(round(1000 * min(max(fraction, 0.0), 1.0)))
         self.bus.sync_write("TORQUE_LIMIT", {i: v for i in ids})
+
+    # ------------------------------------------------------------ PWM mode
+    def set_operating_mode(self, mode: int) -> None:
+        """MODE_POSITION (the servo firmware closes the loop) or MODE_PWM (open loop duty, the
+        host runs the controller, see mcdog.servo.pwm). EEPROM: switches the torque off first and
+        only writes servos that are in another mode."""
+        ids = self.cfg.ids
+        self.bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
+        if mode == MODE_PWM:
+            self.bus.sync_write("GOAL_PWM", {i: 0 for i in ids})
+        for i in ids:
+            if self.bus.read(i, "OPERATING_MODE") != mode:
+                self.bus.write_eeprom(i, {"OPERATING_MODE": mode})
+        self.pwm_offsets = {i: self.bus.read(i, "HOMING_OFFSET") for i in ids} if mode == MODE_PWM else None
+
+    def write_duty(self, duty: Mapping[str, float]) -> None:
+        """PWM mode: motor duty per joint as a fraction -1..1 of the supply voltage, positive =
+        towards positive joint angles. One sync write."""
+        values = {}
+        for name, d in duty.items():
+            j = self.cfg.joint(name)
+            values[j.id] = int(round(PWM_SIGN * j.sign * 1000.0 * min(max(float(d), -1.0), 1.0)))
+        self.bus.sync_write("GOAL_PWM", values)
+
+    def torque_pwm(self, enable: bool) -> None:
+        """PWM mode: duty 0 first, then the torque on / off (no goal position to check)."""
+        ids = self.cfg.ids
+        self.bus.sync_write("GOAL_PWM", {i: 0 for i in ids})
+        self.bus.sync_write("TORQUE_ENABLE", {i: int(enable) for i in ids})
 
     def set_profile(self, velocity: int = 0, acceleration: int = 0, names: list[str] | None = None) -> None:
         """Servo-internal motion profile. 0/0 = as fast as possible (use for RL)."""

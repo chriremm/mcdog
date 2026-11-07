@@ -14,6 +14,9 @@ ExecStart=/home/mcdog/mcdog/tools/mcdog-robot.sh
 # ros2 launch shuts its nodes down on SIGINT (the servo bridge switches the torque off)
 KillSignal=SIGINT
 TimeoutStopSec=15
+# always (also after a crash): duty 0, torque off, position mode. In PWM mode a servo keeps
+# turning with its last duty when nobody writes (docs/sim2real.md, tools/servo_safe_off.py)
+ExecStopPost=/usr/bin/python3 /home/mcdog/mcdog/tools/servo_safe_off.py
 Restart=on-failure
 RestartSec=5
 

@@ -67,13 +67,26 @@ class VirtualServo:
         return self.mem[R.get("ID").address]
 
     def present(self) -> int:
+        if self.get("OPERATING_MODE") == 2:  # PWM mode: raw encoder value, no homing offset
+            return int(round(self.shaft)) % TICKS
         return int(round(self.shaft - self.get("HOMING_OFFSET"))) % TICKS
 
     # ------------------------------------------------------------- dynamics
     def step(self) -> None:
         now = time.monotonic()
         dt, self._t = now - self._t, now
-        if self.get("TORQUE_ENABLE") == 1 and dt > 0:
+        if self.get("TORQUE_ENABLE") == 1 and dt > 0 and self.get("OPERATING_MODE") == 2:
+            # PWM mode: duty -> no-load speed, first-order lag; positive duty = smaller ticks
+            v_goal = -self.get("GOAL_PWM") / 1000.0 * self.max_speed
+            remaining, v = min(dt, 2.0), getattr(self, "velocity", 0.0)
+            while remaining > 0:
+                h = min(remaining, 0.001)
+                v += (v_goal - v) * h / self.tau
+                self.shaft += v * h
+                remaining -= h
+            self.velocity = v
+            self.load = -self.get("GOAL_PWM")
+        elif self.get("TORQUE_ENABLE") == 1 and dt > 0:
             goal = self.get("GOAL_POSITION")
             lo, hi = self.get("MIN_POSITION_LIMIT"), self.get("MAX_POSITION_LIMIT")
             if lo or hi:

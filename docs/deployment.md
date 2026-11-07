@@ -113,6 +113,26 @@ sudo systemctl stop mcdog                                                       
 The unit expects the user `mcdog` and the repo in `/home/mcdog/mcdog`; edit it for another user.
 Stop the service before running `mcdog-servo` on the robot: two programs on one bus disturb each other.
 
+### Servo drive mode: PWM (default since 2026-11-07)
+
+`control.mode: pwm` in `config/robot.yaml`: the servos run in their PWM mode (OPERATING_MODE 2)
+and the servo bridge closes the loop on the Pi, a PD at ~250 Hz (`control.pwm`: kp, kd in N·m/rad,
+max duty, watchdog), instead of the servo firmware. The firmware loop waits ~60 ms after every
+new goal and then ramps with a fixed acceleration; without it a 20° step takes 116 ms instead of
+366 ms and the robot walks with far less twitching (measurements:
+[sim2real.md](sim2real.md#position-mode-vs-pwm-mode-measured-2026-11-07)).
+`control.mode: position` (or `ros2 launch ... drive_mode:=position`) switches back.
+
+A servo in PWM mode **keeps turning with its last duty** when nobody writes to it. Therefore:
+- every bus error writes duty 0, three in a row or no control cycle for 50 ms switch the torque off;
+- the launch ends when the servo bridge dies, and the unit runs `tools/servo_safe_off.py` as
+  `ExecStopPost` (duty 0, torque off, position mode) after every stop, also after a crash.
+  **Install the unit again after updating** (`sudo cp ... && sudo systemctl daemon-reload`);
+- the bridge leaves the servos in position mode when it ends, so `mcdog-servo` works as before.
+
+The PD gains start at the simulation's actuator model (kp 3.64, kd 0.64), so the existing
+policies work unchanged. Standing needs almost no duty: the 1:345 gear holds the weight.
+
 ## Power off
 
 Web app → Status → **Power off robot** (torque off, then `systemctl poweroff`), or

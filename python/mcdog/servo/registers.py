@@ -59,6 +59,8 @@ _REGS = [
     Register("ACCELERATION", 41, 1, unit="100 tick/s^2"),
     Register("GOAL_POSITION", 42, 2, sign_bit=15, unit="tick"),
     Register("GOAL_TIME", 44, 2, unit="ms"),
+    # same address in OPERATING_MODE 2 (PWM, open loop): motor duty 0..1000 (= 100 %), bit 10 = sign
+    Register("GOAL_PWM", 44, 2, sign_bit=10, unit="0.1 %"),
     Register("GOAL_VELOCITY", 46, 2, sign_bit=15, unit="tick/s"),
     Register("TORQUE_LIMIT", 48, 2, unit="0.1 %"),
     Register("LOCK", 55, 1),
@@ -77,6 +79,8 @@ REGISTERS: dict[str, Register] = {r.name: r for r in _REGS}
 # Block read by the servo bridge in one SYNC_READ: position .. temperature
 STATE_BLOCK_ADDRESS = 56
 STATE_BLOCK_SIZE = 8
+# the same block up to Present_Current (69..70): position .. temperature, status, moving, current
+CURRENT_BLOCK_SIZE = 15
 
 BAUD_RATES = {
     1_000_000: 0,

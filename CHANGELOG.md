@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
 - `mcdog-servo mirror [--control]`: MuJoCo model follows the real joints, or drives them.
 - Software E-STOP latched in `servo_bridge` (`~/estop`, `/estop`): web app STOP, gamepad LB + RB; release in the web app.
 - Web app: Get up button (recovery policy); `mcdog-robot.sh` loads `~/policies/recovery` at boot.
+- Servo PWM drive mode (`control.mode: pwm`, default): PD loop on the Pi at ~250 Hz in the servo
+  bridge (`mcdog.servo.pwm`), watchdog, `tools/servo_safe_off.py` as systemd `ExecStopPost`,
+  launch ends when the servo bridge dies. 3x faster joint response than the servo firmware loop.
+- `tools/gain_test.py` (servo registers, step responses, P/D grid, PWM test), `tools/stand_jitter.py`,
+  `tools/plot_gain_test.py`; figures for the website in `docs/media/`.
 
 ### Changed
 - Actuator model in `config/robot.yaml` measured on the RH leg (kp 3.64, kd 0.64, armature 0.048,

@@ -106,7 +106,20 @@ actuator:
 
 control:
   rate: 50                 # Hz, policy rate (sim: dt 0.005 s x decimation 4)
-  bus_rate: 100            # Hz, servo bridge read/write rate
+  bus_rate: 100            # Hz, servo bridge read/write rate (PWM mode: /joint_states rate)
+  # Servo drive mode (docs/sim2real.md#position-mode-vs-pwm-mode-measured-2026-11-07):
+  #   position  the servo firmware closes the loop: ~60 ms dead time, fixed acceleration ramp
+  #   pwm       the servo bridge runs a PD on the Pi and writes the motor duty: 20 deg in 116 ms
+  #             instead of 366 ms. Servos keep their last duty if nobody writes: watchdog +
+  #             tools/servo_safe_off.py (systemd ExecStopPost) are part of it.
+  mode: pwm
+  pwm:
+    rate: 250              # Hz, PD loop (the one bus manages ~235-250 Hz for 12 servos)
+    kp: 3.64               # N*m/rad   = actuator.stiffness: what the current policies were trained with
+    kd: 0.64               # N*m*s/rad = actuator.damping (the motor's back-EMF adds ~0.6 on top)
+    max_duty: 0.9          # fraction of the supply voltage (1.0 = stall torque at standstill)
+    watchdog: 0.05         # s without a control cycle while the torque is on -> torque OFF
+    read_current: true     # Present_Current with every state read (~/actuator, actuator network data)
 
 # Web remote control (mcdog-web / ros2 run mcdog_web web_node), docs/web-control.md
 web:

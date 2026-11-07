@@ -15,21 +15,44 @@ simulated servos, handy for testing the whole stack on a laptop.
 E-STOP: ``~/estop true`` switches the torque off here, at the last node before the servos,
 so it works even when policy_node hangs. It stays latched: commands and ``~/enable true``
 are refused until ``~/estop false``; after the release the torque is still off (Stand again).
+
+Drive mode (``control.mode`` in robot.yaml, or the ``mode`` parameter):
+  position  the servo firmware closes the loop on the goal position (timer at control.bus_rate)
+  pwm       the servos only apply a motor duty, this node runs a PD (mcdog.servo.pwm) in its
+            own thread at control.pwm.rate (~250 Hz) towards the latest joint_commands and
+            publishes /joint_states at control.bus_rate. A servo in PWM mode keeps its last duty
+            when nobody writes: every bus error writes duty 0, three in a row or a control cycle
+            missing for control.pwm.watchdog s switch the torque off, and shutdown (also
+            systemd ExecStopPost, tools/servo_safe_off.py) leaves the servos in position mode
+            with the torque off. Publishes the duty on ~/duty (JointState, effort = duty -1..1).
+
+            ~/actuator (std_msgs/Float64MultiArray), EVERY control cycle, for the actuator model /
+            network (record it with ros2 bag, tools/record_actuator_data.sh):
+              [t (s, monotonic), supply voltage (V, mean),
+               then per joint in config order: q_target (rad), q (rad), qd (rad/s),
+               duty (-1..1, positive = towards positive angles), motor current (A, magnitude only:
+               the servo reports no sign)]
+            The current is read in the same SYNC_READ (control.pwm.read_current, default true).
 """
 from __future__ import annotations
 
+import threading
 import time
 
+import numpy as np
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, Float64MultiArray
 from std_srvs.srv import SetBool
 
 from mcdog.config import load_config
 from mcdog.servo import Robot, ServoBus
+from mcdog.servo.pwm import PwmGains, pd_duty
+from mcdog.servo.robot import MODE_POSITION, MODE_PWM
 from mcdog.servo.temperature import TemperatureFilter
 from mcdog.servo.virtual import VirtualSerial, VirtualServo
 
@@ -46,6 +69,7 @@ class ServoBridge(Node):
         self.declare_parameter("virtual", False)
         self.declare_parameter("rate", 0.0)
         self.declare_parameter("torque_limit", 1.0)
+        self.declare_parameter("mode", "")  # position | pwm, default control.mode in robot.yaml
 
         p = lambda n: self.get_parameter(n).value  # noqa: E731
         self.cfg = load_config(p("config") or None, p("calibration") or None)
@@ -58,9 +82,17 @@ class ServoBridge(Node):
                            float(self.cfg.bus.get("timeout", 0.02)))
         self.robot = Robot(self.cfg, bus)
         self.robot.supply = None  # voltage goes to /diagnostics
+        control = self.cfg.raw["control"]
+        self.mode = (p("mode") or control.get("mode", "position")).lower()
+        if self.mode not in ("position", "pwm"):
+            raise ValueError(f"unknown drive mode {self.mode!r} (position | pwm)")
+        self.pwm = self.mode == "pwm"
+        self.robot.set_operating_mode(MODE_PWM if self.pwm else MODE_POSITION)
         self.robot.torque(False)
         self.robot.set_torque_limit(float(p("torque_limit")))
         self.robot.set_profile(0, 0)
+        self.gains = PwmGains.from_config(control, self.robot.stall)
+        self.lock = threading.Lock()  # PWM mode: the bus is used from the control thread and the services
 
         self.enabled = False
         self.estop = False
@@ -80,10 +112,31 @@ class ServoBridge(Node):
         self.create_service(SetBool, "~/estop", self.on_estop)
         self.pub_estop = self.create_publisher(Bool, "/estop", LATCHED)
         self.pub_estop.publish(Bool(data=False))
-        rate = float(p("rate")) or float(self.cfg.raw["control"]["bus_rate"])
-        self.create_timer(1.0 / rate, self.step)
+        rate = float(p("rate")) or float(control["bus_rate"])
         self.create_timer(1.0, self.publish_diagnostics)
-        self.get_logger().info(f"{len(self.cfg.joints)} servos at {rate:.0f} Hz, torque OFF")
+        if self.pwm:
+            pw = control.get("pwm", {}) or {}
+            self.pwm_rate = float(pw.get("rate", 250.0))
+            self.watchdog_s = float(pw.get("watchdog", 0.05))
+            self.publish_period = 1.0 / rate
+            self.hold: dict[str, float] = {}
+            self.last_cycle = time.monotonic()
+            self.loop_hz = 0.0
+            self.pub_duty = self.create_publisher(JointState, "~/duty", qos_profile_sensor_data)
+            self.pub_act = self.create_publisher(Float64MultiArray, "~/actuator", 50)
+            self.robot.read_current = bool(pw.get("read_current", True))
+            self.running = True
+            self.thread = threading.Thread(target=self._pwm_loop, name="pwm_loop", daemon=True)
+            self.watchdog = threading.Thread(target=self._pwm_watchdog, name="pwm_watchdog", daemon=True)
+            self.thread.start()
+            self.watchdog.start()
+            g = self.gains
+            self.get_logger().info(f"{len(self.cfg.joints)} servos in PWM mode: PD kp {g.kp} N*m/rad, kd {g.kd}, "
+                                   f"|duty| <= {g.max_duty}, loop {self.pwm_rate:.0f} Hz, joint_states "
+                                   f"{rate:.0f} Hz, torque OFF")
+        else:
+            self.create_timer(1.0 / rate, self.step)
+            self.get_logger().info(f"{len(self.cfg.joints)} servos at {rate:.0f} Hz, torque OFF")
 
     # ------------------------------------------------------------------ callbacks
     def on_enable(self, req: SetBool.Request, resp: SetBool.Response):
@@ -92,9 +145,19 @@ class ServoBridge(Node):
             self.get_logger().warn(resp.message)
             return resp
         try:
-            self.robot.torque(req.data)
-            self.enabled = req.data
-            self.targets = {}
+            if self.pwm:
+                with self.lock:
+                    if req.data:  # hold where the joints are until the first command
+                        s = self.robot.read_state(retries=2)
+                        self.hold = dict(zip(s.names, s.position.tolist()))
+                    self.targets = {}
+                    self.robot.torque_pwm(req.data)
+                    self.enabled = req.data
+                    self.last_cycle = time.monotonic()
+            else:
+                self.robot.torque(req.data)
+                self.enabled = req.data
+                self.targets = {}
             resp.success, resp.message = True, f"torque {'on' if req.data else 'off'}"
         except Exception as e:  # noqa: BLE001
             resp.success, resp.message = False, str(e)
@@ -118,7 +181,11 @@ class ServoBridge(Node):
 
     def _estop_torque_off(self) -> None:
         try:
-            self.robot.torque(False)
+            if self.pwm:
+                with self.lock:
+                    self.robot.torque_pwm(False)
+            else:
+                self.robot.torque(False)
             self.estop_torque_off = True
         except Exception as e:  # noqa: BLE001
             self.estop_torque_off = False
@@ -143,26 +210,107 @@ class ServoBridge(Node):
             self.bus_errors += 1
             self.get_logger().error(f"bus error: {e}", throttle_duration_sec=1.0)
             return
+        self._publish_state(s)
+        if self._too_hot(s):
+            self.robot.torque(False)
+            self.enabled = False
+
+    def _publish_state(self, s) -> None:
         self.last_state = s
-        self.temperature = self.temp_filter.update(s.temperature)
+        if not self.pwm:  # PWM mode: the control loop filters every cycle (_too_hot_pwm)
+            self.temperature = self.temp_filter.update(s.temperature)
         msg = JointState()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.name = s.names
         msg.position, msg.velocity, msg.effort = s.position.tolist(), s.velocity.tolist(), s.effort.tolist()
         self.pub_js.publish(msg)
 
+    def _too_hot(self, s) -> bool:
         temp = self.temperature
         if self.enabled and self.temp_filter.full and temp.max() >= self.safety["max_temperature"]:
             hot = [f"{n} {t:.0f} C" for n, t in zip(s.names, temp) if t >= self.safety["max_temperature"]]
             self.get_logger().error(f"over temperature on {hot} - torque OFF")
-            self.robot.torque(False)
+            return True
+        return False
+
+    # ------------------------------------------------------------------ PWM mode
+    def _pwm_loop(self) -> None:
+        names = [j.name for j in self.cfg.joints]
+        period = 1.0 / self.pwm_rate
+        next_pub, n_cycles, t_rate = 0.0, 0, time.monotonic()
+        while self.running:
+            t0 = time.monotonic()
+            with self.lock:
+                try:
+                    s = self.robot.read_state()
+                    duty = None
+                    q_t = s.position
+                    if self.enabled:
+                        q_t = np.array([self.robot.clamp(n, self.targets.get(n, self.hold.get(n, q)))
+                                        for n, q in zip(names, s.position)])
+                        duty = pd_duty(self.gains, q_t, s.position, s.velocity)
+                        self.robot.write_duty(dict(zip(names, duty.tolist())))
+                    self.bus_errors = 0
+                except Exception as e:  # noqa: BLE001
+                    self.bus_errors += 1
+                    self.get_logger().error(f"bus error: {e}", throttle_duration_sec=1.0)
+                    self._pwm_stop(off=self.bus_errors >= 3, why="3 bus errors in a row")
+                    time.sleep(0.002)
+                    continue
+                self.last_cycle = time.monotonic()
+                if self._too_hot_pwm(s) and self.enabled:
+                    self._pwm_stop(off=True, why="over temperature")
+            n_cycles += 1
+            cur = s.current if s.current is not None else np.zeros(len(names))
+            d_out = duty if duty is not None else np.zeros(len(names))
+            row = np.stack([q_t, s.position, s.velocity, d_out, cur], axis=1).ravel()
+            self.pub_act.publish(Float64MultiArray(data=[s.stamp, float(np.mean(s.voltage)), *row.tolist()]))
+            if t0 >= next_pub:
+                next_pub = t0 + self.publish_period
+                self._publish_state(s)
+                if duty is not None:
+                    m = JointState(name=names, effort=duty.tolist())
+                    m.header.stamp = self.get_clock().now().to_msg()
+                    self.pub_duty.publish(m)
+            if t0 - t_rate >= 5.0:
+                self.loop_hz, n_cycles, t_rate = n_cycles / (t0 - t_rate), 0, t0
+            # always give up the bus lock for a moment: the services (enable, e-stop) need it too
+            time.sleep(max(period - (time.monotonic() - t0), 0.0005))
+
+    def _too_hot_pwm(self, s) -> bool:
+        temp = self.temp_filter.update(s.temperature)
+        self.temperature = temp
+        return bool(self.temp_filter.full and temp.max() >= self.safety["max_temperature"])
+
+    def _pwm_stop(self, off: bool, why: str = "") -> None:
+        """Bus lock held. Duty 0 always (the servo would keep the last one); ``off``: torque off too."""
+        try:
+            if off:
+                self.robot.torque_pwm(False)
+            else:
+                self.robot.write_duty({j.name: 0.0 for j in self.cfg.joints})
+        except Exception:  # noqa: BLE001
+            pass
+        if off and self.enabled:
             self.enabled = False
+            self.get_logger().error(f"PWM: {why} - torque OFF")
+
+    def _pwm_watchdog(self) -> None:
+        while self.running:
+            time.sleep(self.watchdog_s / 2)
+            if self.enabled and time.monotonic() - self.last_cycle > self.watchdog_s:
+                if self.lock.acquire(timeout=0.1):
+                    try:
+                        if self.enabled and time.monotonic() - self.last_cycle > self.watchdog_s:
+                            self._pwm_stop(off=True, why=f"no control cycle for {self.watchdog_s * 1e3:.0f} ms")
+                    finally:
+                        self.lock.release()
 
     def publish_diagnostics(self):
         s, temp = self.last_state, self.temperature
         arr = DiagnosticArray()
         arr.header.stamp = self.get_clock().now().to_msg()
-        if s is None:
+        if s is None or temp is None:
             st = DiagnosticStatus(name="mcdog/servo_bus", level=DiagnosticStatus.ERROR, message="no data")
             arr.status.append(st)
         else:
@@ -179,11 +327,19 @@ class ServoBridge(Node):
                     name=f"mcdog/servo/{n}", level=level, message=msg, hardware_id=f"sts3215-id{self.cfg.joint(n).id}",
                     values=[KeyValue(key="voltage", value=f"{s.voltage[i]:.1f}"),
                             KeyValue(key="temperature", value=f"{temp[i]:.0f}"),
-                            KeyValue(key="torque_enabled", value=str(self.enabled))]))
+                            KeyValue(key="torque_enabled", value=str(self.enabled)),
+                            KeyValue(key="drive_mode", value=self.mode)]
+                    + ([KeyValue(key="pwm_loop_hz", value=f"{self.loop_hz:.0f}")] if self.pwm else [])))
         self.pub_diag.publish(arr)
 
     def shutdown(self):
+        if self.pwm:
+            self.running = False
+            self.thread.join(timeout=1.0)
         try:
+            if self.pwm:
+                self.robot.torque_pwm(False)
+                self.robot.set_operating_mode(MODE_POSITION)  # the servo tools expect position mode
             self.robot.torque(False)
             self.robot.bus.close()
         except Exception:  # noqa: BLE001
@@ -195,7 +351,7 @@ def main():
     node = ServoBridge()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.shutdown()
