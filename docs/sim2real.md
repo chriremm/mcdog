@@ -247,8 +247,13 @@ the real-time thread.
   kd, armature and joint friction. The measured Coulomb friction (break-away duty 5-15 % ≈
   0.15-0.45 N·m) is far above the model's 0.0065 N·m; model it, or the policy learns to rely on
   a joint that moves freely.
-- **Then raise kp**: kp 3.64 was fitted to make the simulation as slow as position mode. With a
-  PWM-mode fit and a policy trained against it the joints can follow the commands closely.
+- **Then raise kp, within the stability limit**: kp 3.64 was fitted to make the simulation as
+  slow as position mode. With v3 the back-EMF damping (instant) is cancelled and only the
+  delayed kd damps: at ~15 ms total delay and J 0.025-0.048 kg·m² the PD keeps 45° phase margin
+  only up to kp ≈ 6-7 N·m/rad (kp 3.64: 55°; with `backemf: 0` up to 23-30 N·m/rad;
+  `mcdog.dynamics.actuator.max_kp_for_margin`, [kinematics-dynamics.md](kinematics-dynamics.md)).
+  For more stiffness: raise kd with kp, `backemf` < 1, or a feedforward on v* - fitted and
+  trained with the same setting.
 - **Velocity**: quantized to 0.077 rad/s, then a 10 ms low-pass: add that to the observation noise.
 - **v2 features need training against them**: a policy trained with the v2 actuator (extrapolated
   targets, feedforward, friction compensation) can use them; one trained without must not get them.
