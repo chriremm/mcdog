@@ -102,8 +102,9 @@ and GND), and the 0.3 m USB-A → USB-C cable goes from a Pi USB-A port to the H
 
 Enable I2C (`dtparam=i2c_arm=on` in `/boot/firmware/config.txt`). The BNO055 uses I2C
 clock stretching, which some Raspberry Pi I2C controllers handle badly. If reads fail, try a
-lower bus speed (`dtparam=i2c_arm_baudrate=50000`). UART (PS1 high, GPIO14/15,
-`imu.interface: uart`) only works without the HAT on the header, because the HAT uses these pins.
+lower bus speed (`dtparam=i2c_arm_baudrate=50000`). **On this robot 50 kHz was not enough: the
+IMU stalls for ~0.33 s while walking** - the fix is UART on the Pi 5's UART2 (GPIO4/5, pins 7/29;
+GPIO14/15 are taken by the HAT), see [docs/imu-issue.md](../docs/imu-issue.md).
 
 ## IMU mounting
 

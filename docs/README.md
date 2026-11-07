@@ -10,5 +10,6 @@
 7. [Deployment](deployment.md): Raspberry Pi 5 + ROS 2 Jazzy
 8. [Web remote control](web-control.md): phone joysticks, emotes, video
 9. [Safety](safety.md)
+10. [IMU dropouts (open issue)](imu-issue.md): BNO055 on I2C stalls while walking, fix: UART2
 
 Hardware: [BOM](../hardware/BOM.md) · [wiring](../hardware/wiring.md) · [servo map](../hardware/servo-map.md)
