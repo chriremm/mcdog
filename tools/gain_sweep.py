@@ -181,7 +181,8 @@ def run(out: str, sets=SETS) -> None:
         spin(0.1)
     if st["mode"] != "idle":
         sys.exit(f"policy_node mode is {st['mode']!r}, expected 'idle' - not starting")
-    defaults = (3.64, 0.64)
+    pw = cfg.raw["control"].get("pwm") or {}
+    defaults = (float(pw.get("kp", 3.64)), float(pw.get("kd", 0.64)))   # restored at the end
     threading.Thread(target=saver, daemon=True).start()
     try:
         call(trig["stand"], Trigger.Request(), "stand")

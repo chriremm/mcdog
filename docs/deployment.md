@@ -141,8 +141,9 @@ Therefore:
   checks the mode and puts servos left in PWM mode back (raw ticks without the homing offset
   would make every angle wrong).
 
-The PD gains start at the simulation's actuator model (kp 3.64, kd 0.64), so the existing
-policies work unchanged. Standing needs almost no duty: the 1:345 gear holds the weight.
+The PD gains are the simulation's actuator gains: kp 4.4, kd 0.77 since 2026-11-07 (`control.pwm`
+= `actuator.stiffness/damping`; policies trained before were trained with 3.64 / 0.64, preset 1
+in the web app). Standing needs almost no duty: the 1:345 gear holds the weight.
 Since 2026-11-07 the loop also cancels the motor's back-EMF damping (`backemf: 1`, controller v3):
 the joints then act like the simulation's actuator. The feedforward options of v2 (smoother
 emotes) made walking shake with the current policies and are off

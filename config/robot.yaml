@@ -97,17 +97,23 @@ imu:
   rpy: [0.0, 0.0, 0.0]
 
 # Actuator model used in simulation. Keep it in sync with what you measure
-# with `mcdog-sysid` (docs/sim2real.md).
-# MEASURED 2026-11-01 on RH_HAA/HFE/KFE (P = 64, 12 V, leg hanging free), one model
-# fitted on all 15 recordings (rms 2.5 deg): docs/sim2real.md#measured-values-rh-leg
+# (docs/sim2real.md). Since 2026-11-07: the joint as it is in PWM mode with controller v3,
+# fitted by tools/pwm_sysid.py on the gain sweeps (12 joints x 3 gain sets, robot held in the air,
+# rms 0.3-0.4 deg, consistent across the gain sets): sysid/pwm_v3_2026-11-07.yaml,
+# docs/sim2real.md#actuator-model-for-pwm-v3-fitted-2026-11-07. In v3 the joint torque IS the PD
+# (back-EMF cancelled), so stiffness / damping are the gains set on the robot (control.pwm).
+# Until 2026-11-07 (position mode, RH leg, docs/sim2real.md#measured-values-rh-leg): stiffness 3.64,
+# damping 0.64, armature 0.048, friction 0.0065, latency 0.05 +- 0.02.
 actuator:
   sim_model: delayed_dc_motor  # dc_motor (torque-speed curve) | delayed_pd (random command delay) | delayed_dc_motor (both)
-  stiffness: 3.64          # N*m/rad  (PD gain kp in sim; was 8.0 before the measurement)
-  damping: 0.64            # N*m*s/rad (was 0.25)
-  armature: 0.048          # kg*m^2, reflected rotor inertia (gear ratio ~345; fitted 0.050 minus link ~0.002; was 0.005)
-  friction: 0.0065         # N*m, joint Coulomb friction (was 0.02)
-  latency: 0.05            # s, command -> motion, bus + servo firmware (was a 0.01 guess)
-  latency_spread: 0.02     # s, delayed_* models draw a delay in latency +- spread per episode
+  stiffness: 4.4           # N*m/rad   = control.pwm.kp (preset 2, the best on the robot; stable up to ~6)
+  damping: 0.77            # N*m*s/rad = control.pwm.kd
+  armature: 0.01           # kg*m^2: fitted 0.0002-0.02 (median 0.008-0.011), poorly determined by the
+                           # slow sweep - widen ARMATURE_SCALE (sim/.../fast_env_cfg.py) when training
+  friction: 0.08           # N*m joint Coulomb friction: fitted 0.057-0.104 on all 12 joints (was 0.0065).
+                           # It is why small motions stop ~1.5 deg short (docs/sim2real.md)
+  latency: 0.005           # s: the fit finds no delay beyond the 4.5 ms control cycle (was 0.05 for the
+  latency_spread: 0.005    #    position-mode firmware); 0-10 ms, 0-2 physics steps of 5 ms
 
 control:
   rate: 50                 # Hz, policy rate (sim: dt 0.005 s x decimation 4)
@@ -122,8 +128,8 @@ control:
     # Controller v3 (2026-11-07, docs/sim2real.md#pwm-controller-on-the-pi):
     #   duty = (kp*(q* - q) - kd*v) / stall + backemf * v/v_max     q* = newest command, held
     rate: 250              # Hz target; measured ~160 Hz (one cycle: 4 ms bus + Python)
-    kp: 3.64               # N*m/rad   = actuator.stiffness: what the current policies were trained with
-    kd: 0.64               # N*m*s/rad = actuator.damping
+    kp: 4.4                # N*m/rad   = actuator.stiffness. Policies before 2026-11-07 were trained with
+    kd: 0.77               # N*m*s/rad = actuator.damping   3.64 / 0.64; 4.4 / 0.77 (+20 %) walks best
     backemf: 1.0           # cancel the motor's back-EMF damping (stall/v_max = 0.67 N*m*s/rad, as much
                            # as kd again): the joint acts like the sim actuator. 0 = v1: ~190 ms lag
     velocity_filter: 0.01  # s, low-pass on the servo velocity (it comes in 0.077 rad/s steps)
@@ -143,8 +149,8 @@ control:
     # live (parameters pwm_kp / pwm_kd / pwm_backemf). Trained: kp 3.64 / kd 0.64, +-20 %.
     # Gain sweep in the air 2026-11-07: 1-3 stable, 4 starts a limit cycle (docs/sim2real.md)
     presets:
-      - {name: "1 default (trained)", kp: 3.64, kd: 0.64, backemf: 1.0}
-      - {name: "2 +20 % (training edge)", kp: 4.4, kd: 0.77, backemf: 1.0}
+      - {name: "1 old training (3.64)", kp: 3.64, kd: 0.64, backemf: 1.0}
+      - {name: "2 default, training from 2026-11-07", kp: 4.4, kd: 0.77, backemf: 1.0}
       - {name: "3", kp: 5.5, kd: 1.0, backemf: 1.0}
       - {name: "4 oscillates in the air (HAA 8-9 Hz)", kp: 7.0, kd: 1.3, backemf: 1.0}
       - {name: "5 unstable, not tested", kp: 9.0, kd: 1.6, backemf: 1.0}

@@ -274,25 +274,75 @@ emote, diagonal leg pairs in opposite directions. The gains change live (servo_b
   walking. What helps is the friction in the simulation (and/or a friction compensation in the
   controller trained with it), not more kp.
 
-### Adapting the simulation and retraining
+### Actuator model for PWM v3 (fitted 2026-11-07)
 
-- **Delay**: the actuator's 30-70 ms command delay models the position-mode firmware (~60 ms dead
-  time). In PWM mode the delay is one control cycle plus the bus: ~5-9 ms. Train with ~5-15 ms.
-- **Re-identify in PWM mode with v3** (`mcdog-sysid`, procedure above, `control.mode: pwm`): kp,
-  kd, armature and joint friction. The measured Coulomb friction (break-away duty 5-15 % ≈
-  0.15-0.45 N·m) is far above the model's 0.0065 N·m; model it, or the policy learns to rely on
-  a joint that moves freely.
-- **Model the friction first** (gain sweep above): it limits small motions, not kp.
-- **Then raise kp, within the stability limit**: kp 3.64 was fitted to make the simulation as
-  slow as position mode. With v3 the back-EMF damping (instant) is cancelled and only the
-  delayed kd damps: at ~15 ms total delay and J 0.025-0.048 kg·m² the PD keeps 45° phase margin
-  only up to kp ≈ 6-7 N·m/rad (kp 3.64: 55°; with `backemf: 0` up to 23-30 N·m/rad;
-  `mcdog.dynamics.actuator.max_kp_for_margin`, [kinematics-dynamics.md](kinematics-dynamics.md)).
-  For more stiffness: raise kd with kp, `backemf` < 1, or a feedforward on v* - fitted and
-  trained with the same setting.
-- **Velocity**: quantized to 0.077 rad/s, then a 10 ms low-pass: add that to the observation noise.
-- **v2 features need training against them**: a policy trained with the v2 actuator (extrapolated
-  targets, feedforward, friction compensation) can use them; one trained without must not get them.
+`tools/pwm_sysid.py fit` on the gain sweeps (`logs/tuning/hw_2026-11-07/pwm_v3/sweep{3,4}.npz`,
+local copies of `~/act_tests/` on the robot): every joint and gain set (3.64/0.64, 4.4/0.77,
+5.5/1.0) as one recording of chirp + steps, command = the target the servo bridge used, the
+gravity offset of the lifted leg removed. Model: `mcdog.sysid.ServoModel`, the structure of Isaac
+Lab's `delayed_dc_motor`, with kp / kd **fixed to the gains that were set** (in v3 the joint
+torque is that PD) and inertia, Coulomb friction, viscous damping, delay free. Full result per
+joint: `sysid/pwm_v3_2026-11-07.yaml`.
+
+| joint type | friction (N·m) | inertia (kg·m²) | viscous | delay | rms |
+|---|---|---|---|---|---|
+| HAA | 0.069 (0.057-0.08) | 0.008 (0.0002-0.012) | 0 | 0 | 0.37° |
+| HFE | 0.067 (0.057-0.077) | 0.007 (0.0002-0.012) | 0 | 0 | 0.35° |
+| KFE | 0.078 (0.061-0.104) | 0.011 (0.0002-0.021) | 0 | 0 | 0.34° |
+
+- **Friction is the robust result**: 0.06-0.10 N·m on all 12 joints and all gain sets, 10× the
+  old model (0.0065). It explains the gain sweep: at kp 3.64 a 1.5° error gives 0.095 N·m, just
+  the friction - the joint stops there.
+- **The model carries over between gain sets**: a fit at one set predicts the others within
+  0.24-0.41° rms. Freeing kp and kd as well lowers the rms only to 0.20-0.33° and trades kp
+  against friction (kp 6-17 with friction 0.2-0.5): the data cannot separate them, the set gains
+  are the physically right choice.
+- **Inertia is poorly determined** (the sweep is slow, ≤ 4 Hz, friction dominates): 0.0002-0.02.
+  Train with 0.01 and a wide spread (0.5-2 ×).
+- **No delay** beyond the control cycle shows up: the joint reacts to the target within the
+  4.5 ms cycle. The policy's command reaches the bridge over ROS in ~1-2 ms more. Train with 0-10 ms.
+- Not in the model: gear backlash (part of what the Coulomb friction stands for), the velocity
+  quantisation (0.077 rad/s) and the duty limit 0.9 (the envelope uses stall 2.94 N·m; the fit
+  used 0.9 × 2.94).
+
+### Retraining for PWM v3: what is set, how to start
+
+Already in the repo (2026-11-07), nothing to edit by hand:
+
+| | before | now | where |
+|---|---|---|---|
+| kp / kd in training (randomised 0.8-1.2 ×) | 3.64 / 0.64 | **4.4 / 0.77** (3.5-5.3 / 0.6-0.9) | `robot.yaml` `actuator.stiffness/damping` |
+| joint Coulomb friction (0.5-2 ×) | 0.0065 N·m | **0.08 N·m** (0.04-0.16) | `actuator.friction` |
+| armature | 0.048 (0.8-1.2 ×) | **0.01 (0.5-2 ×)** | `actuator.armature`, `ARMATURE_SCALE` |
+| command delay | 30-70 ms | **0-10 ms** | `actuator.latency`, `latency_spread` |
+| gains on the robot | 3.64 / 0.64 | **4.4 / 0.77** = the training centre | `control.pwm.kp/kd` |
+
+Start (Isaac Lab machine, repo up to date): the task of the policy in use (`g4f_asym` =
+`Mcdog-Velocity-Flat-Gait4-Filt-v0`, the asymmetric-critic variant), fresh, not resumed - the
+actuator changed:
+
+```bash
+python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-Gait4-Filt-v0 --headless
+python sim/isaaclab/scripts/play.py --task Mcdog-Velocity-Flat-Gait4-Filt-Play-v0   # check, export
+```
+
+Do not train above kp ≈ 5.5 on the robot side: kp 7 / kd 1.3 starts a limit cycle (gain sweep);
+with the 0.8-1.2 × randomisation the centre 4.4 stays below.
+
+Check before the robot:
+- `deploy.yaml` → `stiffness: 4.4`; the robot's `control.pwm.kp` must be the same (today the
+  robot does not compare them: check by hand).
+- `play.py`: calm joints, no fast stepping. **Watch the step rate**: with no command delay an
+  earlier run learned to step at up to 6.8 Hz per foot, which the servos cannot follow (comment
+  in `fast_env_cfg.py`). If it does: `latency` 0.01 ± 0.005, or a stronger action-rate / gait
+  reward.
+- On the robot with the web app test settings, recording on: preset 2, forward / backward /
+  held in the air, then preset 3.
+
+Still open (for later rounds): the velocity quantisation in the joint-velocity observation noise,
+gear backlash as its own model term, the v2 features (friction compensation, feedforward) -
+only together with training against them, a check of the joint friction units in Isaac Lab with
+`sysid_replay.py` (PhysX joint friction vs. the N·m of the fit).
 
 ## Deployment checklist
 
@@ -333,10 +383,10 @@ make sure it lies inside the range:
 |---|---|---|
 | foot / body friction | static 0.3-1.3, dynamic 0.6-0.9 × static | `fast_env_cfg.py` `STATIC_FRICTION` |
 | motor strength (stall torque, torque limit, no-load speed) | 0.8-1.1 per robot and episode (battery 10-12.6 V, servo spread) | `MOTOR_STRENGTH` |
-| servo gains kp / kd | 0.8-1.2 × measured | `actuator_gains` |
-| command delay | 30-70 ms (measured 50 ± 20) | `robot.yaml` `actuator.latency*` |
+| servo gains kp / kd | 0.8-1.2 × robot.yaml (4.4 / 0.77 since 2026-11-07) | `actuator_gains` |
+| command delay | 0-10 ms (PWM v3; position mode was 30-70 ms) | `robot.yaml` `actuator.latency*` |
 | calibration error per joint | ±2° per episode, in the action and the observation | `CAL_OFFSET` |
-| joint friction / armature | 0.5-2 × / 0.8-1.2 × measured | `JOINT_FRICTION_SCALE`, `ARMATURE_SCALE` |
+| joint friction / armature | 0.5-2 × / 0.5-2 × robot.yaml (0.08 N·m / 0.01 kg·m²) | `JOINT_FRICTION_SCALE`, `ARMATURE_SCALE` |
 | base mass / CoM | -0.1..+0.3 kg, ±1 cm | `rough_env_cfg.py` |
 | leg link masses / CoMs | ±15 %, ±5 mm | `rough_env_cfg.py` |
 | joint / IMU reading delay | 0-20 ms | `MAX_OBS_DELAY` |

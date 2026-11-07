@@ -4,8 +4,8 @@
   <option timestep="0.002" integrator="implicitfast" />
   <default>
     <default class="mcdog">
-      <joint damping="0.64" armature="0.048" frictionloss="0.0065" />
-      <position kp="3.64" forcerange="-2.94 2.94" />
+      <joint damping="0.77" armature="0.01" frictionloss="0.08" />
+      <position kp="4.4" forcerange="-2.94 2.94" />
       <default class="visual">
         <geom type="mesh" contype="0" conaffinity="0" group="2" density="0" rgba="0.75 0.75 0.78 1" />
       </default>

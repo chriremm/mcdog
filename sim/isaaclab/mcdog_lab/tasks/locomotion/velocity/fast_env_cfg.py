@@ -56,8 +56,8 @@ DYNAMIC_RATIO = (0.6, 0.9)    # dynamic = static * this (kept <= static)
 # (12.6 V full ... 10 V cut-off, rated at 12 V: 0.83 ... 1.05) plus ~5 % servo spread
 MOTOR_STRENGTH = (0.8, 1.1)
 CAL_OFFSET = math.radians(2.0)  # rad, hand calibration error per joint (+-), per episode (measured max +-2 deg)
-JOINT_FRICTION_SCALE = (0.5, 2.0)  # joint Coulomb friction (measured on one leg only, robot.yaml)
-ARMATURE_SCALE = (0.8, 1.2)        # reflected rotor inertia
+JOINT_FRICTION_SCALE = (0.5, 2.0)  # joint Coulomb friction (robot.yaml; PWM v3 fit 0.057-0.104 on 12 joints)
+ARMATURE_SCALE = (0.5, 2.0)        # reflected rotor inertia: the PWM v3 fit leaves it uncertain (was 0.8-1.2)
 
 MAX_FORWARD_VEL = 1.0  # m/s, upper end of the curriculum; the servo speed limit will stop it earlier
 HISTORY = 5            # policy steps (0.1 s) in the observation-history variant

@@ -66,7 +66,7 @@ from mcdog.servo.temperature import TemperatureFilter
 from mcdog.servo.virtual import VirtualSerial, VirtualServo
 
 # live-tunable PWM gains (ROS parameter: (PwmGains field, lowest, highest)); the limits keep a
-# typo from making the joints unstable: v3 is stable up to kp ~7-9 at kd 0.64 (docs/sim2real.md)
+# typo from making the joints unstable. v3 measured: kp 7 / kd 1.3 oscillates, kp <= 5.5 (docs/sim2real.md)
 GAIN_PARAMS = {"pwm_kp": ("kp", 0.5, 12.0), "pwm_kd": ("kd", 0.0, 2.5), "pwm_backemf": ("backemf", 0.0, 1.0)}
 
 # late subscribers (web app, policy_node restarted) get the current e-stop state at once

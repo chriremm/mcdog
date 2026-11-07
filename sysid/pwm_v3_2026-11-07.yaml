@@ -1,0 +1,728 @@
+sets:
+- - 3.64
+  - 0.64
+- - 4.4
+  - 0.77
+- - 5.5
+  - 1.0
+joints:
+  LF_HAA:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0094
+        friction: 0.0638
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.37
+      cross_rms_deg:
+        4.4/0.77: 0.39
+        5.5/1.0: 0.32
+      free_gains:
+        kp: 6.6842
+        kd: 0.4507
+        inertia: 0.0197
+        friction: 0.2107
+        viscous: 0.0587
+        delay: 0.0046
+      free_rms_deg: 0.28
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0074
+        friction: 0.0748
+        viscous: 0.0004
+        delay: 0.0001
+      rms_deg: 0.39
+      cross_rms_deg:
+        3.64/0.64: 0.38
+        5.5/1.0: 0.33
+      free_gains:
+        kp: 12.6979
+        kd: 1.0034
+        inertia: 0.0364
+        friction: 0.385
+        viscous: 0.0198
+        delay: 0.0001
+      free_rms_deg: 0.31
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0015
+        friction: 0.062
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.32
+      cross_rms_deg:
+        3.64/0.64: 0.38
+        4.4/0.77: 0.4
+      free_gains:
+        kp: 12.9851
+        kd: 1.1997
+        inertia: 0.0056
+        friction: 0.2979
+        viscous: 0.0465
+        delay: 0.0078
+      free_rms_deg: 0.26
+  LF_HFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0122
+        friction: 0.066
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.46
+      cross_rms_deg:
+        4.4/0.77: 0.4
+        5.5/1.0: 0.35
+      free_gains:
+        kp: 12.3639
+        kd: 0.8532
+        inertia: 0.0491
+        friction: 0.4117
+        viscous: 0.0164
+        delay: 0.0003
+      free_rms_deg: 0.36
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0077
+        friction: 0.0752
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.4
+      cross_rms_deg:
+        3.64/0.64: 0.46
+        5.5/1.0: 0.35
+      free_gains:
+        kp: 8.269
+        kd: 0.6506
+        inertia: 0.0186
+        friction: 0.2354
+        viscous: 0.0464
+        delay: 0.005
+      free_rms_deg: 0.32
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0679
+        viscous: 0.0018
+        delay: 0.0001
+      rms_deg: 0.35
+      cross_rms_deg:
+        3.64/0.64: 0.47
+        4.4/0.77: 0.4
+      free_gains:
+        kp: 17.7876
+        kd: 1.5074
+        inertia: 0.004
+        friction: 0.4432
+        viscous: 0.0301
+        delay: 0.0104
+      free_rms_deg: 0.28
+  LF_KFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0116
+        friction: 0.0701
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.4
+      cross_rms_deg:
+        4.4/0.77: 0.41
+        5.5/1.0: 0.36
+      free_gains:
+        kp: 6.9665
+        kd: 0.3818
+        inertia: 0.0272
+        friction: 0.233
+        viscous: 0.1241
+        delay: 0.0001
+      free_rms_deg: 0.3
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0214
+        friction: 0.0955
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.38
+      cross_rms_deg:
+        3.64/0.64: 0.45
+        5.5/1.0: 0.36
+      free_gains:
+        kp: 7.4585
+        kd: 0.3455
+        inertia: 0.0406
+        friction: 0.2528
+        viscous: 0.2858
+        delay: 0.0001
+      free_rms_deg: 0.32
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0016
+        friction: 0.0839
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.35
+      cross_rms_deg:
+        3.64/0.64: 0.42
+        4.4/0.77: 0.4
+      free_gains:
+        kp: 9.8065
+        kd: 0.7696
+        inertia: 0.011
+        friction: 0.2681
+        viscous: 0.0729
+        delay: 0.0047
+      free_rms_deg: 0.26
+  RF_HAA:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.011
+        friction: 0.0659
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.39
+      cross_rms_deg:
+        4.4/0.77: 0.37
+        5.5/1.0: 0.29
+      free_gains:
+        kp: 8.3397
+        kd: 0.6128
+        inertia: 0.0315
+        friction: 0.2739
+        viscous: 0.0042
+        delay: 0.0001
+      free_rms_deg: 0.3
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0072
+        friction: 0.0664
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.37
+      cross_rms_deg:
+        3.64/0.64: 0.4
+        5.5/1.0: 0.29
+      free_gains:
+        kp: 8.3486
+        kd: 0.6397
+        inertia: 0.0186
+        friction: 0.2295
+        viscous: 0.0528
+        delay: 0.005
+      free_rms_deg: 0.28
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0709
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.28
+      cross_rms_deg:
+        3.64/0.64: 0.41
+        4.4/0.77: 0.38
+      free_gains:
+        kp: 8.426
+        kd: 0.656
+        inertia: 0.0027
+        friction: 0.2017
+        viscous: 0.1399
+        delay: 0.0068
+      free_rms_deg: 0.21
+  RF_HFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0121
+        friction: 0.0642
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.43
+      cross_rms_deg:
+        4.4/0.77: 0.37
+        5.5/1.0: 0.31
+      free_gains:
+        kp: 7.0474
+        kd: 0.3527
+        inertia: 0.0283
+        friction: 0.2294
+        viscous: 0.143
+        delay: 0.0001
+      free_rms_deg: 0.32
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0071
+        friction: 0.0616
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.37
+      cross_rms_deg:
+        3.64/0.64: 0.43
+        5.5/1.0: 0.3
+      free_gains:
+        kp: 6.5539
+        kd: 0.4648
+        inertia: 0.0148
+        friction: 0.1807
+        viscous: 0.066
+        delay: 0.005
+      free_rms_deg: 0.28
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0572
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.3
+      cross_rms_deg:
+        3.64/0.64: 0.44
+        4.4/0.77: 0.37
+      free_gains:
+        kp: 16.5912
+        kd: 1.5715
+        inertia: 0.0058
+        friction: 0.363
+        viscous: 0.0377
+        delay: 0.0071
+      free_rms_deg: 0.23
+  RF_KFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.013
+        friction: 0.0634
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.44
+      cross_rms_deg:
+        4.4/0.77: 0.34
+        5.5/1.0: 0.35
+      free_gains:
+        kp: 11.8058
+        kd: 0.1921
+        inertia: 0.05
+        friction: 0.3832
+        viscous: 0.6728
+        delay: 0.0004
+      free_rms_deg: 0.35
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.007
+        friction: 0.061
+        viscous: 0.0002
+        delay: 0.0001
+      rms_deg: 0.33
+      cross_rms_deg:
+        3.64/0.64: 0.45
+        5.5/1.0: 0.34
+      free_gains:
+        kp: 21.1976
+        kd: 1.9211
+        inertia: 0.05
+        friction: 0.5551
+        viscous: 0.0064
+        delay: 0.002
+      free_rms_deg: 0.26
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0643
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.34
+      cross_rms_deg:
+        3.64/0.64: 0.46
+        4.4/0.77: 0.34
+      free_gains:
+        kp: 12.6797
+        kd: 1.1343
+        inertia: 0.0066
+        friction: 0.3016
+        viscous: 0.0474
+        delay: 0.0074
+      free_rms_deg: 0.28
+  LH_HAA:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0123
+        friction: 0.0615
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.39
+      cross_rms_deg:
+        4.4/0.77: 0.39
+        5.5/1.0: 0.28
+      free_gains:
+        kp: 4.9291
+        kd: 0.1593
+        inertia: 0.0203
+        friction: 0.1552
+        viscous: 0.2247
+        delay: 0.0001
+      free_rms_deg: 0.3
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0108
+        friction: 0.0791
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.37
+      cross_rms_deg:
+        3.64/0.64: 0.42
+        5.5/1.0: 0.29
+      free_gains:
+        kp: 9.6824
+        kd: 0.6958
+        inertia: 0.0177
+        friction: 0.2838
+        viscous: 0.0828
+        delay: 0.0052
+      free_rms_deg: 0.29
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0593
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.27
+      cross_rms_deg:
+        3.64/0.64: 0.41
+        4.4/0.77: 0.39
+      free_gains:
+        kp: 15.3779
+        kd: 1.6018
+        inertia: 0.0122
+        friction: 0.3268
+        viscous: 0.0339
+        delay: 0.0033
+      free_rms_deg: 0.21
+  LH_HFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0106
+        friction: 0.0621
+        viscous: 0.0
+        delay: 0.0002
+      rms_deg: 0.34
+      cross_rms_deg:
+        4.4/0.77: 0.36
+        5.5/1.0: 0.36
+      free_gains:
+        kp: 13.4348
+        kd: 1.1848
+        inertia: 0.05
+        friction: 0.3886
+        viscous: 0.0069
+        delay: 0.0002
+      free_rms_deg: 0.26
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.005
+        friction: 0.0676
+        viscous: 0.0001
+        delay: 0.0001
+      rms_deg: 0.35
+      cross_rms_deg:
+        3.64/0.64: 0.35
+        5.5/1.0: 0.35
+      free_gains:
+        kp: 7.7672
+        kd: 0.6261
+        inertia: 0.014
+        friction: 0.2117
+        viscous: 0.0531
+        delay: 0.005
+      free_rms_deg: 0.28
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0643
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.35
+      cross_rms_deg:
+        3.64/0.64: 0.35
+        4.4/0.77: 0.35
+      free_gains:
+        kp: 17.5391
+        kd: 1.5996
+        inertia: 0.0079
+        friction: 0.4102
+        viscous: 0.0347
+        delay: 0.0068
+      free_rms_deg: 0.28
+  LH_KFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0175
+        friction: 0.0776
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.36
+      cross_rms_deg:
+        4.4/0.77: 0.3
+        5.5/1.0: 0.25
+      free_gains:
+        kp: 8.7279
+        kd: 0.7824
+        inertia: 0.0476
+        friction: 0.2874
+        viscous: 0.0169
+        delay: 0.0001
+      free_rms_deg: 0.32
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0115
+        friction: 0.0793
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.29
+      cross_rms_deg:
+        3.64/0.64: 0.37
+        5.5/1.0: 0.24
+      free_gains:
+        kp: 7.7171
+        kd: 0.6908
+        inertia: 0.0208
+        friction: 0.2181
+        viscous: 0.0618
+        delay: 0.0052
+      free_rms_deg: 0.24
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.003
+        friction: 0.0756
+        viscous: 0.0005
+        delay: 0.0001
+      rms_deg: 0.23
+      cross_rms_deg:
+        3.64/0.64: 0.38
+        4.4/0.77: 0.3
+      free_gains:
+        kp: 11.6971
+        kd: 1.3825
+        inertia: 0.0102
+        friction: 0.2549
+        viscous: 0.0385
+        delay: 0.0031
+      free_rms_deg: 0.2
+  RH_HAA:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0133
+        friction: 0.0743
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.36
+      cross_rms_deg:
+        4.4/0.77: 0.38
+        5.5/1.0: 0.36
+      free_gains:
+        kp: 5.5524
+        kd: 0.3329
+        inertia: 0.0173
+        friction: 0.1891
+        viscous: 0.0684
+        delay: 0.01
+      free_rms_deg: 0.27
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0108
+        friction: 0.0727
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.38
+      cross_rms_deg:
+        3.64/0.64: 0.36
+        5.5/1.0: 0.36
+      free_gains:
+        kp: 13.8336
+        kd: 0.94
+        inertia: 0.0438
+        friction: 0.4108
+        viscous: 0.2062
+        delay: 0.0001
+      free_rms_deg: 0.3
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0035
+        friction: 0.0844
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.36
+      cross_rms_deg:
+        3.64/0.64: 0.37
+        4.4/0.77: 0.39
+      free_gains:
+        kp: 7.2976
+        kd: 0.5456
+        inertia: 0.0059
+        friction: 0.1958
+        viscous: 0.1045
+        delay: 0.0077
+      free_rms_deg: 0.29
+  RH_HFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0112
+        friction: 0.0699
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.35
+      cross_rms_deg:
+        4.4/0.77: 0.41
+        5.5/1.0: 0.35
+      free_gains:
+        kp: 9.3402
+        kd: 0.7093
+        inertia: 0.0301
+        friction: 0.3044
+        viscous: 0.0243
+        delay: 0.0047
+      free_rms_deg: 0.27
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0084
+        friction: 0.077
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.41
+      cross_rms_deg:
+        3.64/0.64: 0.35
+        5.5/1.0: 0.35
+      free_gains:
+        kp: 17.262
+        kd: 1.3604
+        inertia: 0.0499
+        friction: 0.5234
+        viscous: 0.0299
+        delay: 0.0006
+      free_rms_deg: 0.33
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0002
+        friction: 0.0766
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.35
+      cross_rms_deg:
+        3.64/0.64: 0.36
+        4.4/0.77: 0.41
+      free_gains:
+        kp: 11.7152
+        kd: 0.8555
+        inertia: 0.0052
+        friction: 0.3054
+        viscous: 0.1496
+        delay: 0.0074
+      free_rms_deg: 0.27
+  RH_KFE:
+    3.64/0.64:
+      fixed_gains:
+        inertia: 0.0155
+        friction: 0.0897
+        viscous: 0.0001
+        delay: 0.0002
+      rms_deg: 0.32
+      cross_rms_deg:
+        4.4/0.77: 0.36
+        5.5/1.0: 0.34
+      free_gains:
+        kp: 6.8581
+        kd: 0.4429
+        inertia: 0.028
+        friction: 0.2582
+        viscous: 0.0558
+        delay: 0.0044
+      free_rms_deg: 0.24
+    4.4/0.77:
+      fixed_gains:
+        inertia: 0.0108
+        friction: 0.0944
+        viscous: 0.0001
+        delay: 0.0001
+      rms_deg: 0.36
+      cross_rms_deg:
+        3.64/0.64: 0.32
+        5.5/1.0: 0.33
+      free_gains:
+        kp: 5.7162
+        kd: 0.3253
+        inertia: 0.009
+        friction: 0.189
+        viscous: 0.0953
+        delay: 0.0149
+      free_rms_deg: 0.3
+    5.5/1.0:
+      fixed_gains:
+        inertia: 0.0047
+        friction: 0.1041
+        viscous: 0.0
+        delay: 0.0001
+      rms_deg: 0.33
+      cross_rms_deg:
+        3.64/0.64: 0.35
+        4.4/0.77: 0.37
+      free_gains:
+        kp: 9.646
+        kd: 0.7002
+        inertia: 0.0046
+        friction: 0.2898
+        viscous: 0.0615
+        delay: 0.0119
+      free_rms_deg: 0.25
+types:
+  HAA:
+    inertia: 0.0084
+    friction: 0.0687
+    viscous: 0.0
+    delay: 0.0001
+    inertia_range:
+    - 0.0002
+    - 0.0133
+    friction_range:
+    - 0.0593
+    - 0.0844
+    viscous_range:
+    - 0.0
+    - 0.0004
+    delay_range:
+    - 0.0001
+    - 0.0001
+    rms_deg_median: 0.37
+  HFE:
+    inertia: 0.0074
+    friction: 0.0668
+    viscous: 0.0
+    delay: 0.0001
+    inertia_range:
+    - 0.0002
+    - 0.0122
+    friction_range:
+    - 0.0572
+    - 0.077
+    viscous_range:
+    - 0.0
+    - 0.0018
+    delay_range:
+    - 0.0001
+    - 0.0002
+    rms_deg_median: 0.35
+  KFE:
+    inertia: 0.0112
+    friction: 0.0784
+    viscous: 0.0
+    delay: 0.0001
+    inertia_range:
+    - 0.0002
+    - 0.0214
+    friction_range:
+    - 0.061
+    - 0.1041
+    viscous_range:
+    - 0.0
+    - 0.0005
+    delay_range:
+    - 0.0001
+    - 0.0002
+    rms_deg_median: 0.34
+all:
+  inertia: 0.008
+  friction: 0.07
+  viscous: 0.0
+  delay: 0.0001
