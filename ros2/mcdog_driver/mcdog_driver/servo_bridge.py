@@ -131,7 +131,9 @@ class ServoBridge(Node):
             self.braked = False
             names = [j.name for j in self.cfg.joints]
             self.ctrl = PwmController(self.gains, names)
-            self.tfilter = TargetFilter(len(names), 1.0 / float(control.get("rate", 50)))
+            pc = control.get("pwm") or {}
+            self.tfilter = TargetFilter(len(names), 1.0 / float(control.get("rate", 50)),
+                                        extrapolate=bool(pc.get("extrapolate", False)))
             self.cmd_lock = threading.Lock()   # joint_commands (executor thread) vs control thread
             self.publish_period = 1.0 / rate
             self.hold: dict[str, float] = {}
@@ -147,7 +149,8 @@ class ServoBridge(Node):
             self.watchdog.start()
             g = self.gains
             self.get_logger().info(f"{len(self.cfg.joints)} servos in PWM mode: PD kp {g.kp} N*m/rad, kd {g.kd}, "
-                                   f"ff_velocity {g.ff_velocity}, friction {g.friction}, deadband "
+                                   f"ff_velocity {g.ff_velocity}, backemf {g.backemf}, friction {g.friction}, "
+                                   f"extrapolate {self.tfilter.extrapolate}, deadband "
                                    f"{g.deadband} rad, |duty| <= {g.max_duty}, loop {self.pwm_rate:.0f} Hz, "
                                    f"joint_states {rate:.0f} Hz, torque OFF")
         else:

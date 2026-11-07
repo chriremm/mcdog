@@ -99,17 +99,28 @@ def record(out: str, seconds: float) -> None:
     n.create_subscription(JointState, "joint_commands", lambda m: cmds.append([time.time(), *m.position]),
                           qos_profile_sensor_data)
     n.create_subscription(String, "policy_node/mode", lambda m: events.append([time.time(), m.data]), 10)
-    t1 = time.time() + seconds
+    path = Path(out).expanduser().with_suffix(".npz")
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def save():
+        np.savez(path, act=np.array(rows), cmd=np.array(cmds) if cmds else np.zeros((0, 13)),
+                 events=np.array(events, dtype=object))
+
+    # Ctrl-C / SIGINT / SIGTERM end the recording and keep the data: rclpy turns SIGINT into an
+    # ExternalShutdownException, not a KeyboardInterrupt (lost a walk test that way, 2026-11-07)
+    t1, t_save = time.time() + seconds, time.time() + 30.0
     try:
         while time.time() < t1:
             rclpy.spin_once(n, timeout_sec=0.005)
-    except KeyboardInterrupt:
-        pass
-    path = Path(out).expanduser().with_suffix(".npz")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(path, act=np.array(rows), cmd=np.array(cmds) if cmds else np.zeros((0, 13)),
-             events=np.array(events, dtype=object))
-    print(f"{path}: {len(rows)} control cycles, {len(cmds)} commands, modes {[e[1] for e in events]}")
+            if time.time() > t_save:      # also save every 30 s: a kill -9 loses at most that
+                save()
+                t_save = time.time() + 30.0
+    except (KeyboardInterrupt, Exception) as e:   # noqa: BLE001 - whatever ends it, keep the data
+        print(f"recording ended: {type(e).__name__}")
+    finally:
+        save()
+    modes = [e[1] for i, e in enumerate(events) if i == 0 or e[1] != events[i - 1][1]]
+    print(f"{path}: {len(rows)} control cycles, {len(cmds)} commands, modes {modes}")
 
 
 # ------------------------------------------------------------------------------- analysis

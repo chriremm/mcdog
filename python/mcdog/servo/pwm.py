@@ -9,20 +9,22 @@ Motor model (DC motor through the 1:345 gear, as in the simulation's DCMotor):
     tau = stall * (duty - qd / v_max)          duty 1.0 = full supply voltage
 so a duty for a wanted torque at a speed is   duty = tau / stall + qd / v_max  (+ friction).
 
-Control law (v2, 2026-11-07), per joint:
-    q*, v*   target and target velocity: the 50 Hz joint_commands extrapolated with the velocity
-             of the last two commands (TargetFilter), so the PD does not see a 50 Hz staircase
-    e        q* - q with a small deadband (backlash: no hunting around the target)
+Control law, per joint (v3 default since 2026-11-07, docs/sim2real.md#pwm-controller-on-the-pi):
+    q*       the newest 50 Hz joint_command, held (extrapolate: false)
     v        servo velocity, low-pass filtered (it comes in 0.077 rad/s steps)
-    tau      kp * e + kd * (v* - v)            PD, D on the velocity ERROR: no braking of a
-                                               wanted motion
+    tau      kp * (q* - q) - kd * v            the PD of the simulation's actuator model
     duty     tau / stall                       the PD
-           + ff * v* / v_max                   back-EMF feedforward: the voltage the motor needs to
-                                               turn at v*; without it the PD needed ~10 deg of lag
-           + friction * tanh(v* / v_friction)  Coulomb friction feedforward in the direction of
-                                               the wanted motion; 0 at rest (no hunting)
-Measured before v2 (emotes, PWM PD only): joints stuck 17-29 % of the time while the target
-moved, break-away duty 5-15 %, lag 3-9 deg.
+           + backemf * v / v_max               cancels the motor's own back-EMF damping: the joint
+                                               then acts like the simulation's actuator (torque =
+                                               PD, clipped to the torque-speed curve)
+Options measured and not the default (all in control.pwm):
+    extrapolate: true   q* extrapolated between the commands, v* = command velocity, D on v* - v
+    ff_velocity         back-EMF feedforward ff * v* / v_max
+    friction            Coulomb friction feedforward friction * tanh(v* / v_friction)
+    deadband            no P action for |q* - q| below it
+With those (v2) the emotes got much smoother (joints stuck 17-29 % -> 1-4 % of the time), but
+walking shook: the joints overshot by ~30 %, the policy answered with twice as jittery actions.
+The plain PD (v1, backemf 0) lags ~190 ms and reaches only 64-77 % of the commanded motion.
 
 The gains are in torque units (N*m/rad, N*m*s/rad) like the simulation's actuator model.
 
@@ -44,11 +46,14 @@ class PwmGains:
     max_duty: float = 0.9   # fraction of the supply voltage
     stall: float = 2.94     # N*m at duty 1.0 (servo.stall_torque)
     v_max: float = 4.4      # rad/s no-load speed at duty 1.0 (servo.max_velocity)
-    ff_velocity: float = 1.0        # back-EMF feedforward gain (0 = off, the old PD)
+    ff_velocity: float = 0.0        # back-EMF feedforward on the TARGET velocity (v2 option)
     friction: dict = field(default_factory=dict)   # duty per joint type, e.g. {"HFE": 0.03}
     v_friction: float = 0.1         # rad/s: tanh width of the friction feedforward
     deadband: float = 0.0           # rad: |error| below this gives no P action
     velocity_filter: float = 0.0    # s: time constant of the velocity low-pass (0 = off)
+    backemf: float = 0.0            # back-EMF compensation on the MEASURED velocity, backemf * v / v_max:
+                                    # 1.0 cancels the motor's own damping, the joint then acts like the
+                                    # simulation's actuator (torque = PD, clipped to the torque-speed curve)
 
     @classmethod
     def from_config(cls, control: dict, stall: float, v_max: float = 4.4) -> PwmGains:
@@ -59,7 +64,8 @@ class PwmGains:
                    friction={k.upper(): float(v) for k, v in (p.get("friction") or {}).items()},
                    v_friction=float(p.get("v_friction", cls.v_friction)),
                    deadband=float(p.get("deadband", 0.0)),
-                   velocity_filter=float(p.get("velocity_filter", 0.0)))
+                   velocity_filter=float(p.get("velocity_filter", 0.0)),
+                   backemf=float(p.get("backemf", 0.0)))
 
     def friction_per_joint(self, names: list[str]) -> np.ndarray:
         return np.array([self.friction.get(n.rsplit("_", 1)[-1].upper(), 0.0) for n in names])
@@ -93,12 +99,15 @@ class TargetFilter:
     is extrapolated with the velocity of the last two (at most one command period ahead, so a
     stopped stream holds). No extra delay, unlike interpolating between the last two."""
 
-    def __init__(self, n: int, period: float = 0.02):
+    def __init__(self, n: int, period: float = 0.02, extrapolate: bool = True):
         self.q_new = None
         self.q_old = None
         self.t_new = 0.0
         self.period = period          # running estimate of the command period
         self.v = np.zeros(n)
+        # False: the newest command as it is and v* = 0, with ff_velocity 0 and no friction the
+        # controller is then exactly the v1 PD (D on the measured velocity)
+        self.extrapolate = extrapolate
 
     def reset(self, q: np.ndarray) -> None:
         self.q_new, self.q_old, self.v = np.array(q, dtype=float), None, np.zeros(len(q))
@@ -119,13 +128,13 @@ class TargetFilter:
         if self.q_new is None:
             raise ValueError("no target yet")
         ahead = min(max(t - self.t_new, 0.0), self.period)
-        if t - self.t_new > 1.5 * self.period:   # stream stopped: hold the last command, v* = 0
+        if not self.extrapolate or t - self.t_new > 1.5 * self.period:   # stream stopped: hold, v* = 0
             return self.q_new.copy(), np.zeros(len(self.q_new))
         return self.q_new + self.v * ahead, self.v.copy()
 
 
 class PwmController:
-    """The v2 control law (module docstring) with its state: velocity filter."""
+    """The control law (module docstring) with its state: velocity filter."""
 
     def __init__(self, g: PwmGains, names: list[str]):
         self.g = g
@@ -153,6 +162,6 @@ class PwmController:
         v = self.filtered_velocity(qd, t)
         e = deadband(np.asarray(q_t) - np.asarray(q), g.deadband)
         tau = g.kp * e + g.kd * (np.asarray(v_t) - v)
-        d = (tau / g.stall + g.ff_velocity * np.asarray(v_t) / g.v_max
+        d = (tau / g.stall + g.ff_velocity * np.asarray(v_t) / g.v_max + g.backemf * v / g.v_max
              + self.friction * np.tanh(np.asarray(v_t) / max(g.v_friction, 1e-6)))
         return np.clip(d, -g.max_duty, g.max_duty)

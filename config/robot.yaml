@@ -119,19 +119,20 @@ control:
   #             tools/servo_safe_off.py (systemd ExecStopPost) are part of it.
   mode: pwm
   pwm:
-    # Controller v2 (2026-11-07, docs/sim2real.md#pwm-controller-on-the-pi):
-    #   duty = (kp*e + kd*(v* - v)) / stall + ff_velocity * v*/v_max + friction * tanh(v*/v_friction)
-    rate: 250              # Hz target; the USB-UART's 1 ms frames make one cycle ~4 ms (~220 Hz)
+    # Controller v3 (2026-11-07, docs/sim2real.md#pwm-controller-on-the-pi):
+    #   duty = (kp*(q* - q) - kd*v) / stall + backemf * v/v_max     q* = newest command, held
+    rate: 250              # Hz target; measured ~160 Hz (one cycle: 4 ms bus + Python)
     kp: 3.64               # N*m/rad   = actuator.stiffness: what the current policies were trained with
-    kd: 0.64               # N*m*s/rad = actuator.damping, on the velocity ERROR v* - v (motor back-EMF adds ~0.6)
-    ff_velocity: 1.0       # back-EMF feedforward v*/v_max (0 = the plain PD of v1)
-    friction:              # Coulomb friction feedforward as duty, per joint type (measured break-away
-      HAA: 0.03            # duty 5-15 %, ~60 % of it here: more makes the joints jump on reversals)
-      HFE: 0.03
-      KFE: 0.05
-    v_friction: 0.1        # rad/s, smooth sign: tanh(v*/v_friction); 0 at rest, no hunting
-    deadband: 0.004        # rad (0.23 deg), error without P action: no hunting in the gear backlash
+    kd: 0.64               # N*m*s/rad = actuator.damping
+    backemf: 1.0           # cancel the motor's back-EMF damping (stall/v_max = 0.67 N*m*s/rad, as much
+                           # as kd again): the joint acts like the sim actuator. 0 = v1: ~190 ms lag
     velocity_filter: 0.01  # s, low-pass on the servo velocity (it comes in 0.077 rad/s steps)
+    # v2 options, off: smoother emotes, but walking shook (the policy is not trained for them)
+    extrapolate: false     # true: q* extrapolated between commands, D on the velocity error v* - v
+    ff_velocity: 0.0       # back-EMF feedforward on the target velocity v* (v2: 1.0)
+    friction: {}           # Coulomb friction feedforward as duty per joint type (v2: HAA/HFE 0.03, KFE 0.05)
+    v_friction: 0.1        # rad/s, smooth sign of the friction feedforward: tanh(v*/v_friction)
+    deadband: 0.0          # rad, error without P action (v2: 0.004)
     max_duty: 0.9          # fraction of the supply voltage (1.0 = stall torque at standstill)
     watchdog: 0.05         # s without a control cycle while the torque is on -> brake (duty 0)
     watchdog_off: 0.5      # s without a control cycle -> torque OFF

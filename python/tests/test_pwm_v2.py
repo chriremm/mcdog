@@ -7,7 +7,7 @@ import pytest
 
 from mcdog.config import load_config
 from mcdog.servo import Robot, ServoBus
-from mcdog.servo.pwm import PwmController, PwmGains, TargetFilter, duty_for_torque
+from mcdog.servo.pwm import PwmController, PwmGains, TargetFilter, duty_for_torque, pd_duty
 from mcdog.servo.robot import MODE_PWM
 from mcdog.servo.virtual import VirtualSerial, VirtualServo
 
@@ -78,3 +78,25 @@ def test_feedforward_reduces_the_lag_on_a_ramp(tmp_path):
             time.sleep(0.005)
         lags[ffv] = float(np.mean(errs))
     assert lags[1.0] < 0.5 * lags[0.0]
+
+
+def test_no_extrapolation_gives_the_v1_pd():
+    g = PwmGains(ff_velocity=0.0)
+    f = TargetFilter(1, 0.02, extrapolate=False)
+    f.update([0.0], 0.0)
+    f.update([0.1], 0.02)
+    q_t, v_t = f.target(0.03)
+    assert q_t[0] == 0.1 and v_t[0] == 0.0
+    c = PwmController(g, ["RH_KFE"])
+    np.testing.assert_allclose(c.duty(q_t, v_t, np.array([0.05]), np.array([0.3]), 0.03),
+                               pd_duty(g, q_t, np.array([0.05]), np.array([0.3])))
+
+
+def test_backemf_compensation_makes_the_motor_a_torque_source():
+    """With backemf 1 the motor model's torque is the PD torque at any speed (as in the simulation)."""
+    g = PwmGains(ff_velocity=0.0, backemf=1.0)
+    c = PwmController(g, ["RH_KFE"])
+    q_t, q, qd = np.array([0.2]), np.array([0.1]), np.array([1.5])
+    d = c.duty(q_t, np.zeros(1), q, qd, 0.0)
+    tau_motor = g.stall * (d - qd / g.v_max)
+    np.testing.assert_allclose(tau_motor, g.kp * 0.1 - g.kd * 1.5)

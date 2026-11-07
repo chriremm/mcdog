@@ -143,8 +143,10 @@ Therefore:
 
 The PD gains start at the simulation's actuator model (kp 3.64, kd 0.64), so the existing
 policies work unchanged. Standing needs almost no duty: the 1:345 gear holds the weight.
-Since 2026-11-07 the loop adds back-EMF and friction feedforward and extrapolates the 50 Hz
-commands (controller v2, [sim2real.md](sim2real.md#pwm-controller-on-the-pi)); it runs as a
+Since 2026-11-07 the loop also cancels the motor's back-EMF damping (`backemf: 1`, controller v3):
+the joints then act like the simulation's actuator. The feedforward options of v2 (smoother
+emotes) made walking shake with the current policies and are off
+([sim2real.md](sim2real.md#pwm-controller-on-the-pi)). The loop runs as a
 real-time thread (SCHED_FIFO 50 on CPU 3, the unit grants `CAP_SYS_NICE` and `LimitRTPRIO`), and
 a missing control cycle first brakes (duty 0 after 50 ms) before the torque goes off (0.5 s).
 `tools/actuator_test.py run|record|compare` measures the joints on the robot.
