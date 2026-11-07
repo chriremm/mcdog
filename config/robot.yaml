@@ -139,6 +139,15 @@ control:
     rt_priority: 50        # SCHED_FIFO for the control thread (0 = off; needs CAP_SYS_NICE, mcdog.service)
     cpu: 3                 # pin the control thread to this CPU
     profile: 0             # s between timing reports of the control cycle in the log (0 = off)
+    # gain presets for tests (web app, tools/gain_sweep.py); servo_bridge accepts kp 0.5-12, kd 0-2.5
+    # live (parameters pwm_kp / pwm_kd / pwm_backemf). Trained: kp 3.64 / kd 0.64, +-20 %.
+    # Gain sweep in the air 2026-11-07: 1-3 stable, 4 starts a limit cycle (docs/sim2real.md)
+    presets:
+      - {name: "1 default (trained)", kp: 3.64, kd: 0.64, backemf: 1.0}
+      - {name: "2 +20 % (training edge)", kp: 4.4, kd: 0.77, backemf: 1.0}
+      - {name: "3", kp: 5.5, kd: 1.0, backemf: 1.0}
+      - {name: "4 oscillates in the air (HAA 8-9 Hz)", kp: 7.0, kd: 1.3, backemf: 1.0}
+      - {name: "5 unstable, not tested", kp: 9.0, kd: 1.6, backemf: 1.0}
     read_current: false    # Present_Current with every state read (~/actuator, actuator network data).
                            # The longer block (15 instead of 8 bytes) gives servo 11 bad checksums:
                            # 1.4 % of the reads, 0 % without (2026-11-07). On only for recordings.

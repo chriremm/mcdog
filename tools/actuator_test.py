@@ -84,10 +84,11 @@ def run(out: str) -> None:
 
 
 def record(out: str, seconds: float) -> None:
-    """Records actuator, joint_commands and the policy mode changes, commands nothing (someone else
-    drives the robot, e.g. a walk test from the web app)."""
+    """Records actuator, joint_commands, cmd_vel and the changes of mode, policy and PWM gains;
+    commands nothing (someone else drives the robot, e.g. a walk test from the web app)."""
     import rclpy
-    from rclpy.qos import qos_profile_sensor_data
+    from geometry_msgs.msg import Twist
+    from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
     from sensor_msgs.msg import JointState
     from std_msgs.msg import Float64MultiArray, String
 
@@ -98,13 +99,30 @@ def record(out: str, seconds: float) -> None:
                           lambda m: rows.append([time.time(), *m.data]), 200)
     n.create_subscription(JointState, "joint_commands", lambda m: cmds.append([time.time(), *m.position]),
                           qos_profile_sensor_data)
-    n.create_subscription(String, "policy_node/mode", lambda m: events.append([time.time(), m.data]), 10)
+    last = {}
+
+    def change(key, text):   # mode and policy come at 50 Hz: keep only the changes
+        if last.get(key) != text:
+            last[key] = text
+            events.append([time.time(), text])
+
+    n.create_subscription(String, "policy_node/mode", lambda m: change("mode", m.data), 10)
+    # what was being tested: gains (servo bridge, latched), policy in use, velocity commands
+    n.create_subscription(String, "policy_node/policy", lambda m: change("policy", "policy " + m.data), 10)
+    n.create_subscription(Float64MultiArray, "servo_bridge/pwm_gains",
+                          lambda m: change("gains", "gains kp {:g} kd {:g} backemf {:g}".format(*m.data)),
+                          QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    n.create_subscription(String, "policy_node/deploy", lambda m: change("deploy", "deploy " + m.data),
+                          QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    vel = []
+    n.create_subscription(Twist, "cmd_vel", lambda m: vel.append([time.time(), m.linear.x, m.linear.y, m.angular.z]),
+                          10)
     path = Path(out).expanduser().with_suffix(".npz")
     path.parent.mkdir(parents=True, exist_ok=True)
 
     def save():
         np.savez(path, act=np.array(rows), cmd=np.array(cmds) if cmds else np.zeros((0, 13)),
-                 events=np.array(events, dtype=object))
+                 events=np.array(events, dtype=object), cmd_vel=np.array(vel) if vel else np.zeros((0, 4)))
 
     # Ctrl-C / SIGINT / SIGTERM end the recording and keep the data: rclpy turns SIGINT into an
     # ExternalShutdownException, not a KeyboardInterrupt (lost a walk test that way, 2026-11-07)
@@ -119,8 +137,7 @@ def record(out: str, seconds: float) -> None:
         print(f"recording ended: {type(e).__name__}")
     finally:
         save()
-    modes = [e[1] for i, e in enumerate(events) if i == 0 or e[1] != events[i - 1][1]]
-    print(f"{path}: {len(rows)} control cycles, {len(cmds)} commands, modes {modes}")
+    print(f"{path}: {len(rows)} control cycles, {len(cmds)} commands, events {[e[1] for e in events]}")
 
 
 # ------------------------------------------------------------------------------- analysis

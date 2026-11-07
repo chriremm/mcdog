@@ -249,6 +249,31 @@ thread on CPU 3 (`rt_priority`, `cpu`; the unit grants `CAP_SYS_NICE`). Missing 
 50 ms the watchdog brakes (duty 0, the gear holds the robot), after 0.5 s the torque goes off.
 Worst cycle during the emotes: 511 ms before the real-time thread, 6-13 ms with it.
 
+### Gain sweep: stiffer is not sharper (measured 2026-11-07)
+
+`tools/gain_sweep.py run` with the robot held in the air: for every (kp, kd) preset of
+`control.pwm.presets` a constant-velocity chirp (0.5-4 Hz, at most 4°), ±3° steps and the wave
+emote, diagonal leg pairs in opposite directions. The gains change live (servo_bridge parameters
+`pwm_kp`, `pwm_kd`, `pwm_backemf`); a joint that starts to oscillate (duty changes sign ≥ 7× in
+0.3 s) ends the run with the default gains. Raw data `~/act_tests/sweep3.npz`, `sweep4.npz`.
+
+| v3, mean of the joint types | 3.64 / 0.64 | 4.4 / 0.77 | 5.5 / 1.0 | 7 / 1.3 |
+|---|---|---|---|---|
+| sine 1 Hz, gain | −4.4 dB | −4.4 dB | −4.6 dB | −4.8 dB |
+| sine 2 Hz, gain | −10.4 dB | −9.8 dB | −9.9 dB | −9.5 dB |
+| ±3° step, share of the way reached | 70 % | 71 % | 73 % | 77 % |
+| wave, mean lag | 1.6-1.9° | 1.3-1.9° | 1.2-1.5° | – |
+| stable | yes | yes | yes | **no**: HAA limit cycle 8-9 Hz (LF_HAA 0.7°), aborted |
+
+- Twice the stiffness hardly changes small motions: the joints stop ~1.5° short whatever kp is.
+  That is the gear's static friction and backlash: at 1.5° error kp 3.64 gives ~3 % duty, the
+  break-away duty is 5-15 %. On ±4° that dead zone eats ~40 % of the motion.
+- kp 7 / kd 1.3 oscillates on the hip abduction joints (smallest load), as the phase-margin
+  estimate predicts for v3 (≈ 6-7 N·m/rad). Usable: kp ≤ 5.5.
+- So the policy's small corrections get partly stuck in friction: the "does not keep up" when
+  walking. What helps is the friction in the simulation (and/or a friction compensation in the
+  controller trained with it), not more kp.
+
 ### Adapting the simulation and retraining
 
 - **Delay**: the actuator's 30-70 ms command delay models the position-mode firmware (~60 ms dead
@@ -257,6 +282,7 @@ Worst cycle during the emotes: 511 ms before the real-time thread, 6-13 ms with 
   kd, armature and joint friction. The measured Coulomb friction (break-away duty 5-15 % ≈
   0.15-0.45 N·m) is far above the model's 0.0065 N·m; model it, or the policy learns to rely on
   a joint that moves freely.
+- **Model the friction first** (gain sweep above): it limits small motions, not kp.
 - **Then raise kp, within the stability limit**: kp 3.64 was fitted to make the simulation as
   slow as position mode. With v3 the back-EMF damping (instant) is cancelled and only the
   delayed kd damps: at ~15 ms total delay and J 0.025-0.048 kg·m² the PD keeps 45° phase margin

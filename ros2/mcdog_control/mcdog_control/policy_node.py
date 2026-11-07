@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Imu, JointState
@@ -58,6 +59,8 @@ class PolicyNode(Node):
         self.declare_parameter("max_tilt_deg", 60.0)
         self.declare_parameter("cmd_timeout", 0.5)
         self.declare_parameter("imu_timeout", 0.2)  # s without imu/data while walking -> stop walking
+        # rad/s the joints follow ~/pose targets; tools/gain_sweep.py raises it for its sine sweeps
+        self.declare_parameter("pose_rate", 1.5)
         p = lambda n: self.get_parameter(n).value  # noqa: E731
 
         self.cfg = load_config(p("config") or None)
@@ -89,7 +92,8 @@ class PolicyNode(Node):
             self.get_logger().info(f"fallback policy without IMU {onnx} ({fb_spec.obs_dim} obs)")
         self.ctrl = Controller(self.cfg, spec, policy, max_tilt=math.radians(p("max_tilt_deg")),
                                recovery_spec=rec_spec, recovery_policy=rec_policy,
-                               fallback_spec=fb_spec, fallback_policy=fb_policy)
+                               fallback_spec=fb_spec, fallback_policy=fb_policy, pose_rate=p("pose_rate"))
+        self.add_on_set_parameters_callback(self._on_params)
         self.cmd_ranges = None
         if spec is not None:
             import yaml
@@ -126,6 +130,15 @@ class PolicyNode(Node):
             self.create_service(Trigger, f"~/{name}", self._make_handler(name))
         self.create_timer(dt, self.step)
         self.get_logger().info(f"control loop at {1/dt:.0f} Hz, mode idle")
+
+    def _on_params(self, params) -> SetParametersResult:
+        for prm in params:
+            if prm.name == "pose_rate":
+                v = float(prm.value)
+                if not 0.1 <= v <= 20.0:
+                    return SetParametersResult(successful=False, reason=f"pose_rate {v} outside [0.1, 20] rad/s")
+                self.ctrl.pose_rate = v
+        return SetParametersResult(successful=True)
 
     # ------------------------------------------------------------------ inputs
     def on_joint_states(self, msg: JointState):

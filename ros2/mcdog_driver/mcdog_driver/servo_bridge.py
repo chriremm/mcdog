@@ -50,6 +50,7 @@ import time
 import numpy as np
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
@@ -63,6 +64,10 @@ from mcdog.servo.pwm import PwmController, PwmGains, TargetFilter
 from mcdog.servo.robot import MODE_POSITION, MODE_PWM
 from mcdog.servo.temperature import TemperatureFilter
 from mcdog.servo.virtual import VirtualSerial, VirtualServo
+
+# live-tunable PWM gains (ROS parameter: (PwmGains field, lowest, highest)); the limits keep a
+# typo from making the joints unstable: v3 is stable up to kp ~7-9 at kd 0.64 (docs/sim2real.md)
+GAIN_PARAMS = {"pwm_kp": ("kp", 0.5, 12.0), "pwm_kd": ("kd", 0.0, 2.5), "pwm_backemf": ("backemf", 0.0, 1.0)}
 
 # late subscribers (web app, policy_node restarted) get the current e-stop state at once
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -144,6 +149,11 @@ class ServoBridge(Node):
             self.pub_duty = self.create_publisher(JointState, "~/duty", qos_profile_sensor_data)
             self.pub_act = self.create_publisher(Float64MultiArray, "~/actuator", 50)
             self.robot.read_current = bool(pw.get("read_current", False))
+            self.pub_gains = self.create_publisher(Float64MultiArray, "~/pwm_gains", LATCHED)
+            for name, (field_, _, _) in GAIN_PARAMS.items():
+                self.declare_parameter(name, float(getattr(self.gains, field_)))
+            self.add_on_set_parameters_callback(self._on_gain_params)
+            self._publish_gains()
             self.running = True
             self.thread = threading.Thread(target=self._pwm_loop, name="pwm_loop", daemon=True)
             self.watchdog = threading.Thread(target=self._pwm_watchdog, name="pwm_watchdog", daemon=True)
@@ -160,6 +170,33 @@ class ServoBridge(Node):
             self.get_logger().info(f"{len(self.cfg.joints)} servos at {rate:.0f} Hz, torque OFF")
 
     # ------------------------------------------------------------------ callbacks
+    def _on_gain_params(self, params) -> SetParametersResult:
+        """pwm_kp / pwm_kd / pwm_backemf set at runtime (web app, ros2 param set): checked against
+        GAIN_PARAMS, then used by the very next control cycle."""
+        new = {}
+        for prm in params:
+            if prm.name not in GAIN_PARAMS:
+                continue
+            field_, lo, hi = GAIN_PARAMS[prm.name]
+            try:
+                v = float(prm.value)
+            except (TypeError, ValueError):
+                return SetParametersResult(successful=False, reason=f"{prm.name}: not a number")
+            if not lo <= v <= hi:
+                return SetParametersResult(successful=False, reason=f"{prm.name} {v} outside [{lo}, {hi}]")
+            new[field_] = v
+        if new:
+            for field_, v in new.items():
+                setattr(self.gains, field_, v)   # the controller holds this object: no restart needed
+            g = self.gains
+            self.get_logger().info(f"PWM gains set: kp {g.kp}, kd {g.kd}, backemf {g.backemf}")
+            self._publish_gains()
+        return SetParametersResult(successful=True)
+
+    def _publish_gains(self) -> None:
+        g = self.gains
+        self.pub_gains.publish(Float64MultiArray(data=[float(g.kp), float(g.kd), float(g.backemf)]))
+
     def on_enable(self, req: SetBool.Request, resp: SetBool.Response):
         if req.data and self.estop:
             resp.success, resp.message = False, "E-STOP active - release it first"
