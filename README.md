@@ -131,6 +131,7 @@ servo tools and ROS 2 all read these, so the robot is described once.
 | [Web remote control](docs/web-control.md) | phone joysticks, modes, emotes, video stream |
 | [Safety](docs/safety.md) | LiPo, stands, e-stop, first power-up |
 | [Hardware](hardware/README.md) | [BOM](hardware/BOM.md), [wiring](hardware/wiring.md), [servo map](hardware/servo-map.md) |
+| [Media](docs/media/README.md) | figures for the project website / showcase (e.g. servo step response: position vs PWM mode) |
 
 ## Roadmap
 

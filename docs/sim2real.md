@@ -144,6 +144,30 @@ at 31-32 °C, single samples or bursts of up to 3). The CSV keeps the raw values
 samples (`mcdog.servo.temperature`) for what they show and for the over-temperature stop, so a
 glitch neither shows up as a hot servo nor switches the torque off.
 
+## Position mode vs PWM mode (measured 2026-11-07)
+
+![Step response of an STS3215 joint: position mode vs PWM mode](media/servo_step_response_light.png)
+
+Right hind knee (RH_KFE), leg in the air, 12.5 V, `tools/gain_test.py` (raw data and all
+settings: `logs/tuning/hw_2026-11-07/`, figure also in dark: `media/servo_step_response_dark.png`).
+
+| Mode | 20° step, t90 | 40° step, t90 | 3° step, t90 |
+|---|---|---|---|
+| Position mode, P32 D32 (factory) | 366 ms | 494 ms | 170 ms |
+| Position mode, P32 D0 | – | – | 166 ms |
+| PWM mode (mode 2), PD on the Pi, kp 4000 duty/rad, kd 100 | 184 ms | 253 ms | – |
+| PWM mode, PD on the Pi, kp 8000 duty/rad, kd 150, \|duty\| ≤ 800 | **116 ms** | **185 ms** | 113-237 ms |
+
+- In position mode the servo does not move for ~60 ms after a new goal, then follows a fixed
+  acceleration profile (~8.5 rad/s², as measured by jounw/OpenRoboticDog-RL). The P/D EEPROM
+  values and the hidden register 85 change almost nothing. Our fitted `latency` 0.05 s and the
+  low `stiffness` 3.64 approximate exactly this profile.
+- PWM mode skips the firmware profile: motion starts after ~10 ms. Reading and writing all 12
+  servos runs at 235-250 Hz on the one bus. PWM mode reports raw ticks (no homing offset, the
+  value can wrap at 0/4095), the host must apply the calibration itself.
+- Walking with `g4f_asym` on the floor (0.15 m/s, forward and back): D0 made the joints move
+  more abruptly (high-frequency joint speed 1.83 vs 1.00 rad/s) - keep P32 D32 in position mode.
+
 ## Deployment checklist
 
 - [ ] `mcdog-servo calibrate` + `verify-signs` done, `range-test` passes
