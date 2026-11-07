@@ -205,3 +205,22 @@ def test_calibrate_joint_by_joint_skip_and_quit(tmp_path):
     saved = yaml.safe_load(cal.read_text())["joints"]
     assert list(saved) == ["LF_HAA"]          # HFE skipped, KFE not reached (quit)
     assert "skipped: LF_HFE" in r.stdout
+
+
+def test_failed_sync_read_does_not_poison_the_next_one():
+    from mcdog.servo.protocol import ProtocolError
+
+    bus = make_bus([1, 2, 3])
+    real_receive, calls = bus._receive, []
+
+    def receive_failing_once(expected_id=None):
+        calls.append(expected_id)
+        if len(calls) == 2:                      # the 2nd servo's reply is corrupted
+            raise ProtocolError("checksum mismatch")
+        return real_receive(expected_id)
+
+    bus._receive = receive_failing_once
+    with pytest.raises(ProtocolError):
+        bus.sync_read("PRESENT_POSITION", [1, 2, 3])
+    bus._receive = real_receive
+    assert set(bus.sync_read("PRESENT_POSITION", [1, 2, 3])) == {1, 2, 3}   # no stale reply from id 3

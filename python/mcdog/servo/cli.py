@@ -34,7 +34,7 @@ from . import calibration as C
 from . import registers as R
 from .bus import ServoBus
 from .protocol import ProtocolError, TimeoutError_
-from .robot import Robot, TorqueJumpError, tick_limits
+from .robot import ModeError, Robot, TorqueJumpError, reset_to_position_mode, tick_limits
 from .supply import describe
 from .temperature import TemperatureFilter
 from .virtual import VirtualSerial, VirtualServo
@@ -97,6 +97,15 @@ def _open(args, detect: bool = True) -> tuple[RobotConfig, ServoBus]:
             cfg.restrict(present)
             print(f"note: {len(present)}/{len(present) + len(missing)} servos answer, working with "
                   f"{', '.join(cfg.joint_names)}", file=sys.stderr)
+    if detect and not args.virtual:
+        try:  # servos left in PWM mode would read raw ticks: every angle off by its homing offset
+            switched = reset_to_position_mode(bus, cfg.ids)
+            if switched:
+                print(f"note: servo(s) {switched} were in PWM mode (servo bridge stopped without clean-up?): "
+                      "duty 0, torque off, back to position mode", file=sys.stderr)
+        except (ProtocolError, TimeoutError_, ModeError) as e:
+            sys.exit(f"servos not safely in position mode ({e}) - is the servo bridge (mcdog service) still "
+                     "running? Stop it first: sudo systemctl stop mcdog")
     if detect:
         try:  # every command says what the supply is at
             volts = min(bus.sync_read("PRESENT_VOLTAGE", cfg.ids).values()) / 10.0
@@ -196,6 +205,8 @@ def cmd_center(args) -> None:
     """Drive servos to the middle of their range so the horn can be mounted at q = 0."""
     cfg, bus = _open(args, detect=False)
     ids = args.ids or cfg.ids
+    if not args.virtual:
+        reset_to_position_mode(bus, ids)   # a position goal means nothing to a servo in PWM mode
     for sid in ids:
         C.reset_limits(bus, sid)
         bus.write(sid, "TORQUE_LIMIT", int(1000 * cfg.safety["test_torque_limit"]))

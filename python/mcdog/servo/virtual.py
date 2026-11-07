@@ -127,6 +127,11 @@ class VirtualServo:
                 if self.get("LOCK") and addr != R.get("ID").address:
                     continue  # EEPROM locked: silently ignored like the real servo
             self.mem[addr] = b
+        # like the real STS3215 (measured 2026-11-07): writing a goal - GOAL_POSITION (42) or
+        # GOAL_TIME / GOAL_PWM (44) - switches the torque on, in position and in PWM mode
+        goals = (R.get("GOAL_POSITION").address, R.get("GOAL_PWM").address)
+        if any(address <= g < address + len(data) for g in goals):
+            self.mem[R.get("TORQUE_ENABLE").address] = 1
 
 
 class VirtualSerial:

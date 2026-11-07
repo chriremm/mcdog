@@ -127,12 +127,19 @@ new goal and then ramps with a fixed acceleration; without it a 20° step takes 
 [sim2real.md](sim2real.md#position-mode-vs-pwm-mode-measured-2026-11-07)).
 `control.mode: position` (or `ros2 launch ... drive_mode:=position`) switches back.
 
-A servo in PWM mode **keeps turning with its last duty** when nobody writes to it. Therefore:
-- every bus error writes duty 0, three in a row or no control cycle for 50 ms switch the torque off;
-- the launch ends when the servo bridge dies, and the unit runs `tools/servo_safe_off.py` as
-  `ExecStopPost` (duty 0, torque off, position mode) after every stop, also after a crash.
+A servo in PWM mode **keeps turning with its last duty** when nobody writes to it, and **writing
+a goal (also duty 0) switches its torque on** ([rules](servo-setup.md#operating-mode-and-torque-rules-measured-2026-11-07)).
+Therefore:
+- with the torque on, a bus error writes duty 0; with the torque off it writes duty 0 **and**
+  torque off (before 2026-11-07 it left the servos braking: stiff joints at "torque off");
+  three errors in a row or no control cycle for 50 ms switch the torque off;
+- the unit runs `tools/servo_safe_off.py` (torque off, duty 0, position mode, verified) as
+  `ExecStartPre` (OPERATING_MODE is EEPROM: a power cut mid-run leaves PWM mode) and as
+  `ExecStopPost` after every stop, also after a crash.
   **Install the unit again after updating** (`sudo cp ... && sudo systemctl daemon-reload`);
-- the bridge leaves the servos in position mode when it ends, so `mcdog-servo` works as before.
+- the bridge leaves the servos in position mode when it ends, and every `mcdog-servo` command
+  checks the mode and puts servos left in PWM mode back (raw ticks without the homing offset
+  would make every angle wrong).
 
 The PD gains start at the simulation's actuator model (kp 3.64, kd 0.64), so the existing
 policies work unchanged. Standing needs almost no duty: the 1:345 gear holds the weight.

@@ -23,6 +23,94 @@ PWM_SIGN = -1
 MODE_POSITION, MODE_PWM = 0, 2
 
 
+MODE_NAMES = {MODE_POSITION: "position", MODE_PWM: "pwm"}
+
+
+class ModeError(RuntimeError):
+    """A servo could not be put into the requested operating mode / torque state."""
+
+
+def _read_retry(bus: ServoBus, sid: int, reg: str, attempts: int = 3) -> int:
+    for k in range(attempts):
+        try:
+            return bus.read(sid, reg)
+        except (ProtocolError, TimeoutError_):
+            if k == attempts - 1:
+                raise
+            time.sleep(0.005)
+    raise AssertionError("unreachable")
+
+
+def safe_off(bus: ServoBus, ids, attempts: int = 3) -> dict[int, str]:
+    """Torque off and duty 0, verified by reading the torque back.
+
+    Writing a goal switches the torque of an STS3215 on (measured 2026-11-07): GOAL_POSITION in
+    position mode, GOAL_PWM in PWM mode. GOAL_PWM shares its address with GOAL_TIME, so writing
+    "duty 0" to a servo in POSITION mode arms it towards its old goal. Hence the order:
+      1. torque off for all (sync write, sent twice: no reply)
+      2. only servos in PWM mode: duty 0 (a servo keeps its last duty and would apply it the
+         next time the torque comes on), then torque off again
+      3. read the torque back, retry
+    Returns {id: problem} for servos that still report torque on or do not answer."""
+    ids = list(ids)
+    for _ in range(2):
+        bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
+    bad = {}
+    for i in ids:
+        for _ in range(attempts):
+            try:
+                if _read_retry(bus, i, "OPERATING_MODE") == MODE_PWM:
+                    bus.write(i, "GOAL_PWM", 0)
+                    bus.write(i, "TORQUE_ENABLE", 0)
+                if _read_retry(bus, i, "TORQUE_ENABLE") == 0:
+                    bad.pop(i, None)
+                    break
+                bad[i] = "torque still on"
+                bus.write(i, "TORQUE_ENABLE", 0)
+            except (ProtocolError, TimeoutError_) as e:
+                bad[i] = f"no answer ({e})"
+    return bad
+
+
+def set_mode(bus: ServoBus, ids, mode: int, attempts: int = 3) -> list[int]:
+    """Put every servo into ``mode`` with the torque OFF, and verify it by reading back.
+    OPERATING_MODE is EEPROM, so it survives power cuts: whoever drives the servos must set it,
+    never assume it. Only servos in another mode get an EEPROM write. Returns the ids that were
+    switched; raises ModeError if a servo is not in ``mode`` or keeps its torque on."""
+    ids = list(ids)
+    bad = safe_off(bus, ids)
+    if bad:
+        raise ModeError("torque off failed: " + "; ".join(f"id {i}: {m}" for i, m in bad.items()))
+    switched, wrong = [], {}
+    for i in ids:
+        for _ in range(attempts):
+            try:
+                now = _read_retry(bus, i, "OPERATING_MODE")
+                if now == mode:
+                    wrong.pop(i, None)
+                    break
+                bus.write_eeprom(i, {"OPERATING_MODE": mode})
+                if i not in switched:
+                    switched.append(i)
+                wrong[i] = f"mode {now}"
+            except (ProtocolError, TimeoutError_) as e:
+                wrong[i] = f"no answer ({e})"
+    if wrong:
+        raise ModeError(f"not in {MODE_NAMES.get(mode, mode)} mode: " +
+                        "; ".join(f"id {i}: {m}" for i, m in wrong.items()))
+    still_on = safe_off(bus, switched) if switched else {}   # an EEPROM write must not leave it armed
+    if still_on:
+        raise ModeError("torque on after the mode change: " + "; ".join(f"id {i}: {m}" for i, m in still_on.items()))
+    return switched
+
+
+def reset_to_position_mode(bus: ServoBus, ids) -> list[int]:
+    """For the servo tools: servos left in PWM mode (the servo bridge stopped without clean-up,
+    e.g. a power cut while it ran) report raw encoder ticks without the homing offset, so every
+    angle would be off by the calibration offset, and they ignore position goals."""
+    return set_mode(bus, ids, MODE_POSITION)
+
+
 class TorqueJumpError(RuntimeError):
     """A joint moved when the torque was switched on although goal = present was written."""
 
@@ -152,9 +240,10 @@ class Robot:
         if outside:
             raise TorqueJumpError("joints outside their angle limits - torque stays OFF. Move them into "
                                   "their range by hand first:\n" + "\n".join(outside))
-        self.bus.sync_write("GOAL_POSITION", present)
+        # the low check torque FIRST: writing the goal already switches the torque on
         limits = self.bus.sync_read("TORQUE_LIMIT", ids)
         self.bus.sync_write("TORQUE_LIMIT", {i: min(v, check_torque) for i, v in limits.items()})
+        self.bus.sync_write("GOAL_POSITION", present)
         self.bus.sync_write("TORQUE_ENABLE", {i: 1 for i in ids})
         time.sleep(check_time)
         now = self.bus.sync_read("PRESENT_POSITION", ids)
@@ -177,16 +266,12 @@ class Robot:
     # ------------------------------------------------------------ PWM mode
     def set_operating_mode(self, mode: int) -> None:
         """MODE_POSITION (the servo firmware closes the loop) or MODE_PWM (open loop duty, the
-        host runs the controller, see mcdog.servo.pwm). EEPROM: switches the torque off first and
-        only writes servos that are in another mode."""
-        ids = self.cfg.ids
-        self.bus.sync_write("TORQUE_ENABLE", {i: 0 for i in ids})
-        if mode == MODE_PWM:
-            self.bus.sync_write("GOAL_PWM", {i: 0 for i in ids})
-        for i in ids:
-            if self.bus.read(i, "OPERATING_MODE") != mode:
-                self.bus.write_eeprom(i, {"OPERATING_MODE": mode})
-        self.pwm_offsets = {i: self.bus.read(i, "HOMING_OFFSET") for i in ids} if mode == MODE_PWM else None
+        host runs the controller, see mcdog.servo.pwm). Torque off, EEPROM mode where needed,
+        verified by reading back (``set_mode``, raises ModeError). PWM mode reports raw encoder
+        ticks: the homing offsets are read here and subtracted in read_state."""
+        set_mode(self.bus, self.cfg.ids, mode)
+        self.pwm_offsets = ({i: _read_retry(self.bus, i, "HOMING_OFFSET") for i in self.cfg.ids}
+                            if mode == MODE_PWM else None)
 
     def write_duty(self, duty: Mapping[str, float]) -> None:
         """PWM mode: motor duty per joint as a fraction -1..1 of the supply voltage, positive =

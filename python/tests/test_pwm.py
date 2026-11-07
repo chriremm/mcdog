@@ -67,3 +67,17 @@ def test_pd_reaches_target_and_clips(tmp_path):
     np.testing.assert_allclose(robot.read_state().position, target, atol=0.03)
     big = pd_duty(g, np.array([10.0]), np.array([0.0]), np.array([0.0]))
     assert big[0] == g.max_duty
+
+
+def test_tools_reset_servos_left_in_pwm_mode():
+    from mcdog.servo.robot import reset_to_position_mode
+
+    servos = [VirtualServo(i) for i in (1, 2, 3)]
+    for s in servos[:2]:
+        s.set("OPERATING_MODE", MODE_PWM)
+        s.set("TORQUE_ENABLE", 1)
+        s.set("GOAL_PWM", 300)
+    bus = ServoBus(VirtualSerial(servos), timeout=0.01)
+    assert reset_to_position_mode(bus, [1, 2, 3]) == [1, 2]
+    assert all(s.get("OPERATING_MODE") == 0 and s.get("TORQUE_ENABLE") == 0 for s in servos)
+    assert servos[0].get("GOAL_PWM") == 0 and reset_to_position_mode(bus, [1, 2, 3]) == []

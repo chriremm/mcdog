@@ -10,12 +10,16 @@ Wants=network-online.target
 [Service]
 User=mcdog
 Environment=HOME=/home/mcdog
+# defined start: duty 0, torque off, position mode, verified. OPERATING_MODE is EEPROM, a power
+# cut while the stack ran leaves PWM mode in the servos ("-": start anyway if the bus is not up
+# yet, the servo bridge sets the mode itself and fails if it cannot)
+ExecStartPre=-/usr/bin/python3 /home/mcdog/mcdog/tools/servo_safe_off.py
 ExecStart=/home/mcdog/mcdog/tools/mcdog-robot.sh
 # ros2 launch shuts its nodes down on SIGINT (the servo bridge switches the torque off)
 KillSignal=SIGINT
 TimeoutStopSec=15
-# always (also after a crash): duty 0, torque off, position mode. In PWM mode a servo keeps
-# turning with its last duty when nobody writes (docs/sim2real.md, tools/servo_safe_off.py)
+# always (also after a crash): duty 0, torque off, position mode, verified. In PWM mode a servo
+# keeps turning with its last duty when nobody writes (docs/servo-setup.md#operating-mode)
 ExecStopPost=/usr/bin/python3 /home/mcdog/mcdog/tools/servo_safe_off.py
 Restart=on-failure
 RestartSec=5

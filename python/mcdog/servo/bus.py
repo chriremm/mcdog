@@ -126,12 +126,25 @@ class ServoBus:
         ids = list(ids)
         self._send(BROADCAST_ID, Instruction.SYNC_READ, bytes([address, size, *ids]))
         out: dict[int, bytes] = {}
-        for sid in ids:
-            pkt = self._receive(sid)
-            if len(pkt.params) != size:
-                raise ProtocolError(f"bad SYNC_READ reply from servo {sid}")
-            out[sid] = pkt.params
+        try:
+            for sid in ids:
+                pkt = self._receive(sid)
+                if len(pkt.params) != size:
+                    raise ProtocolError(f"bad SYNC_READ reply from servo {sid}")
+                out[sid] = pkt.params
+        except (ProtocolError, TimeoutError_):
+            # the servos after the failed one are still answering: let them finish and drop their
+            # replies, else the next request reads them ("reply from id 12, expected 1") and one
+            # bad checksum costs two cycles (seen on the robot: id 11 -> id 12, 2026-11-07)
+            self._drain(len(ids) - len(out))
+            raise
         return out
+
+    def _drain(self, n_replies: int) -> None:
+        """Wait until late replies of ~``n_replies`` servos have arrived, then drop them."""
+        time.sleep(min(0.005, 0.0004 + 0.00025 * max(n_replies, 1)))   # ~25 bytes each at 1 Mbit/s
+        self.ser.reset_input_buffer()
+        self._rx = b""
 
     def sync_read(self, reg: str | R.Register, ids: Iterable[int]) -> dict[int, int]:
         reg = R.get(reg)

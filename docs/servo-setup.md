@@ -148,6 +148,40 @@ Re-calibrate after re-mounting a horn, after replacing a servo or after a URDF i
 with new limits, only the joints concerned: `mcdog-servo calibrate LF_KFE`.
 `--all-at-once` keeps the old behaviour (hold all selected legs straight, one Enter for all).
 
+## Operating mode and torque: rules (measured 2026-11-07)
+
+Two properties of the STS3215 that every program on the bus has to respect:
+
+1. **Writing a goal switches the torque on.** `GOAL_POSITION` in position mode, `GOAL_PWM` in PWM
+   mode (same address as `GOAL_TIME`, 44), also when `TORQUE_ENABLE` was 0 (measured on servo 12:
+   torque 0 → write duty 0 → torque 1). In PWM mode "torque on + duty 0" brakes the motor: the
+   joint is stiff while every log says "torque off". In position mode the servo holds the goal.
+2. **`OPERATING_MODE` is EEPROM.** It survives power cuts. A servo left in PWM mode (the servo
+   bridge did not stop cleanly) reports **raw encoder ticks without the homing offset**, so every
+   angle read by a program that assumes position mode is off by the calibration offset (up to
+   ~±170°), and position goals mean nothing to it.
+
+How the code handles it (`mcdog.servo.robot`):
+
+| | |
+|---|---|
+| `safe_off(bus, ids)` | torque off for all first, then duty 0 **only** for servos in PWM mode (in position mode the same address is `GOAL_TIME` and would arm the servo towards its old goal), torque off again, **read back** and retry |
+| `set_mode(bus, ids, mode)` | `safe_off`, EEPROM mode only where different, read back, `safe_off` again; raises `ModeError` if a servo is not in the mode or keeps its torque |
+| `Robot.set_operating_mode` | `set_mode` + the homing offsets for PWM mode (`read_state` subtracts them from the raw ticks) |
+| `Robot.torque(True)` | lowers the torque limit to the check value **before** the goal write (that write already switches the torque on), then the jump check |
+| `calibrate` | the goal write after the new offset is followed by torque off |
+
+Who sets the mode, always verified:
+
+| | when |
+|---|---|
+| `mcdog-servo` / `mcdog-sysid` (every joint command, and `center`) | at start: servos found in PWM mode go back to position mode (duty 0, torque off) with a note |
+| servo bridge | at start the mode from `control.mode`, at the end position mode; with the torque off a bus error writes duty 0 **and** torque off |
+| `tools/servo_safe_off.py` | systemd `ExecStartPre` (defined start, also after a power cut mid-run) and `ExecStopPost` (also after a crash); exit code 1 if a servo could not be made safe |
+
+Rule for new code: never write a goal to a servo that should stay off; switch the torque off
+**after** any goal write; change the mode only through `set_mode`.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -157,6 +191,8 @@ with new limits, only the joints concerned: `mcdog-servo calibrate LF_KFE`.
 | timeouts on some IDs | cable chain, connector seated? `RETURN_DELAY` set to 0 on all? (`configure`) |
 | `calibrate` says reading ≠ 2048 | firmware with a different offset convention: report your `FIRMWARE_MAJOR/MINOR` (`dump`) in an issue |
 | "joints moved when the torque was switched on" | right after `calibrate`: the firmware applies the new homing offset to the goal only after a restart. Switch the servo power off and on once |
+| joints stiff although "torque off" | a goal was written after the torque-off (see the rules above): `mcdog-servo dump <id>` shows `TORQUE_ENABLE 1`. Until 2026-11-07 every bus error of the PWM servo bridge did that |
+| angles off by tens of degrees, `monitor` looks wrong | servos left in PWM mode (raw ticks without the homing offset): any `mcdog-servo` command puts them back and says so; `sudo systemctl stop mcdog` runs `servo_safe_off` |
 | joint stops early in `range-test` | collision or cable, horn mounted one tooth off, wrong sign (`verify-signs`) |
 | voltage error bit / servo limp | supply below `min_voltage` (9.5 V) or above `max_voltage`, check under load |
 | hot servos (> 60 °C) | PLA near the case softens: reduce stand time, check for mechanical binding |

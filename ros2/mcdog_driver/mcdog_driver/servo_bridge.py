@@ -283,9 +283,12 @@ class ServoBridge(Node):
         return bool(self.temp_filter.full and temp.max() >= self.safety["max_temperature"])
 
     def _pwm_stop(self, off: bool, why: str = "") -> None:
-        """Bus lock held. Duty 0 always (the servo would keep the last one); ``off``: torque off too."""
+        """Bus lock held. Duty 0 always (the servo would keep the last one); ``off``: torque off too.
+        With the torque off it is always duty 0 AND torque off: writing GOAL_PWM switches the
+        torque of an STS3215 on, and torque on + duty 0 brakes the motor (stiff joints while the
+        software says "torque off"; triggered by every bus error, 2026-11-07)."""
         try:
-            if off:
+            if off or not self.enabled:
                 self.robot.torque_pwm(False)
             else:
                 self.robot.write_duty({j.name: 0.0 for j in self.cfg.joints})
