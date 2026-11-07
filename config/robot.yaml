@@ -138,7 +138,10 @@ control:
     watchdog_off: 0.5      # s without a control cycle -> torque OFF
     rt_priority: 50        # SCHED_FIFO for the control thread (0 = off; needs CAP_SYS_NICE, mcdog.service)
     cpu: 3                 # pin the control thread to this CPU
-    read_current: true     # Present_Current with every state read (~/actuator, actuator network data)
+    profile: 0             # s between timing reports of the control cycle in the log (0 = off)
+    read_current: false    # Present_Current with every state read (~/actuator, actuator network data).
+                           # The longer block (15 instead of 8 bytes) gives servo 11 bad checksums:
+                           # 1.4 % of the reads, 0 % without (2026-11-07). On only for recordings.
 
 # Web remote control (mcdog-web / ros2 run mcdog_web web_node), docs/web-control.md
 web:

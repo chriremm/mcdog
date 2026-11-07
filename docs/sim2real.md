@@ -230,19 +230,29 @@ What this shows:
 - The emotes were not measured with v3 yet (`actuator_test.py run`); they are smooth sequences,
   v2's feedforward helps them most. Joint stick-slip (break-away duty 5-15 %) is not compensated in v3.
 
-Timing: the CH343 USB-UART works in 1 ms USB frames. A SYNC_READ of 12 servos takes ~4 ms, a
-separate SYNC_WRITE ~1 ms; the bridge sends the duty and the read request in one USB transfer
-(`ServoBus.sync_read_raw(write_first=...)`), so the duty of a cycle is computed from the state read
-in the cycle before: ~6 ms from measurement to applied duty. The loop runs at ~160 Hz (Python,
-not the bus), as a SCHED_FIFO 50 thread on CPU 3 (`rt_priority`, `cpu`; the unit grants
-`CAP_SYS_NICE`). Missing cycles: after 50 ms the watchdog brakes (duty 0, the gear holds the
-robot), after 0.5 s the torque goes off. Worst cycle during the emotes: 511 ms before, 12 ms with
-the real-time thread.
+Timing: the CH343 USB-UART works in 1 ms USB frames; the bridge sends the duty and the read
+request in one USB transfer (`ServoBus.sync_read_raw(write_first=...)`), so the duty of a cycle is
+computed from the state read in the cycle before. Profiled in the bridge (`control.pwm.profile`,
+2026-11-07, torque on):
+
+| per cycle | with current (15 B per servo) | without (8 B), 0.1 ms yield |
+|---|---|---|
+| bus: duty write + state read | 5.0 ms | **3.8 ms** |
+| control law / checks / ROS publish | 0.14 / 0.22 / 0.30 ms | 0.13 / 0.20 / 0.25 ms |
+| forced sleep (lets the services take the bus lock) | 0.54 ms | 0.14 ms |
+| cycle, rate | 6.2 ms, 161 Hz | **4.5 ms, 221 Hz** |
+
+The bus is the limit, not Python (parsing 12 replies: 0.04 ms): the shorter reply fits one USB
+frame earlier. The 15-byte block also gave servo 11 bad checksums (1.4 % of the reads, 0 with
+8 bytes), so `read_current` is off and only meant for recordings. The loop is a SCHED_FIFO 50
+thread on CPU 3 (`rt_priority`, `cpu`; the unit grants `CAP_SYS_NICE`). Missing cycles: after
+50 ms the watchdog brakes (duty 0, the gear holds the robot), after 0.5 s the torque goes off.
+Worst cycle during the emotes: 511 ms before the real-time thread, 6-13 ms with it.
 
 ### Adapting the simulation and retraining
 
 - **Delay**: the actuator's 30-70 ms command delay models the position-mode firmware (~60 ms dead
-  time). In PWM mode the delay is one control cycle plus the bus: ~6-10 ms. Train with ~5-15 ms.
+  time). In PWM mode the delay is one control cycle plus the bus: ~5-9 ms. Train with ~5-15 ms.
 - **Re-identify in PWM mode with v3** (`mcdog-sysid`, procedure above, `control.mode: pwm`): kp,
   kd, armature and joint friction. The measured Coulomb friction (break-away duty 5-15 % ≈
   0.15-0.45 N·m) is far above the model's 0.0065 N·m; model it, or the policy learns to rely on

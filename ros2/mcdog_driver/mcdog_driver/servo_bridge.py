@@ -37,7 +37,8 @@ Drive mode (``control.mode`` in robot.yaml, or the ``mode`` parameter):
                then per joint in config order: q_target (rad), q (rad), qd (rad/s),
                duty (-1..1, positive = towards positive angles), motor current (A, magnitude only:
                the servo reports no sign)]
-            The current is read in the same SYNC_READ (control.pwm.read_current, default true).
+            The current is read in the same SYNC_READ only with control.pwm.read_current (default
+            false: the longer read costs a USB frame and gives servo 11 bad checksums); else 0.
 """
 from __future__ import annotations
 
@@ -128,6 +129,7 @@ class ServoBridge(Node):
             self.watchdog_off_s = float(pw.get("watchdog_off", 0.5))
             self.rt_priority = int(pw.get("rt_priority", 0))
             self.rt_cpu = pw.get("cpu")
+            self.profile_s = float(pw.get("profile", 0.0))   # s between timing reports, 0 = off
             self.braked = False
             names = [j.name for j in self.cfg.joints]
             self.ctrl = PwmController(self.gains, names)
@@ -141,7 +143,7 @@ class ServoBridge(Node):
             self.loop_hz = 0.0
             self.pub_duty = self.create_publisher(JointState, "~/duty", qos_profile_sensor_data)
             self.pub_act = self.create_publisher(Float64MultiArray, "~/actuator", 50)
-            self.robot.read_current = bool(pw.get("read_current", True))
+            self.robot.read_current = bool(pw.get("read_current", False))
             self.running = True
             self.thread = threading.Thread(target=self._pwm_loop, name="pwm_loop", daemon=True)
             self.watchdog = threading.Thread(target=self._pwm_watchdog, name="pwm_watchdog", daemon=True)
@@ -287,9 +289,12 @@ class ServoBridge(Node):
         period = 1.0 / self.pwm_rate
         next_pub, n_cycles, t_rate = 0.0, 0, time.monotonic()
         s = None
+        prof = _LoopProfile(self.profile_s)
         while self.running:
             t0 = time.monotonic()
+            prof.start(t0)
             with self.lock:
+                prof.mark("lock")
                 try:
                     duty = None
                     if s is None or not self.enabled:
@@ -302,8 +307,10 @@ class ServoBridge(Node):
                             q_t, v_t = self.tfilter.target(t0)
                         q_t = np.array([self.robot.clamp(n, q) for n, q in zip(names, q_t)])
                         duty = self.ctrl.duty(q_t, v_t, s.position, s.velocity, t0)
+                        prof.mark("control")
                         # the duty goes out with the next state read, in one USB transfer
                         s = self.robot.read_state(duty=dict(zip(names, duty.tolist())))
+                    prof.mark("bus")
                     self.bus_errors = 0
                     self.braked = False
                 except Exception as e:  # noqa: BLE001
@@ -316,6 +323,7 @@ class ServoBridge(Node):
                 self.last_cycle = time.monotonic()
                 if self._too_hot_pwm(s) and self.enabled:
                     self._pwm_stop(off=True, why="over temperature")
+            prof.mark("checks")
             n_cycles += 1
             cur = s.current if s.current is not None else np.zeros(len(names))
             d_out = duty if duty is not None else np.zeros(len(names))
@@ -335,10 +343,16 @@ class ServoBridge(Node):
                 if not rclpy.ok():
                     break
                 raise
+            prof.mark("publish")
             if t0 - t_rate >= 5.0:
                 self.loop_hz, n_cycles, t_rate = n_cycles / (t0 - t_rate), 0, t0
-            # always give up the bus lock for a moment: the services (enable, e-stop) need it too
-            time.sleep(max(period - (time.monotonic() - t0), 0.0005))
+            # always give up the bus lock for a moment: the services (enable, e-stop) need it too.
+            # 0.1 ms is enough for them (was 0.5 ms: ~9 % of every cycle, profiled 2026-11-07)
+            time.sleep(max(period - (time.monotonic() - t0), 0.0001))
+            prof.mark("sleep")
+            line = prof.report(time.monotonic())
+            if line:
+                self.get_logger().info(line)
 
     def _too_hot_pwm(self, s) -> bool:
         temp = self.temp_filter.update(s.temperature)
@@ -425,6 +439,41 @@ class ServoBridge(Node):
         except Exception:  # noqa: BLE001
             pass
 
+
+
+class _LoopProfile:
+    """Where a PWM control cycle spends its time (control.pwm.profile: report every N s)."""
+
+    def __init__(self, every: float):
+        self.every = every
+        self.t = {}
+        self.n = 0
+        self.t_last = self.t_report = time.monotonic()
+        self.worst = 0.0
+
+    def start(self, t: float) -> None:
+        if self.every > 0:
+            self.worst = max(self.worst, t - self.t_cycle) if hasattr(self, "t_cycle") else 0.0
+            self.t_cycle = self.t_last = t
+
+    def mark(self, name: str) -> None:
+        if self.every > 0:
+            now = time.monotonic()
+            self.t[name] = self.t.get(name, 0.0) + now - self.t_last
+            self.t_last = now
+
+    def report(self, now: float) -> str | None:
+        if self.every <= 0:
+            return None
+        self.n += 1
+        if now - self.t_report < self.every:
+            return None
+        total = sum(self.t.values())
+        parts = ", ".join(f"{k} {v / self.n * 1e3:.2f}" for k, v in self.t.items())
+        line = (f"PWM cycle {total / self.n * 1e3:.2f} ms ({self.n / (now - self.t_report):.0f} Hz): {parts} ms; "
+                f"worst cycle {self.worst * 1e3:.1f} ms")
+        self.t, self.n, self.t_report, self.worst = {}, 0, now, 0.0
+        return line
 
 def main():
     rclpy.init()
