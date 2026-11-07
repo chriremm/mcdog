@@ -165,7 +165,16 @@ class VirtualSerial:
         return out
 
     def write(self, data: bytes) -> int:
+        """Like the real bus, several packets may come in one write (sync write + sync read)."""
         data = bytes(data)
+        pos = 0
+        while pos + 6 <= len(data) and data[pos:pos + 2] == b"\xff\xff":
+            end = pos + 4 + data[pos + 3]
+            self._write_one(data[pos:end])
+            pos = end
+        return len(data)
+
+    def _write_one(self, data: bytes) -> int:
         if len(data) < 6 or data[:2] != b"\xff\xff":
             return len(data)
         sid, length, instr = data[2], data[3], data[4]

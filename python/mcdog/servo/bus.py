@@ -115,16 +115,33 @@ class ServoBus:
     def sync_write(self, reg: str | R.Register, values: Mapping[int, int]) -> None:
         """Write one register on many servos with a single (unanswered) packet."""
         reg = R.get(reg)
+        self.ser.reset_input_buffer()
+        self._rx = b""
+        self.ser.write(self._sync_write_packet(reg, values))
+
+    @staticmethod
+    def _sync_write_packet(reg: R.Register, values: Mapping[int, int]) -> bytes:
         params = bytearray([reg.address, reg.size])
         for sid, v in values.items():
             params.append(sid)
             params += encode_sm(int(v), reg.sign_bit, reg.size)
-        self._send(BROADCAST_ID, Instruction.SYNC_WRITE, bytes(params))
+        return build_packet(BROADCAST_ID, Instruction.SYNC_WRITE, bytes(params))
 
-    def sync_read_raw(self, address: int, size: int, ids: Iterable[int]) -> dict[int, bytes]:
-        """One SYNC_READ, every servo answers in turn. Missing servos raise."""
+    def sync_read_raw(self, address: int, size: int, ids: Iterable[int],
+                      write_first: tuple[str | R.Register, Mapping[int, int]] | None = None) -> dict[int, bytes]:
+        """One SYNC_READ, every servo answers in turn. Missing servos raise.
+        ``write_first=(reg, values)``: a SYNC_WRITE sent in the SAME USB transfer right before the
+        read. The USB-UART works in 1 ms frames (a separate write costs a whole millisecond,
+        measured on the Pi 5: read 4 ms, write 1 ms), so the PWM loop writes its duty and reads
+        the state in one go: 4 instead of 5 ms per cycle."""
         ids = list(ids)
-        self._send(BROADCAST_ID, Instruction.SYNC_READ, bytes([address, size, *ids]))
+        read = build_packet(BROADCAST_ID, Instruction.SYNC_READ, bytes([address, size, *ids]))
+        if write_first is None:
+            self._send(BROADCAST_ID, Instruction.SYNC_READ, bytes([address, size, *ids]))
+        else:
+            self.ser.reset_input_buffer()
+            self._rx = b""
+            self.ser.write(self._sync_write_packet(R.get(write_first[0]), write_first[1]) + read)
         out: dict[int, bytes] = {}
         try:
             for sid in ids:

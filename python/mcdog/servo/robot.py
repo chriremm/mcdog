@@ -165,14 +165,19 @@ class Robot:
             warn=float(cfg.safety.get("low_voltage", 11.1)), stop=float(cfg.safety["min_voltage"]))
 
     # ---------------------------------------------------------------- state
-    def read_state(self, joints: list[JointConfig] | None = None, retries: int = 1) -> JointState:
+    def read_state(self, joints: list[JointConfig] | None = None, retries: int = 1,
+                   duty: Mapping[str, float] | None = None) -> JointState:
         """``retries``: read again right away after a corrupted / missing reply. Seen on one
-        servo whose replies lose the last bits of the checksum now and then (2026-11-02)."""
+        servo whose replies lose the last bits of the checksum now and then (2026-11-02).
+        ``duty`` (PWM mode): written in the same USB transfer right before the read (see
+        ServoBus.sync_read_raw), only once - a retry only reads again."""
         joints = joints or self.cfg.joints
+        write_first = ("GOAL_PWM", self.duty_values(duty)) if duty is not None else None
         for attempt in range(retries + 1):
             try:
                 size = R.CURRENT_BLOCK_SIZE if self.read_current else R.STATE_BLOCK_SIZE
-                raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, size, [j.id for j in joints])
+                raw = self.bus.sync_read_raw(R.STATE_BLOCK_ADDRESS, size, [j.id for j in joints],
+                                             write_first=write_first if attempt == 0 else None)
                 break
             except (ProtocolError, TimeoutError_):
                 self.read_errors += 1
@@ -273,14 +278,18 @@ class Robot:
         self.pwm_offsets = ({i: _read_retry(self.bus, i, "HOMING_OFFSET") for i in self.cfg.ids}
                             if mode == MODE_PWM else None)
 
-    def write_duty(self, duty: Mapping[str, float]) -> None:
-        """PWM mode: motor duty per joint as a fraction -1..1 of the supply voltage, positive =
-        towards positive joint angles. One sync write."""
+    def duty_values(self, duty: Mapping[str, float]) -> dict[int, int]:
+        """Joint duty (-1..1, positive = towards positive joint angles) -> GOAL_PWM per servo id."""
         values = {}
         for name, d in duty.items():
             j = self.cfg.joint(name)
             values[j.id] = int(round(PWM_SIGN * j.sign * 1000.0 * min(max(float(d), -1.0), 1.0)))
-        self.bus.sync_write("GOAL_PWM", values)
+        return values
+
+    def write_duty(self, duty: Mapping[str, float]) -> None:
+        """PWM mode: motor duty per joint as a fraction -1..1 of the supply voltage, positive =
+        towards positive joint angles. One sync write. (The PWM loop uses read_state(duty=...).)"""
+        self.bus.sync_write("GOAL_PWM", self.duty_values(duty))
 
     def torque_pwm(self, enable: bool) -> None:
         """PWM mode: duty 0 first, then the torque on / off (no goal position to check)."""

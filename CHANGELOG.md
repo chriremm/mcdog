@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The format follows
 - Servo PWM drive mode (`control.mode: pwm`, default): PD loop on the Pi at ~250 Hz in the servo
   bridge (`mcdog.servo.pwm`), watchdog, `tools/servo_safe_off.py` as systemd `ExecStopPost`,
   launch ends when the servo bridge dies. 3x faster joint response than the servo firmware loop.
+- PWM controller v2: back-EMF and Coulomb friction feedforward, deadband, velocity filter,
+  50 Hz commands extrapolated; duty write and state read in one USB transfer; real-time control
+  thread; watchdog brakes before torque off. Joints stuck while moving 17-29 % -> 0.7-4 %, lag
+  3-9° -> 0.6-2.2° (docs/sim2real.md#pwm-controller-on-the-pi). `tools/actuator_test.py`.
 - `tools/gain_test.py` (servo registers, step responses, P/D grid, PWM test), `tools/stand_jitter.py`,
   `tools/plot_gain_test.py`; figures for the website in `docs/media/`.
 

@@ -10,6 +10,9 @@ Wants=network-online.target
 [Service]
 User=mcdog
 Environment=HOME=/home/mcdog
+# real-time priority for the servo bridge's control thread (control.pwm.rt_priority)
+AmbientCapabilities=CAP_SYS_NICE
+LimitRTPRIO=60
 # defined start: duty 0, torque off, position mode, verified. OPERATING_MODE is EEPROM, a power
 # cut while the stack ran leaves PWM mode in the servos ("-": start anyway if the bus is not up
 # yet, the servo bridge sets the mode itself and fails if it cannot)

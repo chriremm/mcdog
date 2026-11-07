@@ -168,6 +168,68 @@ settings: `logs/tuning/hw_2026-11-07/`, figure also in dark: `media/servo_step_r
 - Walking with `g4f_asym` on the floor (0.15 m/s, forward and back): D0 made the joints move
   more abruptly (high-frequency joint speed 1.83 vs 1.00 rad/s) - keep P32 D32 in position mode.
 
+## PWM controller on the Pi
+
+The servo bridge runs this loop for every joint in PWM mode (`mcdog.servo.pwm.PwmController`,
+parameters in `config/robot.yaml` → `control.pwm`). Motor model of the STS3215 through its
+1:345 gear: `tau = stall · (duty − qd / v_max)`, stall 2.94 N·m, v_max 4.4 rad/s.
+
+```
+q*, v*  = 50 Hz joint_commands, extrapolated with the velocity of the last two commands
+          (at most one command period ahead; after 1.5 periods without a command: hold, v* = 0)
+e       = deadband(q* − q, 0.004 rad)                 backlash: no hunting around the target
+v       = low-pass(qd, 10 ms)                          qd comes in 0.077 rad/s steps
+duty    = (kp·e + kd·(v* − v)) / stall                 PD, kp 3.64 N·m/rad, kd 0.64 N·m·s/rad
+        + ff · v* / v_max                              back-EMF feedforward, ff 1.0
+        + friction[type] · tanh(v* / 0.1 rad/s)        Coulomb feedforward: HAA/HFE 0.03, KFE 0.05
+duty    = clip(duty, ±0.9)
+```
+
+Until 2026-11-07 (v1) only the PD ran, with D on the measured velocity. Measured with
+`tools/actuator_test.py` (stand, wave, bow, nod, wave, sit; robot on its feet): while the
+target moved the joints stood still 17-29 % of the time (stick-slip: break-away duty 5-15 %,
+the PD needed 3-9° of error to get there) and reached only ~90 % of the commanded range. That
+was the visible "jerky" motion of the emotes, not a PD oscillation (little high-frequency duty,
+few sign changes).
+
+| Emotes, mean over the 4 joints of a type | v1 (PD) | v2 |
+|---|---|---|
+| loop rate / cycle p95 / worst cycle | 162 Hz / 7.4 ms / 511 ms | 166 Hz / 7.0 ms / 12 ms |
+| HAA stuck while moving / lag / hold error | 29 % / 3.3° / 1.2° | 0.7 % / 0.6° / 0.7° |
+| HFE stuck / lag / hold error | 22 % / 6.3° / 1.4° | 2.7 % / 1.1° / 1.1° |
+| KFE stuck / lag / hold error | 17 % / 9.4° / 2.5° | 3.9 % / 2.2° / 1.3° |
+| range reached (HAA / HFE / KFE) | 100 / 91 / 89 % | 124 / 106 / 105 % |
+
+Above 100 %: v2 overshoots a little at the reversal points (HAA ~2°), the extrapolation and the
+friction feedforward still push for a moment. Raw data: `~/act_tests/{before,after_v2}.npz` on
+the robot (`actuator_test.py compare`).
+
+Timing: the CH343 USB-UART works in 1 ms USB frames. A SYNC_READ of 12 servos takes ~4 ms, a
+separate SYNC_WRITE ~1 ms. v2 sends the duty and the read request in one USB transfer
+(`ServoBus.sync_read_raw(write_first=...)`), so the duty applied in a cycle is based on the
+state read in the previous one: ~6 ms (p50) from measurement to applied duty. The loop thread
+runs with SCHED_FIFO 50 on CPU 3 (`rt_priority`, `cpu`; the unit grants `CAP_SYS_NICE`).
+Missing cycles: after 50 ms the watchdog brakes (duty 0, the gear holds the robot), after 0.5 s
+the torque goes off. The loop reaches 166 Hz, not 250 Hz; the rest is Python overhead, not the bus.
+
+### What the simulation must model for a policy trained against v2
+
+- **Actuator**: the same law instead of the plain PD of `delayed_dc_motor`: PD on the target
+  error with D on the velocity error, back-EMF feedforward (with `ff = 1` the motor model's
+  `− qd / v_max` term cancels for `qd = v*`, so the actuator tracks a moving target with almost
+  no lag), Coulomb friction in the joint (≈ duty 0.03-0.05 · stall ≈ 0.09-0.15 N·m) and its
+  feedforward, the deadband, clip at ±0.9 duty.
+- **Target**: the policy's 50 Hz action held and extrapolated as above (a staircase plus a ramp),
+  the actuator stepped at ~166 Hz (6 ms) with one cycle of measurement delay. The 30-70 ms
+  command delay of `delayed_dc_motor` comes from the position-mode firmware and is too long
+  for PWM mode: ~5-10 ms.
+- **Velocity**: quantized to 0.077 rad/s (1 tick per 20 ms in the servo), then 10 ms low-pass.
+- **Re-identify** kp, kd, armature and friction in PWM mode with v2 on (`mcdog-sysid`, procedure
+  above), then retrain. The old policies were trained against the slow position-mode model and
+  run on v2 unchanged, but with a faster actuator than they know.
+- Going back to v1 on the robot: `ff_velocity: 0.0`, `friction: {}`, `deadband: 0.0`,
+  `velocity_filter: 0.0`.
+
 ## Deployment checklist
 
 - [ ] `mcdog-servo calibrate` + `verify-signs` done, `range-test` passes
