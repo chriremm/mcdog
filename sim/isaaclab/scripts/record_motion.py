@@ -2,9 +2,12 @@
 
     python sim/isaaclab/scripts/record_motion.py --headless                      # latest fast run
     python sim/isaaclab/scripts/record_motion.py --headless --script "1:0,4:0.35,0.6:0,2.5:0"
+    python sim/isaaclab/scripts/record_motion.py --headless --script "1:0:0:0,4:0:0:0.6,1:0:0:0" \
+        --out site/assets/gait_turn.json                                       # turn left on the spot
 
 Runs ONE robot without pushes or observation noise. ``--script`` is a list of
-``duration_s:vx_m_per_s`` phases (linear ramps between phases). Writes a JSON with the root pose
+``duration_s:vx[:vy[:wz]]`` phases (m/s, m/s, rad/s; linear ramps between phases, vy and wz
+default to 0). Writes a JSON with the root pose
 and the joint angles of every policy step (50 Hz) to ``--out`` (default site/assets/gait.json):
 
     {"dt": 0.02, "joint_names": [...], "frames": [[x, y, z, qw, qx, qy, qz, q_joint...], ...],
@@ -12,6 +15,7 @@ and the joint angles of every policy step (50 Hz) to ``--out`` (default site/ass
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -22,8 +26,11 @@ parser.add_argument("--task", default="Mcdog-Velocity-Flat-Fast-Play-v0")
 parser.add_argument("--load_run", default=".*")
 parser.add_argument("--checkpoint", default="model_.*.pt")
 parser.add_argument("--script", default="1.0:0,4.0:0.35,0.6:0,2.5:0",
-                    help="phases duration_s:vx (ramped linearly from the previous phase)")
+                    help="phases duration_s:vx[:vy[:wz]] (ramped linearly from the previous phase)")
 parser.add_argument("--out", default="site/assets/gait.json")
+parser.add_argument("--hold_heading", type=float, default=0.0,
+                    help="gain (1/s): while the script asks for no turn, wz = gain * heading error, so the "
+                         "robot keeps facing +x (the policy drifts when walking backwards); 0 = off")
 AppLauncher.add_app_launcher_args(parser)
 args_cli, hydra_args = parser.parse_known_args()
 sys.argv = [sys.argv[0]] + hydra_args
@@ -39,19 +46,26 @@ from rsl_rl.runners import OnPolicyRunner  # noqa: E402
 import mcdog_lab.tasks  # noqa: E402, F401
 
 
-def command_at(t: float, phases: list[tuple[float, float]]) -> float:
-    """vx at time t: each phase ramps linearly from the previous phase's vx to its own."""
-    start, prev = 0.0, 0.0
-    for dur, vx in phases:
+def command_at(t: float, phases: list[tuple[float, list[float]]]) -> list[float]:
+    """[vx, vy, wz] at time t: each phase ramps linearly from the previous phase's command."""
+    start, prev = 0.0, [0.0, 0.0, 0.0]
+    for dur, cmd in phases:
         if t < start + dur:
             a = (t - start) / dur if dur > 0 else 1.0
-            return prev + a * (vx - prev)
-        start, prev = start + dur, vx
+            return [p + a * (c - p) for p, c in zip(prev, cmd)]
+        start, prev = start + dur, cmd
     return prev
 
 
+def parse_phase(text: str) -> tuple[float, list[float]]:
+    v = [float(x) for x in text.split(":")]
+    if not 2 <= len(v) <= 4:
+        raise SystemExit(f"bad phase {text!r}: expected duration_s:vx[:vy[:wz]]")
+    return v[0], (v[1:] + [0.0, 0.0])[:3]
+
+
 def main():
-    phases = [(float(d), float(v)) for d, v in (p.split(":") for p in args_cli.script.split(","))]
+    phases = [parse_phase(p) for p in args_cli.script.split(",")]
     total = sum(d for d, _ in phases)
     env_cfg = parse_env_cfg(args_cli.task, device=args_cli.device, num_envs=1)
     # one quiet robot: no pushes, no noise, no random commands, start at the origin facing +x
@@ -84,7 +98,12 @@ def main():
     obs = obs[0] if isinstance(obs, tuple) else obs
     frames = []
     for k in range(int(round(total / dt))):
-        cmd.vel_command_b[:] = torch.tensor([command_at(k * dt, phases), 0.0, 0.0], device=uw.device)
+        c = command_at(k * dt, phases)
+        if args_cli.hold_heading > 0 and abs(c[2]) < 1e-6:
+            w, x, y, z = robot.data.root_quat_w[0].tolist()
+            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+            c[2] = max(-0.8, min(0.8, -args_cli.hold_heading * yaw))
+        cmd.vel_command_b[:] = torch.tensor(c, device=uw.device)
         with torch.inference_mode():
             obs, _, dones, _ = env.step(policy(obs))
         if bool(dones[0]):

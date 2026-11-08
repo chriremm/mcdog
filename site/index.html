@@ -36,8 +36,31 @@
         <p class="eyebrow">open-source</p>
         <h1>mcdog</h1>
         <p class="tagline">a 3D-printed quadruped that learned to walk in simulation</p>
+        <div class="actions">
+          <div class="pose-actions main-actions">
+            <button id="walk-open" class="pill" type="button">walk</button>
+            <button id="joints-open" class="pill" type="button">control joints</button>
+            <button class="pill pose-stand" type="button">stand up</button>
+          </div>
+          <div class="pose-actions walk-actions">
+            <button class="pill" type="button" data-walk="forward">forward</button>
+            <button class="pill" type="button" data-walk="back" hidden>back</button>
+            <button class="pill" type="button" data-walk="side" hidden>sideways</button>
+            <button class="pill" type="button" data-walk="turn" hidden>turn</button>
+            <button id="walk-close" class="pill" type="button" aria-label="Stop walking">×</button>
+          </div>
+        </div>
       </div>
-      <p id="hint">drag to rotate · scroll over the robot to zoom</p>
+      <p id="hint">drag a leg to move it · drag beside it to rotate · scroll over the robot to zoom</p>
+      <aside id="joints" aria-label="Joint angles" hidden>
+        <div class="joints-head">
+          <span>joints</span>
+          <button class="pill pose-stand" type="button">stand up</button>
+          <button id="joints-close" class="pill" type="button" aria-label="Close the joint sliders">close</button>
+        </div>
+        <div class="joints-grid"></div>
+        <p class="joints-note">or drag a leg directly · the legs stop where they touch</p>
+      </aside>
       <a class="scroll-hint" href="#walk" aria-label="Scroll down">scroll</a>
     </section>
 

@@ -18,6 +18,7 @@ cd site && python3 -m http.server 8000      # http://localhost:8000
 |---|---|---|
 | `assets/mcdog_model.json`, `assets/mcdog_edges.bin` | the URDF meshes: fixed lines where the surface bends > 30°, plus the curved triangles of a decimated copy with smoothed corner normals (the shader draws the line inside each triangle where the surface turns away from the camera: one continuous outline of round parts that glides with the view), int16 positions / int8 normals per link, and the kinematic tree | `python tools/site_assets.py` (`--angle 25` more fixed lines, `--keep 0.5` finer outlines, bigger file; needs `pip install fast-simplification`) |
 | `assets/gait.json` | a trained policy in Isaac Lab following a scripted command (stand, walk, stop, stand), 50 Hz root pose + joint angles | `python sim/isaaclab/scripts/record_motion.py --headless --script "0.6:0,1.0:0.35,5.0:0.35,0.8:0,2.5:0"` (Isaac Lab environment) |
+| `assets/gait_back.json`, `gait_side.json`, `gait_turn.json` | the same policy backwards, sideways (left), turning left on the spot, for the walk buttons (a button only shows when its file loads) | `record_motion.py --headless --hold_heading 2 --out site/assets/gait_back.json --script "0.6:0,1.0:-0.3,4.0:-0.3,0.8:0,1.5:0"` (without `--hold_heading` the policy turns ~100° walking backwards), side: `--hold_heading 2 --script "0.6:0:0,1.0:0:0.15,4.0:0:0.15,0.8:0:0,1.5:0:0"`, turn: `--script "0.6:0:0:0,1.0:0:0:0.6,4.2:0:0:0.6,0.8:0:0:0,1.5:0:0:0"` (phases `duration:vx[:vy[:wz]]`) |
 | `assets/servo_step_response_dark.png` | `docs/media/` | copy |
 
 Run both generators again after a new CAD import (`tools/import_urdf.py`) or a better policy.
@@ -35,5 +36,15 @@ long enough for the widest screen.
 
 - Phones: the camera framing follows the aspect ratio (portrait: the robot above the title), the pixel
   ratio is capped at 2, the lines are a bit brighter on touch screens.
+- Posing: after the intro a leg can be dragged in the hero view (hip, thigh or shank turns about its
+  joint), `control joints` opens sliders for all 12 joints, `stand up` goes back. Collisions are the links'
+  bounding boxes (shrunk by 10 %), the legs stop at the first contact; the body stays put and the
+  floor grid lies below the reach of the legs. Knees are limited to ±150°.
+- `walk` opens the walk mode: the robot goes back to the stand, the floor grid comes up to its feet,
+  posing is off and the buttons forward / back / sideways / turn / × replace the others. Each button
+  plays its recording on the spot (greyed out until it is done), the floor slides and turns under the
+  robot (its smoothed root path) and carries over from one recording to the next; `turn` turns the
+  robot itself, it keeps the new heading. × (or Esc) ends the mode, the floor sinks away. The camera
+  stays free to rotate and zoom.
 - `prefers-reduced-motion`: no intro, the page starts in the final pose. `skip`, Esc or Space end the intro.
 - Text and sections are placeholders where real content is still missing (videos, build guide, links).
