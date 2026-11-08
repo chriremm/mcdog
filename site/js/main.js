@@ -42,6 +42,49 @@ function buildRobot(model, edges) {
     depthWrite: false,
     depthTest: false,
   });
+  // contour of round parts: one line segment per curved triangle, found in the vertex shader.
+  // g = n·v at the three corners (smoothed normal, view direction); the outline runs where g
+  // changes sign, linearly interpolated along the triangle's edges. Both vertices of the segment
+  // get the same triangle (instanced) and pick the first / second crossing; triangles without a
+  // crossing collapse to a point. Neighbouring triangles share their crossings, so the outline is
+  // one continuous line that glides over the surface while the view turns, no popping edges.
+  // Normals live in the unscaled link frame; the object's scale is the int16 bbox, so they are
+  // scaled by `half` first and the normal matrix (which contains 1/half) brings them back.
+  const contourVS = `
+    attribute vec3 p0; attribute vec3 p1; attribute vec3 p2;
+    attribute vec3 m0; attribute vec3 m1; attribute vec3 m2;
+    uniform vec3 uHalf;
+    float g(vec3 m, vec3 mv) { return dot(normalize(normalMatrix * (m * uHalf)), normalize(-mv)); }
+    void main() {
+      vec3 a = (modelViewMatrix * vec4(p0, 1.0)).xyz;
+      vec3 b = (modelViewMatrix * vec4(p1, 1.0)).xyz;
+      vec3 c = (modelViewMatrix * vec4(p2, 1.0)).xyz;
+      float ga = g(m0, a), gb = g(m1, b), gc = g(m2, c);
+      bool sa = ga >= 0.0, sb = gb >= 0.0, sc = gc >= 0.0;
+      vec3 ab = mix(a, b, ga / (ga - gb));
+      vec3 bc = mix(b, c, gb / (gb - gc));
+      vec3 ca = mix(c, a, gc / (gc - ga));
+      vec3 q;
+      bool second = position.x > 0.5;
+      if (sa == sb && sb == sc) q = a;                     // no outline here: collapse
+      else if (sa == sb) q = second ? ca : bc;
+      else if (sb == sc) q = second ? ca : ab;
+      else q = second ? bc : ab;
+      gl_Position = projectionMatrix * vec4(q, 1.0);
+    }`;
+  const contourFS = `
+    uniform float uOpacity;
+    void main() { gl_FragColor = vec4(vec3(1.0), uOpacity); }`;
+  const contourMaterial = (half) => new THREE.ShaderMaterial({
+    uniforms: { uHalf: { value: new THREE.Vector3().fromArray(half) },
+                uOpacity: { value: coarse ? 0.5 : 0.42 } },
+    vertexShader: contourVS,
+    fragmentShader: contourFS,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
   const links = {};
   for (const [name, info] of Object.entries(model.links)) {
     const g = new THREE.Group();
@@ -55,6 +98,23 @@ function buildRobot(model, edges) {
       lines.scale.fromArray(info.half);
       lines.frustumCulled = false;
       g.add(lines);
+      const ct = info.contour;
+      if (ct && ct.triangles) {
+        const cg = new THREE.InstancedBufferGeometry();
+        cg.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3));
+        const pos = new THREE.InstancedInterleavedBuffer(new Int16Array(edges, ct.pos, ct.triangles * 9), 9);
+        const nrm = new THREE.InstancedInterleavedBuffer(new Int8Array(edges, ct.nrm, ct.triangles * 9), 9);
+        for (let k = 0; k < 3; k++) {
+          cg.setAttribute(`p${k}`, new THREE.InterleavedBufferAttribute(pos, 3, 3 * k, true));
+          cg.setAttribute(`m${k}`, new THREE.InterleavedBufferAttribute(nrm, 3, 3 * k, true));
+        }
+        cg.instanceCount = ct.triangles;
+        const outline = new THREE.LineSegments(cg, contourMaterial(info.half));
+        outline.position.fromArray(info.center);
+        outline.scale.fromArray(info.half);
+        outline.frustumCulled = false;
+        g.add(outline);
+      }
     }
     links[name] = g;
   }
@@ -78,7 +138,9 @@ function buildRobot(model, edges) {
 const tmpQ = new THREE.Quaternion();
 const tmpQ2 = new THREE.Quaternion();
 
-function makePlayer(gait, joints) {
+const zAxis = new THREE.Vector3(0, 0, 1);
+
+function makePlayer(gait, joints, settle) {
   const F = gait.frames, n = F.length, dt = gait.dt;
   const nj = gait.joint_names.length;
   const map = gait.joint_names.map((name) => joints[name] || null);
@@ -89,9 +151,20 @@ function makePlayer(gait, joints) {
   const xEnd = F[n - 1][0];
   let stop = n - 1;                                  // last frame where the base still moves
   while (stop > start && Math.abs(F[stop][0] - F[stop - 1][0]) < 0.00015) stop--;
+  // after the walk the robot settles into a clean, symmetric stand: hips (HAA) at 0, the same
+  // HFE / KFE on all legs (the mean of the standing frame before the walk), the body level.
+  // It starts the moment the walk stops and lasts `settle` s (the intro passes the camera
+  // pull time, so straightening up and zooming out are one motion with the same easing)
+  const S = F[start], stand = new Array(nj).fill(0);
+  for (const kind of ["HFE", "KFE"]) {
+    const ks = gait.joint_names.map((nm, k) => (nm.endsWith(kind) ? k : -1)).filter((k) => k >= 0);
+    const mean = ks.reduce((acc, k) => acc + S[7 + k], 0) / ks.length;
+    for (const k of ks) stand[k] = mean;
+  }
+  const zStand = S[2], settleAt = (stop - start) * dt;
   return {
-    duration: (n - 1 - start) * dt,
-    walkEnd: (stop - start) * dt,
+    duration: Math.max((n - 1 - start) * dt, settleAt + settle),
+    walkEnd: settleAt,
     distance: xEnd - F[start][0],
     timeAtX(x) {                                     // first time the base passes x (relative to the end)
       for (let i = start; i < n; i++) if (F[i][0] - xEnd >= x) return (i - start) * dt;
@@ -105,9 +178,18 @@ function makePlayer(gait, joints) {
       tmpQ.set(A[4], A[5], A[6], A[3]);
       tmpQ2.set(B[4], B[5], B[6], B[3]);
       body.quaternion.copy(tmpQ).slerp(tmpQ2, a);
+      const w = ease((t - settleAt) / settle);
+      if (w > 0) {                                   // level the body, keep its heading (z-up)
+        const q = body.quaternion;
+        const yaw = Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
+        tmpQ.setFromAxisAngle(zAxis, yaw);
+        body.quaternion.slerp(tmpQ, w);
+        body.position.z += (zStand - body.position.z) * w;
+      }
       for (let k = 0; k < nj; k++) {
         const j = map[k];
-        if (j) j.group.quaternion.setFromAxisAngle(j.axis, A[7 + k] + (B[7 + k] - A[7 + k]) * a);
+        const q = A[7 + k] + (B[7 + k] - A[7 + k]) * a;
+        if (j) j.group.quaternion.setFromAxisAngle(j.axis, q + (stand[k] - q) * w);
       }
     },
   };
@@ -234,6 +316,7 @@ function setupControls(isActive) {
 
   return {
     used: () => used,
+    absorb(daz) { goal.az += daz; view.az += daz; },   // take over an offset without a jump
     step() {                                             // ease, returns the eased offsets
       goal.el = clamp(goal.el, EL_MIN - 0.3, EL_MAX);
       for (const key of ["az", "el", "zoom"]) view[key] += (goal[key] - view[key]) * 0.16;
@@ -258,8 +341,8 @@ function resize() {
 
 // ------------------------------------------------------------------------------------- intro
 const PAUSE = 0.5;        // s of black before the robot appears at the left edge
-const HOLD = 0.6;         // s standing after it stopped, before the camera moves
-const PULL = 2.2;         // s camera move to the hero shot
+const PULL = 2.2;         // s camera move to the hero shot, starting when the walk stops;
+                          // the robot settles into its stand over the same time
 
 async function main() {
   resize();
@@ -273,7 +356,7 @@ async function main() {
     return;
   }
   const joints = buildRobot(assets.model, assets.edges);
-  const player = makePlayer(assets.gait, joints);
+  const player = makePlayer(assets.gait, joints, PULL);
   // aim at the middle of the whole robot (legs included) in its final standing pose
   player.set(player.duration);
   scene.updateMatrixWorld(true);
@@ -283,10 +366,12 @@ async function main() {
   const halfW = sh0.walk.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
   const skipTo = player.timeAtX(-(halfW + 0.22));
   const walkEnd = PAUSE + player.walkEnd - skipTo;
-  const pullStart = walkEnd + HOLD;
+  const pullStart = walkEnd;                        // settle and camera pull together
   const introEnd = pullStart + PULL;
   let t0 = performance.now() / 1000;
   let skipped = reduceMotion;
+  let swayT0 = null;                                 // intro time when the idle sway began
+  let sway = 0;                                      // last idle sway offset (rad)
   const controls = setupControls(() => skipped);
   const finish = () => {
     skipped = true;
@@ -313,8 +398,14 @@ async function main() {
     player.set(Math.min(tw, player.duration));
     // after the intro: the user's rotation / zoom, a slow sway until they touch it, and the
     // robot fades while the page scrolls
+    // the sway starts at 0 when the intro ends and fades in, so the hero shot does not jump
+    if (skipped && swayT0 === null) swayT0 = t;
+    const ts = swayT0 === null ? 0 : t - swayT0;
+    // the first touch stops it: the controls take over its current offset, so nothing jumps
+    if (sway && controls.used()) { controls.absorb(sway); sway = 0; }
     const v = controls.step();
-    const idle = skipped && !reduceMotion && !controls.used() ? 0.06 * Math.sin(performance.now() / 1000 / 6) : 0;
+    const idle = skipped && !reduceMotion && !controls.used() ? 0.06 * Math.sin(ts / 6) * ease(ts / 3) : 0;
+    sway = idle;
     if (skipped) {
       cam = { ...cam, az: cam.az + v.az, el: clamp(cam.el + v.el, EL_MIN, EL_MAX), dist: cam.dist * v.zoom };
     }

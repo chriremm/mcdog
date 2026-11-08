@@ -16,7 +16,7 @@ cd site && python3 -m http.server 8000      # http://localhost:8000
 
 | File | From | Command |
 |---|---|---|
-| `assets/mcdog_model.json`, `assets/mcdog_edges.bin` | the URDF meshes: edges where the surface bends > 30°, int16 per link, plus the kinematic tree | `python tools/site_assets.py` (`--angle 25` for more lines) |
+| `assets/mcdog_model.json`, `assets/mcdog_edges.bin` | the URDF meshes: fixed lines where the surface bends > 30°, plus the curved triangles of a decimated copy with smoothed corner normals (the shader draws the line inside each triangle where the surface turns away from the camera: one continuous outline of round parts that glides with the view), int16 positions / int8 normals per link, and the kinematic tree | `python tools/site_assets.py` (`--angle 25` more fixed lines, `--keep 0.5` finer outlines, bigger file; needs `pip install fast-simplification`) |
 | `assets/gait.json` | a trained policy in Isaac Lab following a scripted command (stand, walk, stop, stand), 50 Hz root pose + joint angles | `python sim/isaaclab/scripts/record_motion.py --headless --script "0.6:0,1.0:0.35,5.0:0.35,0.8:0,2.5:0"` (Isaac Lab environment) |
 | `assets/servo_step_response_dark.png` | `docs/media/` | copy |
 
