@@ -9,7 +9,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; overscroll-behavior: none; }   /* no pull-to-refresh, no bounce */
 body {
   margin: 0;
   background: var(--bg);
@@ -17,6 +17,7 @@ body {
   font: 16px/1.55 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior: none;
 }
 a { color: inherit; }
 
@@ -24,8 +25,8 @@ a { color: inherit; }
   position: fixed;
   inset: 0;
   width: 100%;
-  height: 100%;
-  height: 100dvh;
+  height: 100vh;
+  height: 100lvh;                   /* the largest viewport: fixed size while the address bar moves */
   display: block;
   z-index: 0;
   touch-action: pan-y;

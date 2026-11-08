@@ -238,7 +238,7 @@ const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const lerp = (a, b, u) => a + (b - a) * u;
 
 function shots() {
-  const aspect = window.innerWidth / window.innerHeight;
+  const aspect = canvas.clientWidth / canvas.clientHeight;
   const portrait = aspect < 0.9;
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   // walk: visible half-width at the robot. Portrait phones: the robot fills ~80 % of the width
@@ -265,7 +265,7 @@ function placeCamera(s, idle = 0) {
   const z = target.z + s.dist * Math.cos(az) * Math.cos(s.el);
   camera.position.set(x, y, z);
   camera.lookAt(target.x + s.tx, target.y, target.z);
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   // setViewOffset moves the visible window: +x shows more to the right = robot moves left
   camera.setViewOffset(w, h, s.ox * w, s.oy * h, w, h);
 }
@@ -284,7 +284,7 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
   const pts = new Map();
   let pinch = null, lastTap = 0, used = false;
   const hint = document.getElementById("hint");
-  if (hint && coarse) hint.textContent = "drag a leg to move it · swipe beside it to rotate · pinch to zoom";
+  if (hint && coarse) hint.textContent = "drag a leg to move it · swipe over the robot to turn it · pinch to zoom";
   const touched = () => {
     if (!used) { used = true; document.body.classList.add("touched"); }
   };
@@ -297,7 +297,8 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
 
   canvas.addEventListener("pointerdown", (e) => {
     if (!isActive() || (!pts.size && claim && claim(e))) return;
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // touch: up / down only when the finger started on the robot (elsewhere it scrolls the page)
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, tilt: e.pointerType === "mouse" || overRobot(e.clientX, e.clientY) });
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
     if (pts.size === 2) pinch = two();
@@ -316,7 +317,7 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
     const k = radPerPx();
     if (pts.size === 1) {
       goal.az -= dx * k;                                   // drag right: the robot turns right
-      if (e.pointerType === "mouse") goal.el += dy * k;   // touch: vertical swipes scroll the page
+      if (p.tilt) goal.el += dy * k;
       if (Math.abs(dx) + Math.abs(dy) > 0) touched();
     } else if (pts.size === 2 && pinch) {
       const now = two();
@@ -335,13 +336,20 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
   canvas.addEventListener("dblclick", reset);
 
   const center = new THREE.Vector3();
-  window.addEventListener("wheel", (e) => {
-    if (!isActive() || window.scrollY > 4 || e.ctrlKey) return;
-    // only over the robot: project its centre, accept a circle around it
+  function overRobot(x, y) {                         // a circle around the robot's projected centre
+    if (window.scrollY > 4) return false;
+    const rc = canvas.getBoundingClientRect();
     center.copy(target).project(camera);
-    const sx = (center.x + 1) / 2 * window.innerWidth, sy = (1 - center.y) / 2 * window.innerHeight;
+    const sx = rc.left + (center.x + 1) / 2 * rc.width, sy = rc.top + (1 - center.y) / 2 * rc.height;
     const r = 0.36 * Math.min(window.innerWidth, window.innerHeight) / Math.sqrt(view.zoom);
-    if (Math.hypot(e.clientX - sx, e.clientY - sy) > r) return;
+    return Math.hypot(x - sx, y - sy) <= r;
+  }
+  // a finger that starts on the robot turns it in every direction, the page must not scroll then
+  canvas.addEventListener("touchstart", (e) => {
+    if (isActive() && e.touches.length === 1 && overRobot(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault();
+  }, { passive: false });
+  window.addEventListener("wheel", (e) => {
+    if (!isActive() || e.ctrlKey || !overRobot(e.clientX, e.clientY)) return;
     const z = clamp(goal.zoom * Math.exp(e.deltaY * 0.0015), ZOOM_MIN, ZOOM_MAX);
     if (Math.abs(z - goal.zoom) < 1e-4) return;          // at the limit: let the page scroll
     e.preventDefault();
@@ -786,8 +794,10 @@ function makeFloor() {
   };
 }
 
+// The canvas is as tall as the largest viewport (100lvh): the phone's address bar showing or
+// hiding does not change its size, so the robot never stretches while the drawing buffer catches up
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -814,6 +824,7 @@ const PULL = 2.2;         // s camera move to the hero shot, starting when the w
 async function main() {
   resize();
   window.addEventListener("resize", resize);
+  new ResizeObserver(resize).observe(canvas);
   let assets;
   try {
     assets = await loadAssets();

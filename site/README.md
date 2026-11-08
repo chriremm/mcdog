@@ -37,7 +37,7 @@ long enough for the widest screen.
 - Phones: the camera framing follows the aspect ratio (portrait: the robot above the title), the pixel
   ratio is capped at 2, the lines are a bit brighter on touch screens.
 - Posing: after the intro a leg can be dragged in the hero view (hip, thigh or shank turns about its
-  joint), `control joints` opens sliders for all 12 joints, `stand up` goes back. Collisions are the links'
+  joint), `control joints` opens sliders for all 12 joints, `reset` goes back. Collisions are the links'
   bounding boxes (shrunk by 10 %), the legs stop at the first contact; the body stays put and the
   floor grid lies below the reach of the legs. Knees are limited to ±150°.
 - `walk` opens the walk mode: the robot goes back to the stand, the floor grid comes up to its feet,
