@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>mcdog</title>
+  <meta name="description" content="mcdog - an open-source, 3D-printed quadruped robot. 12 Feetech servos, a Raspberry Pi 5, locomotion learned in simulation.">
+  <meta name="theme-color" content="#000000">
+  <meta property="og:title" content="mcdog">
+  <meta property="og:description" content="An open-source, 3D-printed quadruped robot that learned to walk in simulation.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body class="intro">
+  <!-- the robot: fixed full-screen canvas, drawn as white edges on black -->
+  <canvas id="stage" aria-label="mcdog walking in, drawn as a wireframe"></canvas>
+
+  <button id="skip" type="button" aria-label="Skip the intro">skip</button>
+
+  <header id="top">
+    <a class="wordmark" href="#hero">mcdog</a>
+    <nav>
+      <a href="#walk">walk</a>
+      <a href="#build">build</a>
+      <a href="#log">log</a>
+      <a href="#open">open source</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="hero" aria-label="mcdog">
+      <div class="hero-text">
+        <p class="eyebrow">open-source</p>
+        <h1>mcdog</h1>
+        <p class="tagline">a 3D-printed quadruped that learned to walk in simulation</p>
+      </div>
+      <p id="hint">drag to rotate · scroll over the robot to zoom</p>
+      <a class="scroll-hint" href="#walk" aria-label="Scroll down">scroll</a>
+    </section>
+
+    <section id="walk" class="panel">
+      <h2>Walk</h2>
+      <p class="lead">Trained with reinforcement learning in Isaac Lab, running on a Raspberry Pi 5.</p>
+      <div class="video-grid">
+        <figure class="video placeholder"><span>video coming soon</span><figcaption>first steps on the floor</figcaption></figure>
+        <figure class="video placeholder"><span>video coming soon</span><figcaption>emotes from the web app</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="build" class="panel">
+      <h2>Build</h2>
+      <div class="specs">
+        <div><span class="k">size</span><span class="v">270 × 250 mm</span></div>
+        <div><span class="k">mass</span><span class="v">1.55 kg</span></div>
+        <div><span class="k">actuators</span><span class="v">12 × Feetech STS3215, 3 per leg</span></div>
+        <div><span class="k">brain</span><span class="v">Raspberry Pi 5 + BNO055 IMU</span></div>
+        <div><span class="k">frame</span><span class="v">3D-printed PLA</span></div>
+        <div><span class="k">power</span><span class="v">3S LiPo, 12 V</span></div>
+      </div>
+      <figure class="figure">
+        <picture>
+          <source srcset="assets/servo_step_response_dark.png" media="(prefers-color-scheme: dark)">
+          <img src="assets/servo_step_response_dark.png" alt="Step response of a joint: servo position mode versus PWM mode driven from the Raspberry Pi" loading="lazy">
+        </picture>
+        <figcaption>The servo firmware waits ~60 ms and then ramps with a fixed acceleration. Driving the
+          motor's PWM directly from the Raspberry Pi makes the same joint three times faster.</figcaption>
+      </figure>
+    </section>
+
+    <section id="log" class="panel">
+      <h2>Log</h2>
+      <ol class="log">
+        <li><time>2026-11-07</time><span>IMU moved from I2C to UART: no more 0.3 s dropouts while walking.</span></li>
+        <li><time>2026-11-07</time><span>PWM control on the Pi: joints follow 3× faster than in the servo's own position mode.</span></li>
+        <li><time>2026-11-02</time><span>All 12 servos on the robot, calibrated, first policy runs.</span></li>
+        <li><time>2026-11-01</time><span>Actuators measured and the simulation fitted to them.</span></li>
+      </ol>
+    </section>
+
+    <section id="open" class="panel">
+      <h2>Open source</h2>
+      <p class="lead">CAD, firmware tools, simulation and training - everything to build your own.</p>
+      <p class="muted">Repository and build guide coming soon.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>mcdog</span>
+    <span class="muted">software Apache-2.0 · hardware CERN-OHL-P-2.0</span>
+  </footer>
+
+  <noscript><p class="noscript">mcdog - an open-source quadruped robot. Enable JavaScript for the animation.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
