@@ -178,6 +178,21 @@ Modes: `idle → standing_up → stand ⇄ walk`, `sit` from stand/walk, `stop` 
 (torque off). `walk` tilting beyond 60° → `fallen` (torque off), or `recover` with the
 getting-up policy. E-STOP (`servo_bridge/estop`) → torque off, latched until released.
 
-Monitor from a laptop in the same network (same `ROS_DOMAIN_ID`):
-`ros2 topic echo /policy_node/mode`, `ros2 run rqt_robot_monitor rqt_robot_monitor`,
-`ros2 launch mcdog_description display.launch.py gui:=false`.
+### ROS 2 transport: UDP on localhost (since 2026-11-08)
+
+The stack runs Fast DDS over UDP on 127.0.0.1 only, without the shared-memory transport
+(`config/fastdds_udp.xml`, loaded by `tools/mcdog-robot.sh` via `tools/ros_env.sh`). Reason:
+systemd-logind (`RemoveIPC=yes`, the Ubuntu default) deletes every `/dev/shm` file of the user
+`mcdog` about 10 s after its last login session ends. The nodes run as `mcdog` too; their
+shared-memory channels went with it and the data between them stopped: `IMU LOST` in the
+policy node, a frozen web app, e-stops without answer - 13 s after the last SSH logout, while
+every node kept running (2026-11-07/08). It looked random because a `ros2` daemon or any
+background process of an SSH login keeps the user logged in. Measured with the fix: data keeps
+flowing after a full logout and after `rm /dev/shm/fastrtps_*`.
+
+- `ros2` commands on the Pi: `source ~/mcdog/tools/ros_env.sh` first, else they see no nodes.
+- Do not set `ROS_AUTOMATIC_DISCOVERY_RANGE` for the stack: rmw_fastrtps then chooses its own
+  transports, shared memory included, and the profile has no effect.
+- A laptop does not see the robot's topics (localhost only); use the web app, or run the
+  commands on the Pi over SSH. To monitor from a laptop, a profile with the Wi-Fi interface and
+  the laptop as initial peer would be needed.

@@ -30,6 +30,11 @@ All notable changes to this project are documented here. The format follows
 - `tools/gain_test.py` (servo registers, step responses, P/D grid, PWM test), `tools/stand_jitter.py`,
   `tools/plot_gain_test.py`; figures for the website in `docs/media/`.
 
+### Fixed
+- Robot stack: the nodes stopped receiving each other's data ~13 s after the last SSH logout
+  (systemd-logind removed their Fast DDS shared-memory files). Fast DDS now runs over UDP on
+  localhost only (`config/fastdds_udp.xml`, `tools/ros_env.sh`); docs/deployment.md.
+
 ### Changed
 - Actuator model in `config/robot.yaml` measured on the RH leg (kp 3.64, kd 0.64, armature 0.048,
   latency 50 ms), training uses `delayed_dc_motor` with 30-70 ms delay. Servo P coefficient 64.

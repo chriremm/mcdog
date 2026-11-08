@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Fast DDS profile for the robot stack (tools/mcdog-robot.sh; for ros2 CLI on the robot:
+     source tools/ros_env.sh). UDP over localhost only:
+     * no shared-memory transport: systemd-logind (RemoveIPC=yes) deletes every /dev/shm file of the
+       user mcdog when its last login session ends; the nodes run as mcdog, their shared-memory
+       channels vanished with it and the data between them stopped ~13 s after an SSH logout
+       (2026-11-08). Deleting /dev/shm/fastrtps_* by hand does the same.
+     * localhost only, no multicast: all nodes run on the Pi.
+     Do not combine with ROS_AUTOMATIC_DISCOVERY_RANGE: rmw_fastrtps then sets its own transports
+     (with shared memory) and this profile has no effect. -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>udp_localhost</transport_id>
+      <type>UDPv4</type>
+      <!-- the initial peer 127.0.0.1 is tried on the ports of participants 0..N: robot stack (6 nodes)
+           plus recorders, web tools and ros2 CLI (default 4 is too few) -->
+      <maxInitialPeersRange>30</maxInitialPeersRange>
+      <interfaceWhiteList>
+        <address>127.0.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="mcdog_udp_localhost" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>udp_localhost</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <builtin>
+        <initialPeersList>
+          <locator>
+            <udpv4>
+              <address>127.0.0.1</address>
+            </udpv4>
+          </locator>
+        </initialPeersList>
+        <metatrafficUnicastLocatorList>
+          <locator>
+            <udpv4>
+              <address>127.0.0.1</address>
+            </udpv4>
+          </locator>
+        </metatrafficUnicastLocatorList>
+      </builtin>
+      <defaultUnicastLocatorList>
+        <locator>
+          <udpv4>
+            <address>127.0.0.1</address>
+          </udpv4>
+        </locator>
+      </defaultUnicastLocatorList>
+    </rtps>
+  </participant>
+</profiles>
