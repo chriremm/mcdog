@@ -1,4 +1,11 @@
 /* mcdog - white edges on black, like a technical drawing at night */
+/* The colours are registered properties so they can transition: the hero is dark (the robot),
+   scrolled down the page turns light for the videos, graphs and text (body.light, set in main.js) */
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --fg { syntax: "<color>"; inherits: true; initial-value: #f2f2f2; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #8a8a8a; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #222; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #4ccf7e; }
 :root {
   --bg: #000;
   --fg: #f2f2f2;
@@ -6,6 +13,14 @@
   --line: #222;
   --accent: #4ccf7e;
   --pad: clamp(18px, 5vw, 64px);
+}
+body { transition: --bg .6s ease, --fg .6s ease, --muted .6s ease, --line .6s ease, --accent .6s ease; }
+body.light {                      /* cream; the robot is drawn in ink on it (main.js) */
+  --bg: #f3eee3;
+  --fg: #1d1a16;
+  --muted: #6f685d;
+  --line: #ddd5c6;
+  --accent: #1f9d57;              /* the green, darker: readable on white */
 }
 
 * { box-sizing: border-box; }
@@ -41,7 +56,8 @@ header#top {
   align-items: center;
   justify-content: space-between;
   padding: calc(14px + env(safe-area-inset-top)) var(--pad) 22px;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, .92) 55%, rgba(0, 0, 0, 0));
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 92%, transparent) 55%,
+                              color-mix(in srgb, var(--bg) 0%, transparent));
   transition: opacity .8s ease;
 }
 .wordmark {
@@ -204,7 +220,9 @@ body.joints-open .hero-text, body.joints-open .scroll-hint { opacity: 0; pointer
 /* ----------------------------------------------------------------- panels */
 .panel {
   position: relative;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, .0), rgba(0, 0, 0, .86) 120px, rgba(0, 0, 0, .92));
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent),
+                              color-mix(in srgb, var(--bg) 86%, transparent) 120px,
+                              color-mix(in srgb, var(--bg) 92%, transparent));
   padding: clamp(64px, 12vh, 140px) var(--pad);
   transition: opacity 1s ease;
 }
@@ -241,7 +259,9 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: .6em; }
 .specs .v { font-size: 18px; }
 
 .figure { margin: 0; max-width: 900px; }
-.figure img { width: 100%; height: auto; border-radius: 6px; display: block; }
+.figure .imgs { display: grid; }
+.figure img { grid-area: 1 / 1; width: 100%; height: auto; border-radius: 6px; display: block; transition: opacity .6s ease; }
+body.light .figure .on-dark, body:not(.light) .figure .on-light { opacity: 0; }
 
 .log { list-style: none; margin: 0; padding: 0; max-width: 48em; border-top: 1px solid var(--line); }
 .log li { display: grid; grid-template-columns: 8.5em 1fr; gap: 1em; padding: 16px 0; border-bottom: 1px solid var(--line); }
@@ -250,7 +270,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: .6em; }
 footer {
   position: relative;
   z-index: 1;
-  background: #000;
+  background: var(--bg);
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;

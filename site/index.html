@@ -84,10 +84,10 @@
         <div><span class="k">power</span><span class="v">3S LiPo, 12 V</span></div>
       </div>
       <figure class="figure">
-        <picture>
-          <source srcset="assets/servo_step_response_dark.png" media="(prefers-color-scheme: dark)">
-          <img src="assets/servo_step_response_dark.png" alt="Step response of a joint: servo position mode versus PWM mode driven from the Raspberry Pi" loading="lazy">
-        </picture>
+        <div class="imgs">
+          <img class="on-dark" src="assets/servo_step_response_dark.png" alt="" aria-hidden="true" loading="lazy">
+          <img class="on-light" src="assets/servo_step_response_light.png" alt="Step response of a joint: servo position mode versus PWM mode driven from the Raspberry Pi" loading="lazy">
+        </div>
         <figcaption>The servo firmware waits ~60 ms and then ramps with a fixed acceleration. Driving the
           motor's PWM directly from the Raspberry Pi makes the same joint three times faster.</figcaption>
       </figure>

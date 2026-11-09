@@ -11,9 +11,42 @@ const canvas = document.getElementById("stage");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const coarse = matchMedia("(pointer: coarse)").matches;
 
+// scrolled past the middle of the hero the page turns light (style.css body.light); works before
+// and without the 3D part
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+function updateTheme() {
+  const light = window.scrollY > window.innerHeight * 0.55;
+  if (light === document.body.classList.contains("light")) return;
+  document.body.classList.toggle("light", light);
+  if (themeMeta) themeMeta.content = light ? "#f3eee3" : "#000000";
+}
+window.addEventListener("scroll", updateTheme, { passive: true });
+updateTheme();
+
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setClearColor(0x000000, 1);
+
+// Theme of the 3D view, shared by every line material: uLight 0 = white lines added onto black
+// (they glow where they overlap), 1 = ink lines drawn over cream (the light page, style.css).
+// One blend for both: out = c*a + dst*(1 - a*uLight) with premultiplied c*a, so it fades smoothly
+// from additive to normal blending.
+const INK = new THREE.Color(0x1d1a16), CREAM = new THREE.Color(0xf3eee3), BLACK = new THREE.Color(0x000000);
+const themeU = { uLight: { value: 0 }, uInk: { value: INK } };
+const LINE_BLEND = {
+  transparent: true, depthWrite: false, depthTest: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+};
+// fragment helper: the tint (white, or the green / red highlights) in the current theme
+const INK_GLSL = `
+  uniform float uLight; uniform vec3 uInk;
+  vec4 themed(vec3 tint, float a) {
+    float sat = max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b));
+    vec3 c = mix(tint, mix(uInk, tint * 0.7, sat), uLight);
+    a *= 1.0 + 0.5 * uLight;                     // ink on cream needs a little more
+    return vec4(c * a, a * uLight);
+  }`;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
@@ -34,13 +67,16 @@ async function loadAssets() {
 }
 
 function buildRobot(model, edges) {
-  const material = new THREE.LineBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: coarse ? 0.32 : 0.24,        // phones: fewer pixels per line, a bit brighter
-    blending: THREE.AdditiveBlending,      // overlapping edges glow: the X-ray look
-    depthWrite: false,
-    depthTest: false,
+  // the fixed edges; overlapping edges glow in the dark theme: the X-ray look
+  const edgeMaterial = () => new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0xffffff) },
+                uOpacity: { value: coarse ? 0.32 : 0.24 },   // phones: fewer pixels per line, brighter
+                ...themeU },
+    vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `${INK_GLSL}
+      uniform vec3 uColor; uniform float uOpacity;
+      void main() { gl_FragColor = themed(uColor, uOpacity); }`,
+    ...LINE_BLEND,
   });
   // contour of round parts: one line segment per curved triangle, found in the vertex shader.
   // g = n·v at the three corners (smoothed normal, view direction); the outline runs where g
@@ -72,19 +108,17 @@ function buildRobot(model, edges) {
       else q = second ? bc : ab;
       gl_Position = projectionMatrix * vec4(q, 1.0);
     }`;
-  const contourFS = `
+  const contourFS = `${INK_GLSL}
     uniform vec3 uColor; uniform float uOpacity;
-    void main() { gl_FragColor = vec4(uColor, uOpacity); }`;
+    void main() { gl_FragColor = themed(uColor, uOpacity); }`;
   const contourMaterial = (half) => new THREE.ShaderMaterial({
     uniforms: { uHalf: { value: new THREE.Vector3().fromArray(half) },
                 uColor: { value: new THREE.Color(0xffffff) },
-                uOpacity: { value: coarse ? 0.5 : 0.42 } },
+                uOpacity: { value: coarse ? 0.5 : 0.42 },
+                ...themeU },
     vertexShader: contourVS,
     fragmentShader: contourFS,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    depthTest: false,
+    ...LINE_BLEND,
   });
   const links = {};
   for (const [name, info] of Object.entries(model.links)) {
@@ -95,8 +129,8 @@ function buildRobot(model, edges) {
       const arr = new Int16Array(edges, info.offset, info.segments * 6);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Int16BufferAttribute(arr, 3, true));
-      const lm = material.clone();
-      g.userData.mats.push({ mat: lm, base: lm.opacity });
+      const lm = edgeMaterial();
+      g.userData.mats.push({ mat: lm, base: lm.uniforms.uOpacity.value });
       const lines = new THREE.LineSegments(geo, lm);
       lines.position.fromArray(info.center);   // dequantize on the GPU: bbox centre and half size
       lines.scale.fromArray(info.half);
@@ -143,6 +177,7 @@ function buildRobot(model, edges) {
 
 // ------------------------------------------------------------------------------------- gait
 const tmpQ = new THREE.Quaternion();
+const tmpColor = new THREE.Color();
 const tmpQ2 = new THREE.Quaternion();
 
 const zAxis = new THREE.Vector3(0, 0, 1);
@@ -734,8 +769,8 @@ function setupPose(joints, links, model, controls, isActive) {
         tint.copy(WHITE).lerp(ACCENT, g.sel * 0.85).lerp(HIT, g.hit);
         const f = 1 + 1.2 * g.sel + 1.5 * g.hit;
         for (const { mat, base } of links[name].userData.mats) {
-          if (mat.uniforms) { mat.uniforms.uColor.value.copy(tint); mat.uniforms.uOpacity.value = base * f; }
-          else { mat.color.copy(tint); mat.opacity = Math.min(1, base * f); }
+          mat.uniforms.uColor.value.copy(tint);
+          mat.uniforms.uOpacity.value = base * f;
         }
       }
       // joint dots while posing (the floor grid follows wantsFloor())
@@ -768,20 +803,17 @@ function makeFloor() {
   const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
   const mat = new THREE.ShaderMaterial({
     uniforms: { uShift: { value: new THREE.Vector2() }, uCell: { value: CELL }, uR: { value: R },
-                uOpacity: { value: 0 } },
+                uOpacity: { value: 0 }, ...themeU },
     vertexShader: `
       uniform vec2 uShift; uniform float uCell; varying vec2 vP;
       void main() {
         vP = position.xy + mod(uShift, uCell);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 0.0, 1.0);
       }`,
-    fragmentShader: `
+    fragmentShader: `${INK_GLSL}
       uniform float uR; uniform float uOpacity; varying vec2 vP;
-      void main() { gl_FragColor = vec4(vec3(1.0), uOpacity * (1.0 - smoothstep(0.3 * uR, uR, length(vP)))); }`,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    depthTest: false,
+      void main() { gl_FragColor = themed(vec3(1.0), uOpacity * (1.0 - smoothstep(0.3 * uR, uR, length(vP)))); }`,
+    ...LINE_BLEND,
   });
   const lines = new THREE.LineSegments(geo, mat);
   lines.frustumCulled = false;
@@ -996,6 +1028,10 @@ async function main() {
       cam = { ...cam, az: cam.az + v.az, el: clamp(cam.el + v.el, EL_MIN, EL_MAX), dist: cam.dist * v.zoom };
     }
     placeCamera(cam, idle);
+    // theme: follow the page (body.light) as fast as its CSS transition
+    const lightGoal = document.body.classList.contains("light") ? 1 : 0;
+    themeU.uLight.value += (lightGoal - themeU.uLight.value) * (1 - Math.exp(-dt * 7));
+    renderer.setClearColor(tmpColor.copy(BLACK).lerp(CREAM, themeU.uLight.value), 1);
     const fade = Math.min(1, window.scrollY / (window.innerHeight * 0.9));
     canvas.style.opacity = String(1 - 0.75 * fade);
     renderer.render(scene, camera);
