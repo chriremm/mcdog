@@ -11,11 +11,12 @@ const canvas = document.getElementById("stage");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const coarse = matchMedia("(pointer: coarse)").matches;
 
-// scrolled past the middle of the hero the page turns light (style.css body.light); works before
-// and without the 3D part
+// with LIGHT_BELOW_HERO the page turns cream once scrolled past the middle of the hero
+// (style.css body.light, the robot then in ink); off: black all the way down
+const LIGHT_BELOW_HERO = false;
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 function updateTheme() {
-  const light = window.scrollY > window.innerHeight * 0.55;
+  const light = LIGHT_BELOW_HERO && window.scrollY > window.innerHeight * 0.55;
   if (light === document.body.classList.contains("light")) return;
   document.body.classList.toggle("light", light);
   if (themeMeta) themeMeta.content = light ? "#f3eee3" : "#000000";
@@ -1033,7 +1034,8 @@ async function main() {
     themeU.uLight.value += (lightGoal - themeU.uLight.value) * (1 - Math.exp(-dt * 7));
     renderer.setClearColor(tmpColor.copy(BLACK).lerp(CREAM, themeU.uLight.value), 1);
     const fade = Math.min(1, window.scrollY / (window.innerHeight * 0.9));
-    canvas.style.opacity = String(1 - 0.75 * fade);
+    // dark: a ghost of the robot stays behind the panels; light: it fades out (no lines behind text)
+    canvas.style.opacity = String(1 - (0.75 + 0.25 * themeU.uLight.value) * fade);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }

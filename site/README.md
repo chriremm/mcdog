@@ -19,7 +19,7 @@ cd site && python3 -m http.server 8000      # http://localhost:8000
 | `assets/mcdog_model.json`, `assets/mcdog_edges.bin` | the URDF meshes: fixed lines where the surface bends > 30°, plus the curved triangles of a decimated copy with smoothed corner normals (the shader draws the line inside each triangle where the surface turns away from the camera: one continuous outline of round parts that glides with the view), int16 positions / int8 normals per link, and the kinematic tree | `python tools/site_assets.py` (`--angle 25` more fixed lines, `--keep 0.5` finer outlines, bigger file; needs `pip install fast-simplification`) |
 | `assets/gait.json` | a trained policy in Isaac Lab following a scripted command (stand, walk, stop, stand), 50 Hz root pose + joint angles | `python sim/isaaclab/scripts/record_motion.py --headless --script "0.6:0,1.0:0.35,5.0:0.35,0.8:0,2.5:0"` (Isaac Lab environment) |
 | `assets/gait_back.json`, `gait_side.json`, `gait_turn.json` | the same policy backwards, sideways (left), turning left on the spot, for the walk buttons (a button only shows when its file loads) | `record_motion.py --headless --hold_heading 2 --out site/assets/gait_back.json --script "0.6:0,1.0:-0.3,4.0:-0.3,0.8:0,1.5:0"` (without `--hold_heading` the policy turns ~100° walking backwards), side: `--hold_heading 2 --script "0.6:0:0,1.0:0:0.15,4.0:0:0.15,0.8:0:0,1.5:0:0"`, turn: `--script "0.6:0:0:0,1.0:0:0:0.6,4.2:0:0:0.6,0.8:0:0:0,1.5:0:0:0"` (phases `duration:vx[:vy[:wz]]`) |
-| `assets/servo_step_response_dark.png` | `docs/media/` | copy |
+| `assets/servo_step.json` | the step response in the Build section (drawn as SVG by `js/chart.js` in the page's colours): the three curves traced from `docs/media/servo_step_response_light.png` (1 ms per pixel column, resampled to 2 ms), the t90 values from the measured table in `docs/sim2real.md` | replace with the raw traces of `tools/gain_test.py` once they are on the laptop |
 
 Run both generators again after a new CAD import (`tools/import_urdf.py`) or a better policy.
 The page starts the walk just outside the left edge, so the length of the recorded walk only has to be
@@ -46,5 +46,7 @@ long enough for the widest screen.
   robot (its smoothed root path) and carries over from one recording to the next; `turn` turns the
   robot itself, it keeps the new heading. × (or Esc) ends the mode, the floor sinks away. The camera
   stays free to rotate and zoom.
+- Theme: black all the way down. `LIGHT_BELOW_HERO` in `js/main.js` turns the page cream below the
+  hero (the robot is then drawn in ink, `style.css` body.light).
 - `prefers-reduced-motion`: no intro, the page starts in the final pose. `skip`, Esc or Space end the intro.
 - Text and sections are placeholders where real content is still missing (videos, build guide, links).

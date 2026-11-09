@@ -259,9 +259,25 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: .6em; }
 .specs .v { font-size: 18px; }
 
 .figure { margin: 0; max-width: 900px; }
-.figure .imgs { display: grid; }
-.figure img { grid-area: 1 / 1; width: 100%; height: auto; border-radius: 6px; display: block; transition: opacity .6s ease; }
-body.light .figure .on-dark, body:not(.light) .figure .on-light { opacity: 0; }
+/* the step response chart (js/chart.js): no own background, the page's colours */
+.chart-title { margin: 0 0 .5em; font-size: clamp(17px, 2vw, 21px); font-weight: 700; letter-spacing: -.01em; }
+.chart-key { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; }
+.chart-key li { display: flex; align-items: center; gap: 8px; }
+.chart-key b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart-key li:first-child b { color: var(--accent); }
+.chart-plot { width: 100%; }
+.chart-svg { display: block; overflow: visible; touch-action: pan-y; font: inherit; }
+.chart-svg .grid { stroke: var(--line); stroke-width: 1; }
+.chart-svg .axis { stroke: var(--muted); stroke-width: 1; stroke-opacity: .6; }
+.chart-svg .ninety { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.chart-svg .tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart-svg .gap-line { stroke: var(--accent); stroke-width: 3; stroke-opacity: .35; }
+.chart-svg .gap-text { fill: var(--accent); font-size: 14px; font-weight: 700; }
+.chart-svg .mark-text { fill: var(--fg); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chart-svg .hover-text { fill: var(--fg); }
+.chart-svg .chart-hover { transition: opacity .15s; pointer-events: none; }
+.chart-svg .chart-marks, .chart-svg .chart-gap { transition: opacity .5s ease 1.2s; }
+.chart-svg.pending .chart-marks, .chart-svg.pending .chart-gap { opacity: 0; }
 
 .log { list-style: none; margin: 0; padding: 0; max-width: 48em; border-top: 1px solid var(--line); }
 .log li { display: grid; grid-template-columns: 8.5em 1fr; gap: 1em; padding: 16px 0; border-bottom: 1px solid var(--line); }
