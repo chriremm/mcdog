@@ -115,6 +115,15 @@ actuator:
   latency: 0.005           # s: the fit finds no delay beyond the 4.5 ms control cycle (was 0.05 for the
   latency_spread: 0.005    #    position-mode firmware); 0-10 ms, 0-2 physics steps of 5 ms
 
+# PWM drive mode in the simulation (sim/isaaclab assets/mcdog.py pwm_actuator_cfg, the Gait-Pwm*
+# tasks): the servo bridge's controller from control.pwm (kp, kd, backemf, max_duty) and the
+# joint from `actuator` above (friction, armature, latency: PWM v3 fit). The motor itself:
+# torque = stall * duty - stall / max_velocity * qd (back-EMF, cancelled by backemf 1).
+# 2026-11-07 afternoon (v1 data, sysid/actuator/): back-EMF + gear ~0.5 N*m*s/rad on HFE/KFE,
+# Present_Velocity lags the motion ~25 ms; the motor current is no usable torque signal.
+actuator_pwm:
+  velocity_obs_lag: [0.02, 0.04]  # s: Present_Velocity lags ~25 ms, the bridge filters 10 ms on top
+
 control:
   rate: 50                 # Hz, policy rate (sim: dt 0.005 s x decimation 4)
   bus_rate: 100            # Hz, servo bridge read/write rate (PWM mode: /joint_states rate)
@@ -152,8 +161,6 @@ control:
       - {name: "1 v3 3.64 (old training)", kp: 3.64, kd: 0.64, backemf: 1.0}
       - {name: "2 v3 4.4 default, training from 2026-11-07", kp: 4.4, kd: 0.77, backemf: 1.0}
       - {name: "3", kp: 5.5, kd: 1.0, backemf: 1.0}
-      - {name: "4 oscillates in the air (HAA 8-9 Hz)", kp: 7.0, kd: 1.3, backemf: 1.0}
-      - {name: "5 unstable, not tested", kp: 9.0, kd: 1.6, backemf: 1.0}
       # controller v1 = the plain PD (backemf 0): ~190 ms lag, calm; v3 = backemf 1 (the presets above).
       # For comparing policies trained before the PWM v3 fit (kp 3.64) on both controllers
       - {name: "v1 3.64 (plain PD, backemf 0)", kp: 3.64, kd: 0.64, backemf: 0.0}

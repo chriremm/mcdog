@@ -27,6 +27,13 @@ class DelayedDCMotor(DCMotor):
         self.velocities_delay_buffer = DelayBuffer(cfg.max_delay, self._num_envs, device=self._device)
         self.efforts_delay_buffer = DelayBuffer(cfg.max_delay, self._num_envs, device=self._device)
 
+        # Isaac Sim 5: actuator.friction becomes PhysX's STATIC joint friction only; the dynamic one
+        # (Coulomb while moving) stays 0 unless set, so moving joints had no friction at all
+        # (docs/sim2real.md#joint-friction-in-isaac-sim-5-static-only). The articulation writes
+        # self.dynamic_friction after building the actuators: give it the fitted value as well.
+        if cfg.dynamic_friction_from_static:
+            self.dynamic_friction = self.friction.clone()
+
         # motor strength per environment: stall torque, torque limit and no-load speed all scale
         # with the supply voltage (3S LiPo 12.6 V full -> 10 V empty) and differ servo to servo
         self._strength = torch.ones(self._num_envs, 1, device=self._device)
@@ -60,6 +67,90 @@ class DelayedDCMotor(DCMotor):
         return torch.clip(effort, min=min_effort, max=max_effort)
 
 
+class PwmDCMotor(DelayedDCMotor):
+    """The servos in PWM mode with the servo bridge's controller (mcdog.servo.pwm, control.pwm):
+
+        duty   = clip(PD / stall + backemf * qd / v_max, +-max_duty)       what the bridge computes,
+                                                                          nominal stall / v_max
+        torque = stall * strength * v * duty - backemf_damping * qd       DC motor through the gear
+
+    backemf_damping = stall / v_max * scale (the motor's own back-EMF; scale drawn per episode
+    in motor_damping_range). With the controller's backemf = 1 (v3, default on the robot since
+    2026-11-07) and scale 1 the two cancel: torque = PD, clipped where the duty saturates - as
+    on the robot. scale != 1 is a motor that the compensation over- or under-corrects.
+    backemf = 0 is the plain PD (v1): the motor brakes with ~0.67 N*m*s/rad on top of kd.
+    Inertia from ``armature``. Joint Coulomb friction: ``friction`` is only PhysX's STATIC friction
+    (stiction at rest); Isaac Sim 5 keeps the dynamic friction at 0 unless set, so a moving joint
+    had none. The friction while moving (the PWM v3 fit: 0.06-0.10 N*m) is added here:
+        torque -= coulomb * tanh(qd / coulomb_v)      coulomb drawn per joint and episode
+
+    Supply voltage v within the episode (on top of ``strength``, the state of charge):
+        v = 1 - sag * load_lp + n
+      sag     per episode in supply_sag_range: fractional drop at full load (LiPo internal
+              resistance + wiring; all 12 motors at duty 1 ~ 10 A)
+      load_lp mean |duty| over the joints, low-passed with supply_sag_tau (supply dynamics)
+      n       Ornstein-Uhlenbeck noise, std supply_noise_std, time constant supply_noise_tau
+    """
+
+    cfg: PwmDCMotorCfg
+
+    def __init__(self, cfg: PwmDCMotorCfg, *args, **kwargs):
+        super().__init__(cfg, *args, **kwargs)
+        n = self._num_envs
+        self._md_scale = torch.ones(n, 1, device=self._device)
+        self._fc = torch.full((n, self.num_joints), float(cfg.coulomb), device=self._device)
+        self._sag = torch.zeros(n, 1, device=self._device)
+        self._load = torch.zeros(n, 1, device=self._device)
+        self._vnoise = torch.zeros(n, 1, device=self._device)
+        self._backlash = torch.zeros(n, self.num_joints, device=self._device)
+        self._slack = torch.zeros(n, self.num_joints, device=self._device)
+
+    def reset(self, env_ids: Sequence[int]):
+        super().reset(env_ids)
+        num_envs = self._num_envs if env_ids is None or env_ids == slice(None) else len(env_ids)
+        ids = slice(None) if env_ids is None else env_ids
+        lo, hi = self.cfg.motor_damping_range
+        self._md_scale[ids] = lo + (hi - lo) * torch.rand(num_envs, 1, device=self._device)
+        lo, hi = self.cfg.coulomb_range
+        self._fc[ids] = self.cfg.coulomb * (lo + (hi - lo) * torch.rand(num_envs, self.num_joints, device=self._device))
+        lo, hi = self.cfg.supply_sag_range
+        self._sag[ids] = lo + (hi - lo) * torch.rand(num_envs, 1, device=self._device)
+        self._load[ids] = 0.0
+        self._vnoise[ids] = 0.0
+        lo, hi = self.cfg.backlash_range
+        self._backlash[ids] = lo + (hi - lo) * torch.rand(num_envs, self.num_joints, device=self._device)
+        self._slack[ids] = 0.0
+
+    def _clip_effort(self, effort: torch.Tensor) -> torch.Tensor:
+        c, dt = self.cfg, self.cfg.dt
+        stall = self._saturation_effort
+        qd = self._joint_vel
+        duty = torch.clip(effort / stall + c.backemf * qd / c.v_max, -c.max_duty, c.max_duty)
+        # supply voltage: sag under load (low-passed) + slow noise, from the previous step's load
+        self._load += (duty.abs().mean(dim=1, keepdim=True) - self._load) * min(1.0, dt / c.supply_sag_tau)
+        if c.supply_noise_std > 0.0:
+            a = dt / c.supply_noise_tau
+            self._vnoise += -a * self._vnoise + c.supply_noise_std * (2 * a) ** 0.5 * torch.randn_like(self._vnoise)
+        v = torch.clip(1.0 - self._sag * self._load + self._vnoise, 0.7, 1.1)
+        stall_eff = stall * self._strength * v
+        tau = stall_eff * duty - (stall / c.v_max) * self._md_scale * qd
+        tau = torch.clip(tau, -stall_eff, stall_eff)
+        if c.backlash_range[1] > 0.0:
+            tau = self._through_backlash(tau, stall_eff, qd)
+        return tau - self._fc * torch.tanh(qd / c.coulomb_v)
+
+    def _through_backlash(self, tau: torch.Tensor, stall_eff: torch.Tensor, qd: torch.Tensor) -> torch.Tensor:
+        """Gear backlash (v18 experiment, 2026-11-14; RF_HFE has play on the robot): the motor side
+        moves through a slack of +-backlash/2 around the joint (the encoder sits on the output, so the
+        PD sees the joint). Unloaded the motor crosses the slack at ~duty * v_max; torque only gets
+        through while the motor presses on the side it pushes towards."""
+        b = 0.5 * self._backlash
+        v_m = torch.clip(tau / stall_eff, -1.0, 1.0) * self.cfg.v_max
+        self._slack = torch.maximum(torch.minimum(self._slack + (v_m - qd) * self.cfg.dt, b), -b)
+        engaged = ((self._slack >= b - 1e-6) & (tau > 0)) | ((self._slack <= -b + 1e-6) & (tau < 0))
+        return tau * engaged
+
+
 @configclass
 class DelayedDCMotorCfg(DCMotorCfg):
     class_type: type = DelayedDCMotor
@@ -72,3 +163,54 @@ class DelayedDCMotorCfg(DCMotorCfg):
 
     strength_range: tuple[float, float] = (1.0, 1.0)
     """Per-environment scale of stall torque, torque limit and no-load speed, drawn at reset."""
+
+    dynamic_friction_from_static: bool = True
+    """Set PhysX's dynamic joint friction (Coulomb while moving) to ``friction`` as well; Isaac
+    Sim 5 leaves it at 0 otherwise. False where the friction is modelled in the torque itself."""
+
+
+@configclass
+class PwmDCMotorCfg(DelayedDCMotorCfg):
+    class_type: type = PwmDCMotor
+
+    max_duty: float = 0.9
+    """|duty| limit of the servo bridge (control.pwm.max_duty)."""
+
+    backemf: float = 1.0
+    """Back-EMF compensation of the servo bridge's controller (control.pwm.backemf)."""
+
+    v_max: float = 4.4
+    """rad/s, no-load speed at duty 1 (servo.max_velocity): back-EMF damping = stall / v_max."""
+
+    motor_damping_range: tuple[float, float] = (1.0, 1.0)
+    """Per-environment scale of the motor's back-EMF damping, drawn at reset."""
+
+    dynamic_friction_from_static: bool = False
+    """The Coulomb friction while moving is in the torque (``coulomb``), not in PhysX."""
+
+    coulomb: float = 0.0
+    """N*m, joint Coulomb friction while moving (PhysX's dynamic joint friction stays 0)."""
+
+    coulomb_range: tuple[float, float] = (1.0, 1.0)
+    """Per joint and episode scale of ``coulomb``."""
+
+    coulomb_v: float = 0.1
+    """rad/s, tanh width of the Coulomb friction (smooth sign, keeps the explicit term stable)."""
+
+    dt: float = 0.005
+    """s, physics step (the actuator is computed every physics step)."""
+
+    supply_sag_range: tuple[float, float] = (0.0, 0.0)
+    """Fractional supply voltage drop at full load (mean |duty| = 1), drawn per episode."""
+
+    supply_sag_tau: float = 0.05
+    """s, low-pass of the load that makes the voltage sag."""
+
+    supply_noise_std: float = 0.0
+    """Std of the slow supply voltage fluctuation (fraction)."""
+
+    supply_noise_tau: float = 2.0
+    """s, time constant of that fluctuation."""
+
+    backlash_range: tuple[float, float] = (0.0, 0.0)
+    """rad, total gear backlash per joint, drawn per joint and episode (0: none)."""

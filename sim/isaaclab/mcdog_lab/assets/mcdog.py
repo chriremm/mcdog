@@ -11,7 +11,7 @@ from isaaclab.actuators import DCMotorCfg, DelayedPDActuatorCfg
 from isaaclab.assets.articulation import ArticulationCfg
 
 from ..paths import expand_pose, isaac_urdf_path, joint_names, robot_config
-from .actuators import DelayedDCMotorCfg
+from .actuators import DelayedDCMotorCfg, PwmDCMotorCfg
 
 _cfg = robot_config()
 _servo = _cfg["servo"]
@@ -19,6 +19,30 @@ _act = _cfg["actuator"]
 
 STAND_POSE = expand_pose(_cfg["poses"]["stand"], joint_names())
 PHYSICS_DT = 0.005  # s, Isaac Lab locomotion default
+
+
+def pwm_actuator_cfg():
+    """The servos in PWM mode: the controller of the servo bridge (robot.yaml control.pwm: kp, kd,
+    backemf, max_duty) and the joint as fitted in PWM mode (actuator: friction, armature, latency;
+    actuator_pwm: the velocity observation lag). docs/sim2real.md#actuator-model-for-pwm-v3."""
+    pw, a = _cfg["control"]["pwm"], _act
+    latency, spread = float(a["latency"]), float(a.get("latency_spread", 0.0))
+    return PwmDCMotorCfg(
+        joint_names_expr=[".*_HAA", ".*_HFE", ".*_KFE"],
+        saturation_effort=float(_servo["stall_torque"]),
+        effort_limit=float(_servo["stall_torque"]),
+        velocity_limit=2.0 * float(_servo["max_velocity"]),   # only a cap: the motor model limits the speed
+        stiffness=float(pw["kp"]),
+        damping=float(pw["kd"]),
+        armature=float(a["armature"]),
+        friction=float(a["friction"]),
+        max_duty=float(pw["max_duty"]),
+        backemf=float(pw.get("backemf", 1.0)),
+        coulomb=float(a["friction"]),   # the same fit value as the static friction, while moving
+        v_max=float(_servo["max_velocity"]),
+        min_delay=max(0, round((latency - spread) / PHYSICS_DT)),
+        max_delay=max(1, round((latency + spread) / PHYSICS_DT)),
+    )
 
 
 def actuator_cfg(sim_model: str | None = None, max_latency: float | None = None):

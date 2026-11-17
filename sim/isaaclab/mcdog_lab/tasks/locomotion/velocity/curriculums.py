@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 def forward_vel_levels(env: ManagerBasedRLEnv, env_ids: Sequence[int], command_name: str = "base_velocity",
                        max_lin_vel_x: float = 1.0, step: float = 0.1, threshold: float = 0.8,
-                       min_samples: int = 10000,
+                       min_samples: int = 10000, windows_per_step: int = 1,
                        asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008 (Isaac Lab idiom)
     """Raise the upper bound of the forward velocity command in stages.
 
@@ -24,6 +24,9 @@ def forward_vel_levels(env: ManagerBasedRLEnv, env_ids: Sequence[int], command_n
     on average more than ``threshold`` of the commanded speed, the maximum vx grows by
     ``step`` up to ``max_lin_vel_x``.
 
+    ``windows_per_step``: that many good windows in a row are needed for one step (a slow curriculum:
+    the gait has time to settle at each speed before the next).
+
     Returns the current maximum forward velocity command and the speed ratio of the last
     finished window (logged as Curriculum/<term>/max_vx and .../speed_ratio).
     """
@@ -32,7 +35,7 @@ def forward_vel_levels(env: ManagerBasedRLEnv, env_ids: Sequence[int], command_n
     state = getattr(env, "_mcdog_vel_curriculum", None)
     if state is None:
         state = env._mcdog_vel_curriculum = {"since": env.common_step_counter, "ratio_sum": 0.0, "n": 0,
-                                             "last_ratio": 0.0, "last_n": 0}
+                                             "last_ratio": 0.0, "last_n": 0, "good": 0}
 
     # sample all robots, not only the ones being reset: the state at reset was found to be
     # biased (it read ~45 % of the commanded speed while a direct test measured ~96 %)
@@ -46,8 +49,11 @@ def forward_vel_levels(env: ManagerBasedRLEnv, env_ids: Sequence[int], command_n
 
     if env.common_step_counter - state["since"] >= env.max_episode_length:
         ratio = state["ratio_sum"] / max(state["n"], 1)
-        if state["n"] >= min_samples and ratio > threshold:
+        good = state["n"] >= min_samples and ratio > threshold
+        state["good"] = state.get("good", 0) + 1 if good else 0
+        if state["good"] >= windows_per_step:
             ranges.lin_vel_x = (ranges.lin_vel_x[0], min(vx_max + step, max_lin_vel_x))
+            state["good"] = 0
         state.update(since=env.common_step_counter, ratio_sum=0.0, n=0, last_ratio=ratio, last_n=state["n"])
     return {"max_vx": ranges.lin_vel_x[1], "speed_ratio": state["last_ratio"], "samples": state["last_n"]}
 

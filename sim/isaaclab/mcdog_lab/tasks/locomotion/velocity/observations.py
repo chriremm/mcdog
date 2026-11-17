@@ -20,8 +20,10 @@ class sensor_obs(ManagerTermBase):
 
     Params:
       func, func_params: the wrapped observation (e.g. ``mdp.base_ang_vel``) and its arguments
-      max_delay: s, the value lags by a random 0..max_delay per episode (linear interpolation
-                 between policy steps), like a reading that crosses the servo bus or I2C + ROS
+      max_delay: s, the value lags by a random min_delay..max_delay per episode (linear
+                 interpolation between policy steps), like a reading that crosses the servo bus
+                 or I2C + ROS
+      min_delay: s, default 0 (e.g. the servo's own velocity estimate lags ~25 ms)
       bias:      constant offset per episode, uniform +-bias on every element (gyro bias)
       tilt:      rad, constant random roll / pitch of the 3-vector per episode (an IMU board
                  mounted slightly crooked, seen in ``projected_gravity``)
@@ -32,6 +34,7 @@ class sensor_obs(ManagerTermBase):
         super().__init__(cfg, env)
         p = cfg.params
         self._max_lag = float(p.get("max_delay", 0.0)) / env.step_dt  # policy steps
+        self._min_lag = min(float(p.get("min_delay", 0.0)) / env.step_dt, self._max_lag)
         self._depth = int(math.ceil(self._max_lag)) + 1
         self._bias_range = float(p.get("bias", 0.0))
         self._tilt_range = float(p.get("tilt", 0.0))
@@ -45,7 +48,7 @@ class sensor_obs(ManagerTermBase):
     def reset(self, env_ids: Sequence[int] | None = None):
         ids = slice(None) if env_ids is None else env_ids
         num = self.num_envs if env_ids is None else len(env_ids)
-        self._lag[ids] = torch.rand(num, device=self.device) * self._max_lag
+        self._lag[ids] = self._min_lag + torch.rand(num, device=self.device) * (self._max_lag - self._min_lag)
         self._fresh[ids] = True
         if self._buf is not None:
             self._sample_offsets(ids, num)
@@ -62,7 +65,7 @@ class sensor_obs(ManagerTermBase):
             self._rot[ids] = rx @ ry
 
     def __call__(self, env: ManagerBasedRLEnv, func, func_params: dict | None = None, max_delay: float = 0.0,
-                 bias: float = 0.0, tilt: float = 0.0) -> torch.Tensor:
+                 bias: float = 0.0, tilt: float = 0.0, min_delay: float = 0.0) -> torch.Tensor:
         v = func(env, **(func_params or {}))
         if self._buf is None:
             self._buf = torch.zeros(self._depth, self.num_envs, v.shape[1], device=self.device)

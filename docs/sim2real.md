@@ -344,6 +344,21 @@ gear backlash as its own model term, the v2 features (friction compensation, fee
 only together with training against them, a check of the joint friction units in Isaac Lab with
 `sysid_replay.py` (PhysX joint friction vs. the N·m of the fit).
 
+### Joint friction in Isaac Sim 5: static only (found 2026-11-07)
+
+Isaac Lab writes `actuator.friction` as PhysX's **static** joint friction (it only holds a joint
+at rest). Since Isaac Sim 5 PhysX also has a **dynamic** and a viscous joint friction; the
+actuator config does not set them, so they stay 0 (`robot.data.joint_dynamic_friction_coeff`
+reads 0.0). A moving joint therefore had no Coulomb friction at all in training, also with the
+fitted 0.08 N·m - and in every task with `delayed_dc_motor` before. The PWM tasks
+(`Gait-Pwm*`, `PwmDCMotor` in `sim/isaaclab/mcdog_lab/assets/actuators.py`) add it to the motor
+torque instead: `torque -= coulomb · tanh(qd / 0.1 rad/s)`, coulomb = `actuator.friction` ×
+0.5-2 per joint and episode; the static part stays PhysX's. All other tasks (`DelayedDCMotor`,
+e.g. Gait4-Filt, Fast, Recovery): the actuator now sets PhysX's dynamic friction to
+`actuator.friction` as well (`dynamic_friction_from_static`, default on), the joint-parameter
+randomisation then spreads it with the static one (dynamic ≤ static). Policies trained before
+2026-11-07 23:00 never saw friction while moving.
+
 ## Deployment checklist
 
 - [ ] `mcdog-servo calibrate` + `verify-signs` done, `range-test` passes

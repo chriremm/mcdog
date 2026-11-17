@@ -114,3 +114,31 @@ class McdogFlatFastGruPPORunnerCfg(McdogFlatFastPPORunnerCfg):
             rnn_hidden_dim=128,
             rnn_num_layers=1,
         )
+
+
+@configclass
+class McdogGaitSymPPORunnerCfg(McdogGaitPPORunnerCfg):
+    """Gait with left-right symmetry augmentation (symmetry.py): every sample is also trained mirrored.
+    v5_lift2 held one hind leg up for good (three legs); a mirrored policy cannot prefer one side."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        from isaaclab_rl.rsl_rl import RslRlSymmetryCfg
+
+        from ..symmetry import mirror_left_right
+        self.algorithm.symmetry_cfg = RslRlSymmetryCfg(
+            use_data_augmentation=True, use_mirror_loss=False, data_augmentation_func=mirror_left_right)
+
+
+@configclass
+class McdogGaitMirrorPPORunnerCfg(McdogGaitPPORunnerCfg):
+    """Gait with the left-right mirror loss only (no augmented samples): softer than augmentation."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        from isaaclab_rl.rsl_rl import RslRlSymmetryCfg
+
+        from ..symmetry import mirror_left_right
+        self.algorithm.symmetry_cfg = RslRlSymmetryCfg(
+            use_data_augmentation=False, use_mirror_loss=True, mirror_loss_coeff=1.0,
+            data_augmentation_func=mirror_left_right)
