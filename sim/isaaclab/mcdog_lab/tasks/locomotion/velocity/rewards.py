@@ -334,3 +334,17 @@ def base_lin_acc_xy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEnt
     front feet arrive with speed."""
     asset = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.body_lin_acc_w[:, 0, :2]), dim=1)
+
+
+def air_time_variance(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, command_name: str = "base_velocity",
+                      max_time: float = 0.5, min_cmd: float = 0.05) -> torch.Tensor:
+    """Variance across the feet of the last air time plus the last contact time (s^2), only while
+    commanded to move. v31: user 2026-11-17, the diagonal gait is unperiodic (sets RF, then the other
+    two); gait_test period_cv 0.6-0.7 for the front feet forward-diagonal. In an even trot every foot
+    has the same swing and stance time. Needs the contact sensor's track_air_time."""
+    sensor = env.scene.sensors[sensor_cfg.name]
+    air = torch.clamp(sensor.data.last_air_time[:, sensor_cfg.body_ids], max=max_time)
+    con = torch.clamp(sensor.data.last_contact_time[:, sensor_cfg.body_ids], max=max_time)
+    cmd = env.command_manager.get_command(command_name)
+    moving = (torch.norm(cmd[:, :2], dim=1) + 0.3 * torch.abs(cmd[:, 2])) > min_cmd
+    return (torch.var(air, dim=1) + torch.var(con, dim=1)) * moving

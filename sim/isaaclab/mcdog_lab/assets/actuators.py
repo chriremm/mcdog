@@ -104,6 +104,7 @@ class PwmDCMotor(DelayedDCMotor):
         self._vnoise = torch.zeros(n, 1, device=self._device)
         self._backlash = torch.zeros(n, self.num_joints, device=self._device)
         self._slack = torch.zeros(n, self.num_joints, device=self._device)
+        self._joint_strength = torch.ones(n, self.num_joints, device=self._device)
 
     def reset(self, env_ids: Sequence[int]):
         super().reset(env_ids)
@@ -120,6 +121,8 @@ class PwmDCMotor(DelayedDCMotor):
         lo, hi = self.cfg.backlash_range
         self._backlash[ids] = lo + (hi - lo) * torch.rand(num_envs, self.num_joints, device=self._device)
         self._slack[ids] = 0.0
+        lo, hi = self.cfg.joint_strength_range
+        self._joint_strength[ids] = lo + (hi - lo) * torch.rand(num_envs, self.num_joints, device=self._device)
 
     def _clip_effort(self, effort: torch.Tensor) -> torch.Tensor:
         c, dt = self.cfg, self.cfg.dt
@@ -132,7 +135,7 @@ class PwmDCMotor(DelayedDCMotor):
             a = dt / c.supply_noise_tau
             self._vnoise += -a * self._vnoise + c.supply_noise_std * (2 * a) ** 0.5 * torch.randn_like(self._vnoise)
         v = torch.clip(1.0 - self._sag * self._load + self._vnoise, 0.7, 1.1)
-        stall_eff = stall * self._strength * v
+        stall_eff = stall * self._strength * self._joint_strength * v
         tau = stall_eff * duty - (stall / c.v_max) * self._md_scale * qd
         tau = torch.clip(tau, -stall_eff, stall_eff)
         if c.backlash_range[1] > 0.0:
@@ -214,3 +217,7 @@ class PwmDCMotorCfg(DelayedDCMotorCfg):
 
     backlash_range: tuple[float, float] = (0.0, 0.0)
     """rad, total gear backlash per joint, drawn per joint and episode (0: none)."""
+
+    joint_strength_range: tuple[float, float] = (1.0, 1.0)
+    """Per-joint scale of the stall torque on top of ``strength``, drawn per joint and episode
+    (servo-to-servo spread, one worn servo). v29, 2026-11-18."""

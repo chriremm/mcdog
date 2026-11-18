@@ -1923,3 +1923,180 @@ class McdogFlatGaitPwmV28LashEnvCfg_PLAY(McdogFlatGaitPwmV28LashEnvCfg):
         super().__post_init__()
         _play_gait(self)
         self.commands.base_velocity.ranges.lin_vel_y = (-self.MAX_VY, self.MAX_VY)
+
+
+# ------------------------------------------------------------------ round v29: hind feet slip (2026-11-18)
+_V29_BASE = McdogFlatGaitPwmV27SmoothEnvCfg   # v28 brought nothing (gait_test 2026-11-18); v7.5 = v27_smooth
+
+
+@configclass
+class McdogFlatGaitPwmV29HSlipEnvCfg(_V29_BASE):
+    """v29 (2026-11-18). User on the robot with v7.5_1117_smooth: best forward gait so far, but walking
+    backward and diagonally the hind feet SLIDE on the floor and then catch (mostly LH). Since v18 only
+    the FRONT feet had touchdown_slip (-8) and an extra stance slide (-2); the hind feet only the general
+    feet_slide (-1). Same two terms for the hind feet. Plus per-joint servo strength 0.85-1.1 (one weak
+    servo) on top of the per-robot strength. Smoothness weights unchanged (v7.5 must stay smooth)."""
+
+    H_TD_SLIP, H_SLIDE, H_TD_WINDOW = -8.0, -2.0, 0.08
+    JOINT_STRENGTH = (0.85, 1.1)
+
+    def __post_init__(self):
+        super().__post_init__()
+        from isaaclab_tasks.manager_based.locomotion.velocity import mdp as loco_mdp
+        self.rewards.touchdown_slip_hind = RewTerm(
+            func=mcdog_rewards.touchdown_slip, weight=self.H_TD_SLIP,
+            params={"window": self.H_TD_WINDOW,
+                    "sensor_cfg": SceneEntityCfg("contact_forces", body_names=HIND_FEET, preserve_order=True),
+                    "asset_cfg": SceneEntityCfg("robot", body_names=HIND_FEET, preserve_order=True)})
+        self.rewards.feet_slide_hind = RewTerm(
+            func=loco_mdp.feet_slide, weight=self.H_SLIDE,
+            params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=HIND_FEET),
+                    "asset_cfg": SceneEntityCfg("robot", body_names=HIND_FEET)})
+        self.scene.robot.actuators["legs"].joint_strength_range = self.JOINT_STRENGTH
+
+
+@configclass
+class McdogFlatGaitPwmV29HSlipEnvCfg_PLAY(McdogFlatGaitPwmV29HSlipEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_gait(self)
+        self.commands.base_velocity.ranges.lin_vel_y = (-self.MAX_VY, self.MAX_VY)
+
+
+@configclass
+class McdogFlatGaitPwmV29HSlipHardEnvCfg(McdogFlatGaitPwmV29HSlipEnvCfg):
+    """v29: hind slip penalties stronger (touchdown -14, stance slide -4)."""
+
+    H_TD_SLIP, H_SLIDE = -14.0, -4.0
+
+
+@configclass
+class McdogFlatGaitPwmV29HSlipHardEnvCfg_PLAY(McdogFlatGaitPwmV29HSlipHardEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_gait(self)
+        self.commands.base_velocity.ranges.lin_vel_y = (-self.MAX_VY, self.MAX_VY)
+
+
+@configclass
+class McdogFlatGaitPwmV29HSlipTrotEnvCfg(McdogFlatGaitPwmV29HSlipEnvCfg):
+    """v29: + regular trot (user: diagonal forward is unperiodic, RF sets down, then the other two;
+    sim trot 76-81 %). trot 0.5 -> 1.5."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.trot.weight = 1.5
+
+
+@configclass
+class McdogFlatGaitPwmV29HSlipTrotEnvCfg_PLAY(McdogFlatGaitPwmV29HSlipTrotEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_gait(self)
+        self.commands.base_velocity.ranges.lin_vel_y = (-self.MAX_VY, self.MAX_VY)
+
+
+# ------------------------------------------------------------------ round v30: from v29_hslip_hard (2026-11-18)
+def _play_v30(cfg):
+    _play_gait(cfg)
+    cfg.commands.base_velocity.ranges.lin_vel_y = (-cfg.MAX_VY, cfg.MAX_VY)
+
+
+@configclass
+class McdogFlatGaitPwmV30HSlip3EnvCfg(McdogFlatGaitPwmV29HSlipHardEnvCfg):
+    """v30, from v29_hslip_hard (v7.6). gait_test real: hind slip at -0.2 m/s 17/16 -> 6.6/5.5 mm at
+    touchdown, 31/30 -> 12/12 mm over the stance; backward diagonal 15-17 -> 6-7 mm. The penalties are
+    still small per episode (-0.16 / -0.12 against tracking 4.4): stronger again, -14/-4 -> -24/-7."""
+
+    H_TD_SLIP, H_SLIDE = -24.0, -7.0
+
+
+@configclass
+class McdogFlatGaitPwmV30HSlip3EnvCfg_PLAY(McdogFlatGaitPwmV30HSlip3EnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV30SmoothEnvCfg(McdogFlatGaitPwmV29HSlipHardEnvCfg):
+    """v30: v29_hslip_hard got a bit jerkier (da +3-5 % vs v7.5); user: must stay smooth.
+    action rate -0.95 -> -1.1, smoothness -2.0 -> -2.3 (v28_smooth: da -5 %)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.action_rate_l2.weight = -1.1
+        self.rewards.action_smoothness_2.weight = -2.3
+
+
+@configclass
+class McdogFlatGaitPwmV30SmoothEnvCfg_PLAY(McdogFlatGaitPwmV30SmoothEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV30FrontEnvCfg(McdogFlatGaitPwmV29HSlipHardEnvCfg):
+    """v30: the front feet still slip 7 mm at touchdown at 0.26 m/s (hind now 3-4): front touchdown
+    slip -8 -> -14, front stance slide -2 -> -4 (same as the hind feet)."""
+
+    TD_SLIP, FRONT_SLIDE = -14.0, -4.0
+
+
+@configclass
+class McdogFlatGaitPwmV30FrontEnvCfg_PLAY(McdogFlatGaitPwmV30FrontEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+# ------------------------------------------------------------------ round v31: from v30_smooth (2026-11-18)
+@configclass
+class McdogFlatGaitPwmV31SmoothSlipEnvCfg(McdogFlatGaitPwmV30SmoothEnvCfg):
+    """v31, from v30_smooth (v7.7: da at/below v7.5, hind slip at -0.2 m/s 5.9/6.2 mm touchdown, 11/12 mm
+    stance; v30_hslip3 had 4.5/4.5 and 9/10 but was slower and jerkier). Smooth + hind slip -24/-7."""
+
+    H_TD_SLIP, H_SLIDE = -24.0, -7.0
+
+
+@configclass
+class McdogFlatGaitPwmV31SmoothSlipEnvCfg_PLAY(McdogFlatGaitPwmV31SmoothSlipEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV31SmoothFrontEnvCfg(McdogFlatGaitPwmV30SmoothEnvCfg):
+    """v31: v30_front was the fastest of round v30 (0.193 / -0.169 m/s real) with less front slip at
+    0.26 (5.7/6.6 mm). Smooth + front touchdown slip -14, front slide -4."""
+
+    TD_SLIP, FRONT_SLIDE = -14.0, -4.0
+
+
+@configclass
+class McdogFlatGaitPwmV31SmoothFrontEnvCfg_PLAY(McdogFlatGaitPwmV31SmoothFrontEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV31AirVarEnvCfg(McdogFlatGaitPwmV30SmoothEnvCfg):
+    """v31: diagonal walking is unperiodic on the robot (front period_cv 0.65-0.69 forward-diagonal).
+    New term air_time_variance: variance of swing and stance time across the four feet."""
+
+    AIR_VAR = -2.0
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.air_time_variance = RewTerm(func=mcdog_rewards.air_time_variance, weight=self.AIR_VAR,
+            params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=FEET_ORDERED, preserve_order=True)})
+
+
+@configclass
+class McdogFlatGaitPwmV31AirVarEnvCfg_PLAY(McdogFlatGaitPwmV31AirVarEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
