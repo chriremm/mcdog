@@ -1,5 +1,7 @@
-"""Round v34 (2026-11-27, overnight): four variants of v33 (= v7.7 + training fixes), each one change of
-direction, all fine-tuned from v7.7 (v30_smooth model_50084.pt) like v33_fix_ft, which is the control.
+"""Round v34 (2026-11-27, overnight): four variants of v33's training fixes on top of v7.8_1118_airvar
+(v31_airvar = v30_smooth + air_time_variance, the newest policy on the robot), each one change of direction,
+all fine-tuned from v7.8 (2026-11-18_11-17-00_v31_airvarb/model_53099.pt, W&B artifact v7_8_1118_airvar:v0).
+Base = McdogFlatGaitPwmV33AirVarFixEnvCfg (V31AirVar + v33 fixes 1-3, gait_v33_env_cfg.py).
 
 LiDAR shake test with v7.7 (2026-11-26, 0.20 m mount): standing fine, walking and turning tilt p95 ~8-9 deg,
 mostly a slow rocking at ~0.7 Hz. In the v33 logs the body terms are tiny against tracking (~2.5):
@@ -17,9 +19,9 @@ robust  wider DR: foot friction 0.3-1.3 -> 0.2-1.5, leg mass +-15 -> +-20 %, ser
         base mass -0.1..0.4 kg, pushes x +-0.3 -> +-0.4, y +-0.5 -> +-0.6 m/s, the same constant base
         force as arm.
 
-Train (fine-tune of v7.7, same observations and actions):
+Train (fine-tune of v7.8, same observations and actions):
     python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-Gait-PwmV34Calm-v0 --headless --seed 1 \\
-        --resume --load_run 2026-11-18_04-04-40_v30_smooth --checkpoint model_50084.pt \\
+        --resume --load_run 2026-11-18_11-17-00_v31_airvarb --checkpoint model_53099.pt \\
         --max_iterations 2500 --run_name v34_calm
 """
 from __future__ import annotations
@@ -27,7 +29,7 @@ from __future__ import annotations
 from isaaclab.utils import configclass
 
 from .gait_env_cfg import _play_v30
-from .gait_v33_env_cfg import McdogFlatGaitPwmV33FixEnvCfg
+from .gait_v33_env_cfg import McdogFlatGaitPwmV33AirVarFixEnvCfg
 
 BASE_FORCE = (-0.3, 0.3)     # N per axis, base frame, constant over the episode (~1 deg slope for 1.8 kg)
 BASE_TORQUE = (-0.03, 0.03)  # N*m per axis
@@ -47,9 +49,13 @@ def _base_force(cfg):
     ev.params["torque_range"] = BASE_TORQUE
 
 
+# base = v33 on v31_airvar (task Mcdog-Velocity-Flat-Gait-PwmV33AirVarFix-v0, the control)
+McdogFlatGaitPwmV34BaseEnvCfg = McdogFlatGaitPwmV33AirVarFixEnvCfg
+
+
 @configclass
-class McdogFlatGaitPwmV34CalmEnvCfg(McdogFlatGaitPwmV33FixEnvCfg):
-    """v34 calm: v33 + body-motion penalties (module docstring)."""
+class McdogFlatGaitPwmV34CalmEnvCfg(McdogFlatGaitPwmV34BaseEnvCfg):
+    """v34 calm: base + body-motion penalties (module docstring)."""
 
     def __post_init__(self):
         super().__post_init__()
@@ -64,7 +70,7 @@ class McdogFlatGaitPwmV34CalmEnvCfg_PLAY(McdogFlatGaitPwmV34CalmEnvCfg):
 
 
 @configclass
-class McdogFlatGaitPwmV34NavEnvCfg(McdogFlatGaitPwmV33FixEnvCfg):
+class McdogFlatGaitPwmV34NavEnvCfg(McdogFlatGaitPwmV34BaseEnvCfg):
     """v34 nav: forward / turn / slow backward for Nav2, little sideways, calmer (module docstring)."""
 
     MAX_VX, MAX_VY, MIN_VX = 0.22, 0.05, -0.15
@@ -89,7 +95,7 @@ class McdogFlatGaitPwmV34NavEnvCfg_PLAY(McdogFlatGaitPwmV34NavEnvCfg):
 
 
 @configclass
-class McdogFlatGaitPwmV34ArmEnvCfg(McdogFlatGaitPwmV33FixEnvCfg):
+class McdogFlatGaitPwmV34ArmEnvCfg(McdogFlatGaitPwmV34BaseEnvCfg):
     """v34 arm: payload on top of the base (module docstring)."""
 
     def __post_init__(self):
@@ -110,7 +116,7 @@ class McdogFlatGaitPwmV34ArmEnvCfg_PLAY(McdogFlatGaitPwmV34ArmEnvCfg):
 
 
 @configclass
-class McdogFlatGaitPwmV34RobustEnvCfg(McdogFlatGaitPwmV33FixEnvCfg):
+class McdogFlatGaitPwmV34RobustEnvCfg(McdogFlatGaitPwmV34BaseEnvCfg):
     """v34 robust: wider domain randomisation (module docstring)."""
 
     def __post_init__(self):
