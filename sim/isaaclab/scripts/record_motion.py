@@ -12,6 +12,12 @@ and the joint angles of every policy step (50 Hz) to ``--out`` (default site/ass
 
     {"dt": 0.02, "joint_names": [...], "frames": [[x, y, z, qw, qx, qy, qz, q_joint...], ...],
      "phases": [...], "policy": "<checkpoint>"}
+
+``--video out.mp4`` (needs ``--enable_cameras``) also renders the same run with the viewport camera:
+one image after every policy step, so video frame k shows JSON frame k (t = k * dt, 50 fps raw), encoded
+by ffmpeg to H.264 at ``--video_fps``. The camera follows the robot's x/y (smoothed, fixed height, like
+a hand-held phone) from ``--video_cam az_deg,el_deg,dist_m`` (az from the robot's start heading +x,
+counter-clockwise, 45 = front-left); turning on the spot leaves it where it is.
 """
 import argparse
 import json
@@ -31,10 +37,17 @@ parser.add_argument("--out", default="site/assets/gait.json")
 parser.add_argument("--hold_heading", type=float, default=0.0,
                     help="gain (1/s): while the script asks for no turn, wz = gain * heading error, so the "
                          "robot keeps facing +x (the policy drifts when walking backwards); 0 = off")
+parser.add_argument("--video", default=None, help="also render an mp4 (needs --enable_cameras)")
+parser.add_argument("--video_size", default="720x1080", help="width x height")
+parser.add_argument("--video_fps", type=int, default=30)
+parser.add_argument("--video_cam", default="45,40,1.0", help="az_deg,el_deg,dist_m relative to the robot")
+parser.add_argument("--video_crf", type=int, default=24)
 AppLauncher.add_app_launcher_args(parser)
 args_cli, hydra_args = parser.parse_known_args()
 sys.argv = [sys.argv[0]] + hydra_args
 simulation_app = AppLauncher(args_cli).app
+
+import subprocess  # noqa: E402
 
 import gymnasium as gym  # noqa: E402
 import torch  # noqa: E402
@@ -80,12 +93,21 @@ def main():
     c.rel_standing_envs, c.heading_command = 0.0, False
     c.ranges.lin_vel_x = c.ranges.lin_vel_y = c.ranges.ang_vel_z = (0.0, 0.0)
     env_cfg.episode_length_s = total + 5.0
+    if args_cli.video:
+        c.debug_vis = False
+        for name in ("contact_forces", "height_scanner"):
+            sensor = getattr(env_cfg.scene, name, None)
+            if sensor is not None:
+                sensor.debug_vis = False
+        w_px, h_px = (int(v) for v in args_cli.video_size.lower().split("x"))
+        env_cfg.viewer.resolution = (w_px, h_px)
+        env_cfg.viewer.origin_type = "world"
 
     agent_cfg = load_cfg_from_registry(args_cli.task, "rsl_rl_cfg_entry_point")
     root = os.path.abspath(os.path.join("logs", "rsl_rl", agent_cfg.experiment_name))
     ckpt = get_checkpoint_path(root, args_cli.load_run, args_cli.checkpoint)
     print(f"[mcdog] recording {ckpt}")
-    env = gym.make(args_cli.task, cfg=env_cfg)
+    env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
     runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=None, device=agent_cfg.device)
     runner.load(ckpt)
@@ -97,6 +119,38 @@ def main():
     obs = env.get_observations()
     obs = obs[0] if isinstance(obs, tuple) else obs
     frames = []
+    video = None
+    if args_cli.video:
+        az, el, dist = (float(v) for v in args_cli.video_cam.split(","))
+        az, el = math.radians(az), math.radians(el)
+        cam_off = [dist * math.cos(el) * math.cos(az), dist * math.cos(el) * math.sin(az), dist * math.sin(el)]
+        look_z = 0.08                                            # aim at the body, not at the base frame
+        origin = uw.scene.env_origins[0].tolist()
+        p0 = robot.data.root_pos_w[0].tolist()
+        cam_xy = p0[:2]
+        alpha = 1.0 - math.exp(-dt / 0.25)                       # phone-like smoothing, tau 0.25 s
+
+        def render_frame():
+            p = robot.data.root_pos_w[0].tolist()
+            cam_xy[0] += alpha * (p[0] - cam_xy[0])
+            cam_xy[1] += alpha * (p[1] - cam_xy[1])
+            target = [cam_xy[0], cam_xy[1], origin[2] + look_z]
+            uw.sim.set_camera_view([t + o for t, o in zip(target, cam_off)], target)
+            uw.sim.render()                                      # the rgb annotator lags one render behind
+            img = uw.render()
+            video.stdin.write(img[:, :, :3].tobytes())
+
+        os.makedirs(os.path.dirname(os.path.abspath(args_cli.video)), exist_ok=True)
+        video = subprocess.Popen(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w_px}x{h_px}",
+             "-r", f"{1.0 / dt:g}", "-i", "-", "-an", "-r", str(args_cli.video_fps), "-c:v", "libx264",
+             "-preset", "slow", "-crf", str(args_cli.video_crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+             args_cli.video], stdin=subprocess.PIPE)
+        for _ in range(10):                                      # warm up the renderer (first images are empty)
+            uw.sim.set_camera_view([p0[0] + cam_off[0], p0[1] + cam_off[1], origin[2] + look_z + cam_off[2]],
+                                   [p0[0], p0[1], origin[2] + look_z])
+            uw.sim.render()
+            uw.render()
     for k in range(int(round(total / dt))):
         c = command_at(k * dt, phases)
         if args_cli.hold_heading > 0 and abs(c[2]) < 1e-6:
@@ -113,6 +167,12 @@ def main():
         q = robot.data.root_quat_w[0].tolist()                   # w, x, y, z
         frames.append([round(v, 4) for v in p] + [round(v, 4) for v in q]
                       + [round(v, 4) for v in robot.data.joint_pos[0].tolist()])
+        if video is not None:
+            render_frame()
+    if video is not None:
+        video.stdin.close()
+        video.wait()
+        print(f"[mcdog] wrote {args_cli.video}: {len(frames)} images at {1.0 / dt:g} Hz -> {args_cli.video_fps} fps")
     os.makedirs(os.path.dirname(os.path.abspath(args_cli.out)), exist_ok=True)
     with open(args_cli.out, "w") as fh:
         json.dump({"dt": dt, "joint_names": list(robot.joint_names), "phases": phases,
