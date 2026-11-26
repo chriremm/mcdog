@@ -45,7 +45,7 @@ mcdog/
 │   ├── export/          raw SolidWorks → URDF export
 │   ├── import.yaml      recipe: names, masses, limits, collisions applied on import
 │   ├── print/           print-ready plates (3MF)
-│   └── vendor/          official STS3215 STEP
+│   └── vendor/          models of bought parts (some must be downloaded, see its README)
 ├── hardware/            BOM, wiring, servo map
 ├── python/              `mcdog` package: STS3215 driver, calibration CLI, policy runtime
 ├── ros2/                ROS 2 packages (description, driver, control, bringup)
@@ -168,4 +168,6 @@ Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and
   [Apache License 2.0](LICENSE)
 - **Hardware** (CAD, meshes, print files, BOM, wiring in `model/` and `hardware/`):
   [CERN-OHL-P-2.0](LICENSE-HARDWARE)
-- `model/vendor/sts3215.step` is © Feetech and only included for reference, see [NOTICE](NOTICE).
+- Third-party content in `model/vendor/` keeps its own licence, see [NOTICE](NOTICE). The
+  STS3215 servo model (GrabCAD, may not be redistributed) is not included,
+  [`model/vendor/README.md`](model/vendor/README.md) says where to download them.
