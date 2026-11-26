@@ -45,9 +45,23 @@ mcdog-web --dummy            # http://localhost:8080
 | center view | live video if configured, otherwise a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
-**Gamepad:** any controller the browser sees (Bluetooth to the phone, USB to a laptop). Left stick
-move, right stick turn, **A** stand, **B** walk, **X** sit, **Y** / **Start** STOP. A 🎮 in the header
-shows that it is connected. Touching a stick on screen overrides it.
+**Gamepad** (`static/gamepad.js`): a PS5 DualSense or any controller the browser sees with the
+standard mapping (Bluetooth to the phone, USB to a laptop; Chrome shows it only after the first
+button press). Nothing changes on the robot: the sticks send the same joystick messages as the
+touch sticks, so deadman, lease and STOP work the same.
+
+| DualSense | |
+|---|---|
+| left stick | move (radial dead zone 0.12) |
+| right stick | turn |
+| ✕ / ○ / □ | Stand / Walk / Sit |
+| △, Options or L1 + R1 | **E-STOP** (as the STOP button, the controller rumbles) |
+| Create | Stop goal (Go tab); moving a stick stops a goal too |
+| D-pad ↑ / ↓ | speed slider +/- 10 % |
+
+A 🎮 in the header shows that it is connected (hover: its name), a message pops up when it
+connects or disconnects. The controller drives only while the page is visible; when it
+disconnects the sticks are zero at once. Touching a stick on screen overrides it.
 
 The screen is kept on while the app is open (Wake Lock), so the screen lock does not trigger
 the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
