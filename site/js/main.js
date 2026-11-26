@@ -714,7 +714,7 @@ function resize() {
 // ------------------------------------------------------------------------------------- intro
 const PAUSE = 0.3;        // s of black before the robot appears at the left edge
 const RISE = 0.5;         // walk mode: s for the floor to come up to the feet
-const CLIP_SETTLE = 0.6;  // s the extra recordings take to settle into the stand
+const CLIP_SETTLE = 0.5;  // s the extra recordings take to settle into the stand
 // walk mode: the robot stands on the floor and plays one recording per button (the forward one
 // is gait.json, the others record_motion.py --script with vy / wz; a button only shows when its
 // file loads). turn: the robot itself turns and keeps its new heading, the others walk on the
@@ -805,7 +805,9 @@ async function main() {
     busy(true);
   });
   const closeWalk = () => {
-    if (!walkMode || walk) return;
+    if (!walkMode || (walk && walk.t < walk.P.walkEnd)) return;
+    if (walk && walk.spin) heading = (heading + walk.P.rootAt(Math.min(walk.t, walk.P.duration)).yaw - walk.r0.yaw) % (2 * Math.PI);
+    walk = null;
     walkMode = false;
     document.body.classList.remove("walk-mode");
     busy(false);
@@ -814,15 +816,30 @@ async function main() {
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && walkMode && tNow >= walkReady) closeWalk(); });
   for (const b of document.querySelectorAll("[data-walk]")) b.addEventListener("click", () => {
     const clip = players[b.dataset.walk];
-    if (!walkMode || walk || tNow < walkReady || !clip) return;
+    // a new walk can start as soon as the robot stands again: during the settle into the stand
+    // the robot blends from where it is straight into the new recording (no wait, no jump)
+    if (!walkMode || tNow < walkReady || !clip) return;
+    let from = null;
+    if (walk) {
+      if (walk.t < walk.P.walkEnd) return;            // still walking
+      if (walk.spin) heading = (heading + walk.P.rootAt(Math.min(walk.t, walk.P.duration)).yaw - walk.r0.yaw) % (2 * Math.PI);
+      from = snapshot();
+    }
     const P = clip.P, r0 = P.rootAt(0);
     // line the recording's floor up with the floor as it lies now (see the frame loop)
     const phi0 = heading + end.yaw - r0.yaw, a = floorState.rot - phi0;
     const ca = Math.cos(a), sa = Math.sin(a);
     const b0 = { x: r0.x + ca * floorState.sx - sa * floorState.sy, y: r0.y + sa * floorState.sx + ca * floorState.sy };
-    walk = { P, spin: clip.spin, r0, a, b: b0, t: 0 };
+    walk = { P, spin: clip.spin, r0, a, b: b0, t: 0, from };
     busy(true);
   });
+  // the pose shown right now (joints and base), to blend a new walk in from it
+  const jointList = Object.values(joints);
+  const snapshot = () => ({
+    q: jointList.map((j) => j.group.quaternion.clone()),
+    pos: body.position.clone(), rot: body.quaternion.clone(),
+  });
+  const FROM_BLEND = 0.45;                            // s from the interrupted settle into the new walk
   const finish = () => {
     skipped = true;
     document.body.classList.remove("intro");
@@ -864,6 +881,13 @@ async function main() {
       P.set(tg);
       const r = P.rootAt(tg), phi = heading + end.yaw - (walk.spin ? walk.r0.yaw : r.yaw);
       placeAt(phi, r);
+      if (walk.from && walk.t < FROM_BLEND) {         // blend in from the pose it was interrupted in
+        const w = ease(walk.t / FROM_BLEND), f = walk.from;
+        jointList.forEach((j, k) => j.group.quaternion.copy(tmpQ.copy(f.q[k]).slerp(j.group.quaternion, w)));
+        body.position.lerpVectors(f.pos, body.position, w);
+        body.quaternion.copy(tmpQ.copy(f.rot).slerp(body.quaternion, w));
+      }
+      if (walk.t >= P.walkEnd && document.body.classList.contains("walking")) busy(false);   // the next one may start
       const ca = Math.cos(walk.a), sa = Math.sin(walk.a), ux = walk.b.x - r.x, uy = walk.b.y - r.y;
       floorState.rot = phi + walk.a;
       floorState.sx = ca * ux + sa * uy;

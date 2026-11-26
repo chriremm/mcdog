@@ -228,6 +228,10 @@ body.joints-open .hero-text, body.joints-open .scroll-hint { opacity: 0; pointer
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 140px);
 }
 .panel > * { max-width: 1180px; }
+/* wide screens: the content is a centred column of 1180 px (the panels' side padding grows) */
+.panel { padding-left: max(var(--pad), calc((100% - 1180px) / 2)); padding-right: max(var(--pad), calc((100% - 1180px) / 2)); }
+/* wide screens: the header lines up with the centred content */
+header#top, footer, #hero { padding-left: max(var(--pad), calc((100% - 1180px) / 2)); padding-right: max(var(--pad), calc((100% - 1180px) / 2)); }
 .kicker {
   margin-top: 0; margin-bottom: .9em;
   color: var(--accent);
@@ -260,7 +264,10 @@ figcaption b { color: var(--fg); font-weight: 700; }
    under it pick what plays, the text under them says what it is */
 .player { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
 @media (min-width: 900px) {               /* wide: the buttons and the text beside the stage */
-  .player { grid-template-columns: auto minmax(220px, 340px); gap: clamp(28px, 4vw, 56px); }
+  .player { grid-template-columns: max-content minmax(220px, 340px); gap: clamp(28px, 4vw, 56px); }
+  .player .stage { width: min(calc(min(64vh, 700px) * 4 / 3 + 16px), calc(100vw - 2 * var(--pad) - 300px)); }
+  .player .stage.one { width: min(calc(min(64vh, 700px) * 2 / 3), calc(100vw - 2 * var(--pad) - 300px)); }
+  .player .stage.phone-stage { width: min(780px, calc(100vw - 2 * var(--pad) - 300px)); }
   .player .aside { padding-top: 4px; }
   .player .choices { margin-top: 0; flex-direction: column; align-items: flex-start; }
 }
@@ -271,8 +278,7 @@ figcaption b { color: var(--fg); font-weight: 700; }
   width: min(100%, calc(min(64vh, 700px) * 4 / 3 + 16px));
 }
 .stage.one { grid-template-columns: minmax(0, 1fr); width: min(100%, calc(min(64vh, 700px) * 2 / 3)); }
-.stage.app { grid-template-columns: minmax(0, 1fr); width: min(100%, 760px); }
-.stage.app:not(.is-shots) { width: min(100%, calc(min(64vh, 700px) * 2 / 3)); }
+.stage.phone-stage { grid-template-columns: minmax(0, 1fr); width: min(100%, 780px); }
 .media { position: relative; margin: 0; min-width: 0; }
 .media[hidden] { display: none; }
 .media video, .media canvas, .track-box {
@@ -297,8 +303,46 @@ figcaption b { color: var(--fg); font-weight: 700; }
   border-left: 4px solid rgba(255, 255, 255, .85); border-right: 4px solid rgba(255, 255, 255, .85);
   box-sizing: border-box; pointer-events: none;
 }
-.shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.6vw, 16px); }
-.shots img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); }
+/* the app in a phone held sideways */
+.phone-frame {
+  position: relative;
+  padding: clamp(7px, 1.3vw, 13px) clamp(16px, 2.8vw, 30px);
+  border-radius: clamp(26px, 4.4vw, 46px);
+  background: linear-gradient(145deg, #2a2c30, #111214 60%);
+  box-shadow: inset 0 0 0 1px #3a3d42, 0 0 0 1px #000, 0 24px 60px -20px rgba(0, 0, 0, .8);
+}
+.phone-frame::before {                    /* the camera island, at the left edge */
+  content: ""; position: absolute; left: clamp(5px, 1vw, 10px); top: 50%;
+  width: clamp(4px, .7vw, 7px); height: 18%; transform: translateY(-50%);
+  border-radius: 99px; background: #050505;
+}
+.phone-frame img { display: block; width: 100%; height: auto; aspect-ratio: 750 / 342; border-radius: clamp(14px, 2.6vw, 30px); background: #111; }
+.sub-h { margin: clamp(56px, 9vh, 96px) 0 .3em; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.02em; }
+.sub-lead { color: var(--muted); max-width: 40em; margin: 0 0 1.4em; }
+
+/* the PS5 controller and what its buttons do */
+.pad { margin: clamp(28px, 5vh, 48px) 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 40px; align-items: center; max-width: 1180px; }
+@media (min-width: 900px) { .pad { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); } }
+.pad-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pad-body { fill: color-mix(in srgb, var(--fg) 6%, var(--bg)); stroke: color-mix(in srgb, var(--fg) 35%, transparent); stroke-width: 1.5; }
+.pad-shoulder { fill: none; stroke-width: 3; stroke-linecap: round; }
+.pad-touch, .pad-btn, .pad-small, .pad-stick-in { fill: none; stroke: color-mix(in srgb, var(--fg) 25%, transparent); stroke-width: 1.5; }
+.pad-stick { fill: none; stroke-width: 3; }
+.pad-key { fill: var(--muted); font-size: 15px; font-family: inherit; }
+.glyph { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pad-dpad path { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.pad-small.k-stop { fill: none; }
+/* one colour per kind of command (the legend uses the same) */
+.k-move { --k: #4ccf7e; } .k-turn { --k: #5aa9ff; } .k-stand { --k: #8fb8ff; } .k-walk { --k: #ff6f8a; }
+.k-sit { --k: #ff9ee0; } .k-stop { --k: #ff5a4f; } .k-speed { --k: #f2c94c; } .k-emote { --k: #c58cff; }
+.pad-svg .k-move, .pad-svg .k-turn, .pad-svg .glyph, .pad-svg .pad-shoulder, .pad-svg .pad-dpad path, .pad-svg .pad-small.k-stop { stroke: var(--k); }
+.pad-svg text.k-emote, .pad-svg text.k-stop { fill: var(--k); }
+.pad-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 24px; border-top: 1px solid var(--line); }
+.pad-legend li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.pad-legend .sw { grid-row: span 2; font-style: normal; font-weight: 700; color: var(--k, var(--muted)); font-size: 18px; text-align: center; line-height: 1.2; }
+.pad-legend .sw.k-move, .pad-legend .sw.k-turn { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--k); justify-self: center; align-self: center; }
+.pad-legend b { font-weight: 700; font-size: 14px; }
+.pad-legend span { color: var(--muted); font-size: 14px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
 .choices button {
   background: none;
@@ -339,7 +383,7 @@ figcaption b { color: var(--fg); font-weight: 700; }
 .readout i { font-style: normal; }
 .readout em { font-style: normal; }
 .readout b { display: inline-block; color: var(--fg); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 4.4ch; text-align: right; }
-@media (max-width: 640px) { .readout b { font-size: 13px; } .stage.one, .stage.app:not(.is-shots) { width: 78%; } .photo { max-width: 280px; } }
+@media (max-width: 640px) { .readout b { font-size: 13px; } .stage.one { width: 78%; } .photo { max-width: 280px; } }
 
 /* ------------------------------------------------------------------ build + open source */
 .build { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, 4vw, 56px); align-items: center; }

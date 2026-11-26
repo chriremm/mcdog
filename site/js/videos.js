@@ -53,7 +53,7 @@ function setupPlayer(root) {
   const desc = root.querySelector(".desc");
   const videos = [...root.querySelectorAll("video")];
   const simFig = root.querySelector(".media.sim"), trackFig = root.querySelector(".media.track");
-  const shotsFig = root.querySelector(".media.shots"), vidFig = root.querySelector(".media.vid");
+  const phoneImg = root.querySelector(".phone img");
   const sim = simFig ? createSimView(simFig.querySelector("canvas")) : null;
   const P = { root, visible: false, video: null, update: null, seg: null, cur: null };
   videos.forEach(prep);
@@ -75,18 +75,13 @@ function setupPlayer(root) {
     desc.textContent = b.dataset.text || "";
     P.update = null;
     P.seg = null;
-    if (shotsFig) {                                    // the app: screenshots or a video
-      const shots = "shots" in b.dataset;
-      shotsFig.hidden = !shots;
-      vidFig.hidden = shots;
-      stage.classList.toggle("is-shots", shots);
-    }
-    const v = vidFig ? vidFig.querySelector("video") : videos[0];
-    if (shotsFig && "shots" in b.dataset) {            // no video for this one
-      if (!v.paused) v.pause();
+    if (b.dataset.img) {                               // a still (the app's screens)
+      phoneImg.src = b.dataset.img;
+      phoneImg.alt = b.dataset.alt || "";
       P.video = null;
       return;
     }
+    const v = videos[0];
     P.video = v;
     if (b.dataset.seg) {                               // a part of one video
       const [s0, s1] = b.dataset.seg.split("-").map(Number);

@@ -143,24 +143,78 @@
       <p class="kicker">04 · control</p>
       <h2>Driven from a phone</h2>
       <p class="lead">The robot serves its own app: open <code>mcdog.local:8080</code> in the same Wi-Fi. No app store, no cloud.
-        Two joysticks, the modes, emotes, a 3D view of its pose, and a STOP that cuts the torque from every connected device.</p>
-      <div class="player" data-player="control">
-        <div class="stage app">
-          <figure class="media shots" hidden>
-            <img src="assets/app/drive.webp" alt="the app's drive view: joysticks, 3D view of the robot, Stand, Walk, Sit, Get up and STOP" width="390" height="844" loading="lazy">
-            <img src="assets/app/emotes.webp" alt="the emotes tab: bow, nod, sit, wave" width="390" height="844" loading="lazy">
-            <img src="assets/app/pose.webp" alt="the pose editor: 3D preview and a slider per joint" width="390" height="844" loading="lazy">
+        Turn the phone sideways: a joystick under each thumb, the robot in 3D between them.</p>
+      <div class="player" data-player="app">
+        <div class="stage phone-stage">
+          <figure class="media phone">
+            <div class="phone-frame"><img alt="" width="750" height="342" decoding="async"></div>
           </figure>
-          <figure class="media vid" hidden><video muted playsinline loop preload="none"></video></figure>
         </div>
         <div class="aside">
-        <div class="choices" role="tablist" aria-label="control">
-          <button type="button" role="tab" data-shots data-text="Drive view, emotes, pose editor. The 3D view shows the robot's real joint angles, the body tilted by the IMU. Screens from the app's test mode.">the app</button>
-          <button type="button" role="tab" data-video="7987_ps5-vorwaerts-rueckwaerts" data-text="Any gamepad the browser sees works, here a PS5 controller over Bluetooth: left stick to move, right stick to turn, buttons for stand, walk, sit and STOP.">PS5 controller</button>
+        <div class="choices" role="tablist" aria-label="app screens">
+          <button type="button" role="tab" data-img="assets/app/drive.webp" data-alt="the drive view: two joysticks, the robot in 3D, Stand, Walk, Sit, Get up, speed"
+            data-text="Drive: left thumb moves, right thumb turns. In the middle the robot's real joint angles in 3D, its body tilted by the IMU, and the modes. STOP, in every view, cuts the torque from every connected device.">drive</button>
+          <button type="button" role="tab" data-img="assets/app/go.webp" data-alt="the Go tab: a map of where the robot walked"
+            data-text="Go: goals like &ldquo;1 m forward&rdquo;, &ldquo;turn 90°&rdquo; or the square, walked on the robot's own odometry, with the path drawn live.">go</button>
+          <button type="button" role="tab" data-img="assets/app/emotes.webp" data-alt="the emotes tab: bow, nod, sit, wave"
+            data-text="Emotes: play the built-in ones or your own, edit them, delete saved ones.">emotes</button>
+          <button type="button" role="tab" data-img="assets/app/pose.webp" data-alt="the pose editor: 3D preview and a slider per joint"
+            data-text="Pose: a slider per joint and a 3D preview, left = right and front = hind mirrored if you like. Add keyframes and save them as a new emote.">pose</button>
+        </div>
+        <p class="desc" aria-live="polite"></p>
+        <p class="note">Screens from the app's test mode, without the robot.</p>
+        </div>
+      </div>
+
+      <h3 class="sub-h" id="gamepad">… or a PS5 controller</h3>
+      <p class="sub-lead">Paired to the phone over Bluetooth, the app reads it like its own joysticks. Nothing changes on the robot: STOP and the dead-man work the same.</p>
+      <div class="player" data-player="ps5">
+        <div class="stage one">
+          <figure class="media"><video muted playsinline loop preload="none"></video></figure>
+        </div>
+        <div class="aside">
+        <div class="choices" role="tablist" aria-label="controller videos">
+          <button type="button" role="tab" data-video="7987_ps5-vorwaerts-rueckwaerts" data-text="Forward and back with the left stick.">forward &amp; back</button>
+          <button type="button" role="tab" data-video="7988_ps5-drehen" data-text="Turning on the spot with the right stick.">turning</button>
         </div>
         <p class="desc" aria-live="polite"></p>
         </div>
       </div>
+      <figure class="pad" aria-label="PS5 controller buttons">
+        <svg class="pad-svg" viewBox="40 60 720 360" role="img" aria-label="a PS5 controller with the buttons used by mcdog highlighted">
+          <path class="pad-body" d="M250 110 C300 96 500 96 550 110 L600 124 C652 140 690 190 710 262 C734 346 720 402 668 402 C628 402 608 362 584 322 C564 290 540 282 500 282 L300 282 C260 282 236 290 216 322 C192 362 172 402 132 402 C80 402 66 346 90 262 C110 190 148 140 200 124 Z"/>
+          <path class="pad-shoulder k-stop" d="M178 118 C190 100 236 92 262 100 L258 112 C232 106 200 110 186 124 Z"/>
+          <path class="pad-shoulder k-stop" d="M622 118 C610 100 564 92 538 100 L542 112 C568 106 600 110 614 124 Z"/>
+          <text class="pad-key" x="205" y="88">L1</text><text class="pad-key" x="595" y="88" text-anchor="end">R1</text>
+          <text class="pad-key k-emote" x="160" y="74">L2 bow</text><text class="pad-key k-emote" x="640" y="74" text-anchor="end">R2 wave</text>
+          <rect class="pad-touch" x="330" y="112" width="140" height="84" rx="12"/>
+          <circle class="pad-small" cx="300" cy="134" r="7"/><text class="pad-key" x="300" y="118" text-anchor="middle">create</text>
+          <circle class="pad-small k-stop" cx="500" cy="134" r="7"/><text class="pad-key k-stop" x="500" y="118" text-anchor="middle">options</text>
+          <g class="pad-dpad" transform="translate(215 196)">
+            <path class="k-speed" d="M-9 -38 h18 v24 l-9 9 l-9 -9 Z"/><path class="k-speed" d="M-9 38 h18 v-24 l-9 -9 l-9 9 Z"/>
+            <path class="k-emote" d="M-38 -9 v18 h24 l9 -9 l-9 -9 Z"/><path class="k-emote" d="M38 -9 v18 h-24 l-9 -9 l9 -9 Z"/>
+          </g>
+          <g transform="translate(585 196)">
+            <circle class="pad-btn" cx="0" cy="-34" r="15"/><path class="glyph k-stop" d="M0 -43 L8 -29 L-8 -29 Z"/>
+            <circle class="pad-btn" cx="34" cy="0" r="15"/><circle class="glyph k-walk" cx="34" cy="0" r="7"/>
+            <circle class="pad-btn" cx="0" cy="34" r="15"/><path class="glyph k-stand" d="M-6 28 L6 40 M6 28 L-6 40"/>
+            <circle class="pad-btn" cx="-34" cy="0" r="15"/><rect class="glyph k-sit" x="-41" y="-7" width="14" height="14"/>
+          </g>
+          <circle class="pad-stick k-move" cx="320" cy="250" r="30"/><circle class="pad-stick-in" cx="320" cy="250" r="18"/>
+          <circle class="pad-stick k-turn" cx="480" cy="250" r="30"/><circle class="pad-stick-in" cx="480" cy="250" r="18"/>
+        </svg>
+        <ul class="pad-legend">
+          <li><i class="sw k-move"></i><b>left stick</b><span>walk: forward, back, sideways</span></li>
+          <li><i class="sw k-turn"></i><b>right stick</b><span>turn</span></li>
+          <li><i class="sw k-stand">✕</i><b>cross</b><span>stand (and get up when lying)</span></li>
+          <li><i class="sw k-walk">○</i><b>circle</b><span>walk</span></li>
+          <li><i class="sw k-sit">□</i><b>square</b><span>sit</span></li>
+          <li><i class="sw k-stop">△</i><b>triangle, options or L1 + R1</b><span>STOP: torque off</span></li>
+          <li><i class="sw k-speed">↕</i><b>d-pad up / down</b><span>speed ± 10 %</span></li>
+          <li><i class="sw k-emote">★</i><b>L2, R2, d-pad left / right</b><span>emotes: bow, wave, nod, sit</span></li>
+          <li><i class="sw">·</i><b>create</b><span>stop a goal of the Go tab</span></li>
+        </ul>
+      </figure>
     </section>
 
     <section id="build" class="panel">
