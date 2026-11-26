@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Building mcdog</title>
+  <meta name="description" content="The parts of mcdog: printed frame, twelve STS3215 servos, Raspberry Pi 5, BNO055 IMU, 3S LiPo.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="sub">
+  <header id="top">
+    <a class="wordmark" href="index.html">mcdog</a>
+    <nav><a href="index.html#build">← back</a></nav>
+  </header>
+
+  <main class="doc">
+    <p class="kicker">build, in detail</p>
+    <h1>What it is made of</h1>
+    <p class="lead">A printed frame, twelve hobby servos on one cable, a Raspberry Pi and an RC battery. Everything
+      here will be in the V1 release: print files, CAD, the bill of materials with the shops, and the wiring.</p>
+
+    <div class="photos">
+      <img src="assets/photo/9355_stehen-1.jpg" alt="mcdog standing, seen from the front left" width="1080" height="1620" loading="lazy">
+      <img src="assets/photo/9356_stehen-2.jpg" alt="mcdog standing, seen from the front" width="1080" height="1620" loading="lazy">
+    </div>
+
+    <section>
+      <h2>In numbers</h2>
+      <dl class="facts">
+        <div><dt>footprint</dt><dd>≈ 270 × 250 mm</dd></div>
+        <div><dt>mass</dt><dd>≈ 1.55 kg, every part weighed</dd></div>
+        <div><dt>standing height</dt><dd>body ≈ 0.16 m above the floor</dd></div>
+        <div><dt>top speed (v7.7)</dt><dd>0.26 m/s forward, 0.2 m/s back and sideways, 34°/s turning</dd></div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Legs</h2>
+      <p>Three joints per leg, each a servo. Every joint is supported on both sides of the servo, by its horn on one side and
+        an idler disc on the other.</p>
+      <dl class="facts">
+        <div><dt>hip, sideways (HAA)</dt><dd>±45°</dd></div>
+        <div><dt>hip, forward (HFE)</dt><dd>±90°</dd></div>
+        <div><dt>knee (KFE)</dt><dd>±135°</dd></div>
+        <div><dt>servos</dt><dd>12 × Feetech STS3215 C018, 12 V, 30 kg·cm, all on one serial bus</dd></div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Electronics</h2>
+      <dl class="facts">
+        <div><dt>computer</dt><dd>Raspberry Pi 5 with an active cooler, Ubuntu 24.04</dd></div>
+        <div><dt>servo board</dt><dd>Waveshare Bus Servo Driver HAT (A): 12 V in, the servo bus, and power for the Pi</dd></div>
+        <div><dt>IMU</dt><dd>BNO055, over UART</dd></div>
+        <div><dt>battery</dt><dd>3S LiPo 2200 mAh (XT60), behind a 15 A fuse</dd></div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Printed parts</h2>
+      <dl class="facts">
+        <div><dt>frame</dt><dd>PLA, ≈ 0.9 kg: 0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 30 % gyroid</dd></div>
+        <div><dt>feet</dt><dd>TPU 95A, ≈ 35 g, 100 % infill</dd></div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Software</h2>
+      <dl class="facts">
+        <div><dt>on the robot</dt><dd>Python servo tools and calibration, ROS 2 Jazzy driver and controller, the policy as ONNX, the phone app</dd></div>
+        <div><dt>on the PC</dt><dd>Isaac Lab tasks for walking and getting up, a MuJoCo model, tools to import the CAD</dd></div>
+      </dl>
+    </section>
+
+    <p class="more"><a href="index.html#build">← back</a></p>
+  </main>
+
+  <footer>
+    <span>mcdog</span>
+    <span class="muted">software Apache-2.0 · hardware CERN-OHL-P-2.0</span>
+  </footer>
+</body>
+</html>

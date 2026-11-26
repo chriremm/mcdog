@@ -80,7 +80,8 @@ async function setup(box) {
     }
     // 90 % line, the gap between the fast and the slow mode on it
     el("line", { x1: m.l, x2: m.l + pw, y1: Y(0.9), y2: Y(0.9), class: "ninety" }, g);
-    el("text", { x: m.l + 4, y: Y(0.9) - 5, class: "tick" }, g).textContent = "90 %";
+    // on the axis with the other ticks: inside the plot it ran into the marks on narrow screens
+    el("text", { x: m.l - 8, y: Y(0.9), class: "tick", "text-anchor": "end", "dominant-baseline": "middle" }, g).textContent = "90 %";
     const a = series.pwm.t90, b = series.pos.t90, faster = series.pos.ms / series.pwm.ms;
     const gap = el("g", { class: "chart-gap" }, svg);
     el("line", { x1: X(a), x2: X(b), y1: Y(0.9), y2: Y(0.9), class: "gap-line" }, gap);

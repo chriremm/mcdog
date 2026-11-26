@@ -26,9 +26,9 @@
     <nav>
       <a href="#walk">walk</a>
       <a href="#odometry">odometry</a>
-      <a href="#remote">remote</a>
+      <a href="#emotes">emotes</a>
+      <a href="#control">control</a>
       <a href="#build">build</a>
-      <a href="#log">log</a>
       <a href="#open">open source</a>
     </nav>
   </header>
@@ -68,110 +68,135 @@
     </section>
 
     <section id="walk" class="panel">
-      <h2>Walk</h2>
-      <p class="lead">Trained with reinforcement learning in Isaac Lab, running on a Raspberry Pi 5. Filmed on the living-room floor, November 2026.</p>
-      <div class="clip-grid">
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/9366_gehen-vorwaerts.jpg" data-src="assets/video/9366_gehen-vorwaerts.mp4" aria-label="walking forward"></video>
-          <figcaption>walking forward</figcaption>
-        </figure>
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/9370_seitlich-gehen.jpg" data-src="assets/video/9370_seitlich-gehen.mp4" aria-label="walking sideways"></video>
-          <figcaption>walking sideways</figcaption>
-        </figure>
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/9360_gehen-und-drehen.jpg" data-src="assets/video/9360_gehen-und-drehen.mp4" aria-label="walking and turning"></video>
-          <figcaption>walking and turning</figcaption>
-        </figure>
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/9369_aufstehen-recovery-dann-gehen.jpg" data-src="assets/video/9369_aufstehen-recovery-dann-gehen.mp4" aria-label="getting up from its side with the recovery policy, then walking"></video>
-          <figcaption>getting up from its side with the recovery policy, then walking</figcaption>
-        </figure>
+      <p class="kicker">01 · walking</p>
+      <h2>One network, four legs</h2>
+      <p class="lead">Fifty times a second a small neural network reads the IMU and the twelve joint angles and sets new
+        joint targets. It learned that in a physics simulation (Isaac Lab) and runs unchanged on the
+        Raspberry Pi 5.</p>
+      <div class="player" data-player="walk">
+        <div class="stage two">
+          <figure class="media"><video muted playsinline loop preload="none"></video><figcaption class="tag">real</figcaption></figure>
+          <figure class="media sim"><canvas class="sim-canvas" aria-label="the same walk in simulation"></canvas><figcaption class="tag">simulation</figcaption></figure>
+        </div>
+        <div class="aside">
+        <div class="choices" role="tablist" aria-label="walks">
+          <button type="button" role="tab" data-video="9366_gehen-vorwaerts" data-sim="assets/gait.json" data-cam='{"az":35,"el":38,"dist":1.25}'
+            data-text="Walking forward, driven from the phone. Next to it the same walk command in the simulation it was trained in: the robot there is drawn from the very CAD model that was printed.">forward</button>
+          <button type="button" role="tab" data-video="9370_seitlich-gehen" data-sim="assets/gait_side.json" data-cam='{"az":10,"el":45,"dist":1.25}'
+            data-text="Sideways: the same network, only the command is a sideways speed instead of a forward one.">sideways</button>
+          <button type="button" role="tab" data-video="7988_ps5-drehen" data-sim="assets/gait_turn.json" data-cam='{"az":180,"el":58,"dist":1.4}'
+            data-text="Turning on the spot, here from a PS5 controller. The command is a turn rate; the network finds the steps.">turn</button>
+          <button type="button" role="tab" data-video="9369_aufstehen-recovery-dann-gehen"
+            data-text="Getting up is a second network, trained only for that: from the belly, the side or head-down back into the stand (not yet from its back). Then the walking network takes over.">get up</button>
+        </div>
+        <p class="desc" aria-live="polite"></p>
+        <p class="more"><a href="learning.html">How it learned to walk →</a></p>
+        </div>
       </div>
     </section>
 
     <section id="odometry" class="panel">
-      <h2>Odometry</h2>
-      <p class="lead">Where did it walk? The robot works it out from its stance feet (joint encoders and leg kinematics) and the IMU, without a camera. The web app's Go tab uses that estimate to walk a goal in closed loop.</p>
-      <div class="synced-grid">
-        <figure class="synced" data-track="assets/video/9371_quadrat-1m.track.csv" data-kind="path">
-          <div class="synced-row">
-            <video muted loop playsinline preload="none" poster="assets/video/9371_quadrat-1m.jpg" data-src="assets/video/9371_quadrat-1m.mp4" aria-label="goal 1 m square: the robot walks a square on the floor"></video>
-            <div class="track" aria-label="the path from the robot's own odometry, in sync with the video"></div>
-          </div>
-          <figcaption><b>goal "1 m square"</b>: 1 m forward, turn left 90°, four times. Right: the path the robot logged itself, seen from above; it ends 14 cm from the start.</figcaption>
-        </figure>
-        <figure class="synced" data-track="assets/video/9374_drehen-360-links-rechts.track.csv" data-kind="dial" data-goals="turn 360° left|turn 360° right">
-          <div class="synced-row">
-            <video muted loop playsinline preload="none" poster="assets/video/9374_drehen-360-links-rechts.jpg" data-src="assets/video/9374_drehen-360-links-rechts.mp4" aria-label="goals turn 360 degrees left, then right"></video>
-            <div class="track" aria-label="the logged heading from the IMU as a dial, in sync with the video"></div>
-          </div>
-          <figcaption><b>goals "turn 360° left", then "turn 360° right"</b>. Right: the heading the robot logged (IMU), counted from the start of the clip.</figcaption>
-        </figure>
+      <p class="kicker">02 · odometry</p>
+      <h2>Where did it walk?</h2>
+      <p class="lead">No camera, no LiDAR: the robot works its position out from the feet on the ground (joint angles and
+        leg kinematics) and its heading from the IMU. The app's Go tab uses that to walk a goal on its own.</p>
+      <div class="player" data-player="odometry">
+        <div class="stage two">
+          <figure class="media"><video muted playsinline loop preload="none"></video><figcaption class="tag">real</figcaption></figure>
+          <figure class="media track"><div class="track-box"></div><figcaption class="tag">its own log</figcaption></figure>
+        </div>
+        <div class="aside">
+        <div class="choices" role="tablist" aria-label="goals">
+          <button type="button" role="tab" data-video="9371_quadrat-1m" data-track="assets/video/9371_quadrat-1m.track.csv" data-kind="path"
+            data-text="Goal &ldquo;1 m square&rdquo;: 1 m forward, turn left 90°, four times. Right, seen from above: the path the robot logged itself. It thinks it ended 14 cm from the start.">1 m square</button>
+          <button type="button" role="tab" data-video="9374_drehen-360-links-rechts" data-track="assets/video/9374_drehen-360-links-rechts.track.csv" data-kind="dial" data-goals="turn 360° left|turn 360° right"
+            data-text="Goals &ldquo;turn 360° left&rdquo;, then &ldquo;turn 360° right&rdquo;. Right: the heading the robot logged from its IMU, counted from the start of the clip.">360° turns</button>
+        </div>
+        <p class="desc" aria-live="polite"></p>
+        <p class="note">Video and log are matched by their clocks, to about ±0.5 s.</p>
+        </div>
       </div>
-      <p class="note muted">Policy v7.8_1118_airvar. Video and log are matched by their clocks, to about ±0.5 s.</p>
     </section>
 
-    <section id="remote" class="panel">
-      <h2>Remote</h2>
-      <p class="lead">Driven with a PS5 controller or the web app on a phone. The web app also plays emotes: keyframed poses, built in or made in its pose editor.</p>
-      <div class="clip-grid">
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/7987_ps5-vorwaerts-rueckwaerts.jpg" data-src="assets/video/7987_ps5-vorwaerts-rueckwaerts.mp4" aria-label="forward and back with a PS5 controller"></video>
-          <figcaption>forward and back with a PS5 controller</figcaption>
-        </figure>
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/7988_ps5-drehen.jpg" data-src="assets/video/7988_ps5-drehen.mp4" aria-label="turning with a PS5 controller"></video>
-          <figcaption>turning with a PS5 controller</figcaption>
-        </figure>
-        <figure class="clip" data-chapters="0:bow|5.5:wiggle|11.5:sit|17.5:wave">
-          <video muted loop playsinline preload="none" poster="assets/video/9373_emotes-verbeugen-wackeln-sitzen-winken.jpg" data-src="assets/video/9373_emotes-verbeugen-wackeln-sitzen-winken.mp4" aria-label="four emotes: bow, wiggle, sit, wave"></video>
-          <figcaption>four emotes from the web app</figcaption>
-        </figure>
-        <figure class="clip">
-          <video muted loop playsinline preload="none" poster="assets/video/9373_emote-winken.jpg" data-src="assets/video/9373_emote-winken.mp4" aria-label="wave"></video>
-          <figcaption>wave</figcaption>
-        </figure>
+    <section id="emotes" class="panel">
+      <p class="kicker">03 · emotes</p>
+      <h2>Small moves, made by hand</h2>
+      <p class="lead">Emotes are not learned: they are keyframes, joint poses with a duration, played from the stand and back to it.
+        New ones are posed in the app with a slider per joint, previewed in 3D and saved on the robot.</p>
+      <div class="player" data-player="emotes">
+        <div class="stage one">
+          <figure class="media"><video muted playsinline preload="none" data-one="9373_emotes-verbeugen-wackeln-sitzen-winken"></video></figure>
+        </div>
+        <div class="aside">
+        <div class="choices" role="tablist" aria-label="emotes">
+          <button type="button" role="tab" data-seg="1.2-6.0" data-text="Bow: front down, hind up, back to the stand.">bow</button>
+          <button type="button" role="tab" data-seg="6.0-11.5" data-text="Wiggle: the body sways from side to side.">wiggle</button>
+          <button type="button" role="tab" data-seg="11.5-17.8" data-text="Sit: on the hind legs with the front legs straight, then up again.">sit</button>
+          <button type="button" role="tab" data-seg="17.8-24.6" data-default data-text="Wave: the body shifts back and to the side, then the front leg comes up and waves with its lower leg. Still marked experimental in the app.">wave</button>
+        </div>
+        <p class="desc" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="control" class="panel">
+      <p class="kicker">04 · control</p>
+      <h2>Driven from a phone</h2>
+      <p class="lead">The robot serves its own app: open <code>mcdog.local:8080</code> in the same Wi-Fi. No app store, no cloud.
+        Two joysticks, the modes, emotes, a 3D view of its pose, and a STOP that cuts the torque from every connected device.</p>
+      <div class="player" data-player="control">
+        <div class="stage app">
+          <figure class="media shots" hidden>
+            <img src="assets/app/drive.webp" alt="the app's drive view: joysticks, 3D view of the robot, Stand, Walk, Sit, Get up and STOP" width="390" height="844" loading="lazy">
+            <img src="assets/app/emotes.webp" alt="the emotes tab: bow, nod, sit, wave" width="390" height="844" loading="lazy">
+            <img src="assets/app/pose.webp" alt="the pose editor: 3D preview and a slider per joint" width="390" height="844" loading="lazy">
+          </figure>
+          <figure class="media vid" hidden><video muted playsinline loop preload="none"></video></figure>
+        </div>
+        <div class="aside">
+        <div class="choices" role="tablist" aria-label="control">
+          <button type="button" role="tab" data-shots data-text="Drive view, emotes, pose editor. The 3D view shows the robot's real joint angles, the body tilted by the IMU. Screens from the app's test mode.">the app</button>
+          <button type="button" role="tab" data-video="7987_ps5-vorwaerts-rueckwaerts" data-text="Any gamepad the browser sees works, here a PS5 controller over Bluetooth: left stick to move, right stick to turn, buttons for stand, walk, sit and STOP.">PS5 controller</button>
+        </div>
+        <p class="desc" aria-live="polite"></p>
+        </div>
       </div>
     </section>
 
     <section id="build" class="panel">
-      <h2>Build</h2>
-      <div class="build-top">
-      <figure class="photo"><img src="assets/photo/9355_stehen-1.jpg" alt="mcdog standing on a parquet floor" width="1080" height="1620" loading="lazy" decoding="async"></figure>
-      <div class="specs">
-        <div><span class="k">size</span><span class="v">270 × 250 mm</span></div>
-        <div><span class="k">mass</span><span class="v">1.55 kg</span></div>
-        <div><span class="k">actuators</span><span class="v">12 × Feetech STS3215, 3 per leg</span></div>
-        <div><span class="k">brain</span><span class="v">Raspberry Pi 5 + BNO055 IMU</span></div>
-        <div><span class="k">frame</span><span class="v">3D-printed PLA</span></div>
-        <div><span class="k">power</span><span class="v">3S LiPo, 12 V</span></div>
+      <p class="kicker">05 · build</p>
+      <h2>Printed, screwed, wired</h2>
+      <div class="build">
+        <figure class="photo"><img src="assets/photo/9355_stehen-1.jpg" alt="mcdog standing on a parquet floor" width="1080" height="1620" loading="lazy" decoding="async"></figure>
+        <div class="build-text">
+          <p class="lead">Every load-bearing part is printed in PLA, every joint is held on both sides of its servo. About a kilo of
+            filament, twelve servos on one serial bus, a Raspberry Pi on top.</p>
+          <dl class="specs">
+            <div><dt>size</dt><dd>270 × 250 mm</dd></div>
+            <div><dt>mass</dt><dd>1.55 kg</dd></div>
+            <div><dt>joints</dt><dd>12, three per leg</dd></div>
+            <div><dt>servos</dt><dd>Feetech STS3215, 12 V</dd></div>
+            <div><dt>computer</dt><dd>Raspberry Pi 5</dd></div>
+            <div><dt>IMU</dt><dd>BNO055</dd></div>
+            <div><dt>battery</dt><dd>3S LiPo, 2200 mAh</dd></div>
+            <div><dt>software</dt><dd>Python, ROS 2 Jazzy</dd></div>
+          </dl>
+          <p class="more"><a href="build.html">Parts, joints and the servos →</a></p>
+        </div>
       </div>
-      </div>
-      <figure class="figure chart" data-src="assets/servo_step.json">
-        <h3 class="chart-title">How fast a joint follows a 20° step</h3>
-        <ul class="chart-key"></ul>
-        <div class="chart-plot"></div>
-        <figcaption>The servo firmware waits ~60 ms and then ramps with a fixed acceleration. Driving the
-          motor's PWM directly from the Raspberry Pi makes the same joint three times faster.</figcaption>
-      </figure>
-    </section>
-
-    <section id="log" class="panel">
-      <h2>Log</h2>
-      <ol class="log">
-        <li><time>2026-11-26</time><span>First videos on the floor: walking, a 1 m square and 360° turns on its own odometry, emotes, getting up.</span></li>
-        <li><time>2026-11-07</time><span>IMU moved from I2C to UART: no more 0.3 s dropouts while walking.</span></li>
-        <li><time>2026-11-07</time><span>PWM control on the Pi: joints follow 3× faster than in the servo's own position mode.</span></li>
-        <li><time>2026-11-02</time><span>All 12 servos on the robot, calibrated, first policy runs.</span></li>
-        <li><time>2026-11-01</time><span>Actuators measured and the simulation fitted to them.</span></li>
-      </ol>
     </section>
 
     <section id="open" class="panel">
-      <h2>Open source</h2>
-      <p class="lead">CAD, firmware tools, simulation and training - everything to build your own.</p>
-      <p class="muted">Repository and build guide coming soon.</p>
+      <p class="kicker">06 · open source</p>
+      <h2>V1 is coming soon</h2>
+      <p class="lead">With V1 the repository goes public: everything to build your own and to train it.</p>
+      <ul class="open-list">
+        <li><b>Parts</b><span>print-ready plates (3MF), the CAD sources and a bill of materials with the shops</span></li>
+        <li><b>Electronics</b><span>wiring, servo IDs and calibration</span></li>
+        <li><b>Robot software</b><span>servo tools, ROS 2 driver and controller, the phone app</span></li>
+        <li><b>Simulation</b><span>Isaac Lab tasks for walking and getting up, MuJoCo model, the trained policies</span></li>
+      </ul>
+      <p class="muted">Software Apache-2.0, hardware CERN-OHL-P-2.0.</p>
     </section>
   </main>
 
@@ -182,7 +207,6 @@
 
   <noscript><p class="noscript">mcdog - an open-source quadruped robot. Enable JavaScript for the animation.</p></noscript>
   <script type="module" src="js/main.js"></script>
-  <script type="module" src="js/chart.js"></script>
   <script type="module" src="js/videos.js"></script>
 </body>
 </html>

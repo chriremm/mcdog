@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How mcdog learned to walk</title>
+  <meta name="description" content="How the walking policy of mcdog was trained in simulation and made to work on the real servos.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="sub">
+  <header id="top">
+    <a class="wordmark" href="index.html">mcdog</a>
+    <nav><a href="index.html#walk">← back</a></nav>
+  </header>
+
+  <main class="doc">
+    <p class="kicker">walking, in detail</p>
+    <h1>How it learned to walk</h1>
+    <p class="lead">Nobody programmed the steps. A neural network was trained by trial and error in a physics
+      simulation, then copied to the robot. The hard part was making the simulated servos behave like the real ones.</p>
+
+    <section>
+      <h2>What the network sees and does</h2>
+      <p>The policy is a small network that runs 50 times a second on the Raspberry Pi 5. It gets only what the
+        robot can measure itself, no camera and no map:</p>
+      <dl class="facts">
+        <div><dt>in</dt><dd>turn rate and tilt from the IMU, the walk command (forward, sideways, turn), the twelve joint angles and speeds, its own last output</dd></div>
+        <div><dt>out</dt><dd>a target angle for each of the twelve joints, as an offset from the stand pose</dd></div>
+        <div><dt>rate</dt><dd>50 Hz</dd></div>
+      </dl>
+      <p>In training it is rewarded for following the command and penalised for wasting torque, jerky moves, odd
+        postures and tilting the body. Friction, the body's mass and balance point, the leg masses, the servo delay and
+        sudden pushes change from run to run, so the network cannot rely on one exact robot.</p>
+    </section>
+
+    <section>
+      <h2>The servo was too slow</h2>
+      <p>The first policies walked well in simulation and wildly on the robot. The reason was the servo itself: in its own
+        position mode it waits about 60 ms after every new target and then ramps with a fixed acceleration, whatever the
+        settings. So the Raspberry Pi took over. It now runs the position loop for every joint itself and drives the motor
+        directly (PWM), and a joint follows three times faster.</p>
+      <figure class="figure chart" data-src="assets/servo_step.json">
+        <h3 class="chart-title">How fast a joint follows a 20° step</h3>
+        <ul class="chart-key"></ul>
+        <div class="chart-plot"></div>
+        <figcaption>Right hind knee, leg in the air, measured on the robot. Time until the joint has covered 90 % of the step.</figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2>A simulation that matches the motor</h2>
+      <p>Then the simulated servo was fitted to measurements of the real one: the controller's stiffness and damping,
+        the motor's torque-speed curve (2.94 N·m stall, 4.4 rad/s), gearbox friction, inertia and the delay of the
+        serial bus. PWM control and this fitted model are what made the gaits from the simulation transfer.</p>
+    </section>
+
+    <section>
+      <h2>From the first steps to a trot</h2>
+      <ol class="timeline">
+        <li><time>1 – 7 Nov</time><div><b>Position mode.</b> Fast in simulation, wild on the robot: legs thrown forward, twitching, toes catching.</div></li>
+        <li><time>7 Nov</time><div><b>PWM on the Pi.</b> The first policy that lifted its feet and did not catch, but landed hard.</div></li>
+        <li><time>8 Nov</time><div><b>A fitted motor model.</b> Softer landings, but the hind feet were dragged along instead of lifted.</div></li>
+        <li><time>8 Nov</time><div><b>Left-right symmetry in training.</b> A policy that lifts one hind leg must lift the other the same way: all four feet lift in a real trot.</div></li>
+        <li><time>8 – 9 Nov</time><div><b>Lifting only counts while walking.</b> Rewards for high steps now pay only at the commanded speed; no more stepping in place.</div></li>
+        <li><time>9 Nov</time><div><b>Speed.</b> A slow speed curriculum and looser smoothness terms: about 40 % faster than the day before.</div></li>
+        <li><time>since</time><div>Fine-tuning on the same basis. The policy in the videos is v7.8.</div></li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>What did not work</h2>
+      <ul class="plain">
+        <li>A penalty for every step without a foot on the ground: standing still became the cheapest answer.</li>
+        <li>A reward for something the policy never does (lifting the hind feet) never fires, so there is nothing to learn from.</li>
+        <li>Dense rewards get exploited: walking on three legs, high steps on the spot. Symmetry and tying rewards to the walking speed closed those gaps.</li>
+        <li>Most of all: matching the real actuator mattered more than any reward.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Getting up</h2>
+      <p>A second network does only that. It starts tilted or lying, with random joint angles, and is rewarded for
+        ending in the stand pose. It gets up from the belly, the side or head-down, not yet from the back. Then the
+        walking network takes over.</p>
+    </section>
+
+    <p class="more"><a href="index.html#walk">← back to the videos</a></p>
+  </main>
+
+  <footer>
+    <span>mcdog</span>
+    <span class="muted">software Apache-2.0 · hardware CERN-OHL-P-2.0</span>
+  </footer>
+  <script type="module" src="js/chart.js"></script>
+</body>
+</html>

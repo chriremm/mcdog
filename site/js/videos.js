@@ -1,8 +1,14 @@
-// Videos of the real robot: load and play only while on screen (muted, looped, inline), pause
-// when scrolled away. Two clips are paired with the robot's own log (assets/video/*.track.csv:
-// t_video, x, y, yaw_deg, track) and draw it in sync with the video: the odometry path seen from
-// above, or the logged heading as a dial. The emote clip gets chapter marks under it.
+// The sections with real-robot videos: one player each, the buttons under it pick what plays
+// (and its text). Videos load only when their player is on screen, play muted and inline, and
+// pause when scrolled away; a tap pauses / plays. A player can show, next to the video:
+//   - a simulation view (js/sim.js): the same walk in Isaac Lab, driven by the video's clock;
+//   - the robot's own log of the run (assets/video/*.track.csv: t_video, x, y, yaw_deg, track):
+//     the odometry path seen from above, or the logged heading as a dial;
+//   - nothing, but segments of one video (the emotes): a button loops its part.
+import { createSimView } from "./sim.js";
+
 const NS = "http://www.w3.org/2000/svg";
+const VIDEO = "assets/video/";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const el = (name, attrs = {}, parent = null) => {
@@ -12,75 +18,164 @@ const el = (name, attrs = {}, parent = null) => {
   return n;
 };
 
-// ------------------------------------------------------------------------- load / play on screen
-const videos = [...document.querySelectorAll("video[data-src]")];
-function load(v) {
-  if (v.src) return;
-  v.preload = "auto";
-  v.src = v.dataset.src;
+// ------------------------------------------------------------------------------ autoplay
+// iOS only autoplays a video that is muted and inline before play() is called (as properties,
+// not only attributes), and refuses in low-power mode: then the next touch anywhere starts it.
+const waiting = new Set();
+function prep(v) {
+  v.muted = true;
+  v.defaultMuted = true;
+  v.playsInline = true;
+  v.setAttribute("muted", "");
+  v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
 }
-function play(v) {
-  load(v);
+function tryPlay(v) {
   if (reduceMotion || v.dataset.userPaused) return;
-  v.play().catch(() => { v.controls = true; });       // autoplay refused: let the visitor start it
+  prep(v);
+  const p = v.play();
+  if (p && p.catch) p.then(() => waiting.delete(v)).catch(() => waiting.add(v));
 }
-const io = new IntersectionObserver((entries) => {
-  for (const e of entries) {
-    if (e.isIntersecting) play(e.target);
-    else if (!e.target.paused) e.target.pause();
+const kick = () => { for (const v of [...waiting]) if (v.isConnected && !v.closest("[hidden]")) tryPlay(v); };
+for (const ev of ["touchend", "pointerdown", "keydown"]) window.addEventListener(ev, kick, { passive: true });
+
+// ------------------------------------------------------------------------------ players
+const trackCache = new Map();
+function loadTrack(url) {
+  if (!trackCache.has(url)) trackCache.set(url, fetch(url).then((r) => r.text()).then(parseTrack));
+  return trackCache.get(url);
+}
+
+const players = [];
+function setupPlayer(root) {
+  const buttons = [...root.querySelectorAll(".choices button")];
+  const stage = root.querySelector(".stage");
+  const desc = root.querySelector(".desc");
+  const videos = [...root.querySelectorAll("video")];
+  const simFig = root.querySelector(".media.sim"), trackFig = root.querySelector(".media.track");
+  const shotsFig = root.querySelector(".media.shots"), vidFig = root.querySelector(".media.vid");
+  const sim = simFig ? createSimView(simFig.querySelector("canvas")) : null;
+  const P = { root, visible: false, video: null, update: null, seg: null, cur: null };
+  videos.forEach(prep);
+
+  function setSrc(v, name) {
+    const src = VIDEO + name + ".mp4";
+    v.poster = VIDEO + name + ".jpg";
+    v.dataset.src = src;
+    if (P.visible && !v.src.endsWith(src)) { v.src = src; v.load(); }
   }
-}, { rootMargin: "120px 0px", threshold: 0.2 });
-for (const v of videos) {
-  if (reduceMotion) v.controls = true;
-  io.observe(v);
-  v.addEventListener("click", () => {                  // tap / click: pause and play
-    if (v.controls) return;
-    if (v.paused) { delete v.dataset.userPaused; play(v); }
-    else { v.dataset.userPaused = "1"; v.pause(); }
+
+  function select(b) {
+    if (P.cur === b) return;
+    P.cur = b;
+    for (const x of buttons) {
+      x.setAttribute("aria-selected", String(x === b));
+      x.classList.toggle("on", x === b);
+    }
+    desc.textContent = b.dataset.text || "";
+    P.update = null;
+    P.seg = null;
+    if (shotsFig) {                                    // the app: screenshots or a video
+      const shots = "shots" in b.dataset;
+      shotsFig.hidden = !shots;
+      vidFig.hidden = shots;
+      stage.classList.toggle("is-shots", shots);
+    }
+    const v = vidFig ? vidFig.querySelector("video") : videos[0];
+    if (shotsFig && "shots" in b.dataset) {            // no video for this one
+      if (!v.paused) v.pause();
+      P.video = null;
+      return;
+    }
+    P.video = v;
+    if (b.dataset.seg) {                               // a part of one video
+      const [s0, s1] = b.dataset.seg.split("-").map(Number);
+      P.seg = [s0, s1];
+      if (!v.dataset.src) setSrc(v, v.dataset.one);
+      const go = () => { try { v.currentTime = s0; } catch (e) { /* not loaded yet */ } };
+      if (v.readyState >= 1) go(); else v.addEventListener("loadedmetadata", go, { once: true });
+      v.dataset.userPaused = "";
+      delete v.dataset.userPaused;
+    } else if (b.dataset.video) {
+      setSrc(v, b.dataset.video);
+    }
+    if (sim) {
+      const on = !!b.dataset.sim;
+      simFig.hidden = !on;
+      stage.classList.toggle("one", !on);
+      stage.classList.toggle("two", on);
+      if (on) {
+        sim.show(b.dataset.sim, JSON.parse(b.dataset.cam || "{}")).then((g) => {
+          if (P.cur !== b) return;
+          P.update = (t) => sim.draw(t);
+          P.update(v.currentTime || 0);
+        }).catch(() => { simFig.hidden = true; });
+      }
+    }
+    if (trackFig) {
+      const box = trackFig.querySelector(".track-box");
+      box.replaceChildren();
+      loadTrack(b.dataset.track).then((rows) => {
+        if (P.cur !== b) return;
+        P.update = b.dataset.kind === "dial" ? dialView(box, rows, (b.dataset.goals || "").split("|")) : pathView(box, rows);
+        P.update(v.currentTime || 0);
+      }).catch(() => {});
+    }
+    if (P.visible && v) tryPlay(v);
+  }
+
+  for (const b of buttons) b.addEventListener("click", () => {
+    if (P.cur === b && P.seg && P.video) { P.video.currentTime = P.seg[0]; delete P.video.dataset.userPaused; tryPlay(P.video); }
+    select(b);
   });
-  v.addEventListener("play", () => v.closest("figure")?.classList.remove("paused"));
-  v.addEventListener("pause", () => v.closest("figure")?.classList.add("paused"));
+  for (const v of videos) {
+    v.addEventListener("click", () => {
+      if (v.paused) { delete v.dataset.userPaused; tryPlay(v); }
+      else { v.dataset.userPaused = "1"; v.pause(); }
+    });
+    v.addEventListener("play", () => v.closest(".media")?.classList.remove("paused"));
+    v.addEventListener("pause", () => v.closest(".media")?.classList.add("paused"));
+    v.addEventListener("seeked", () => P.update && P.video === v && P.update(v.currentTime));
+    v.addEventListener("loadeddata", () => { if (P.visible && P.video === v) tryPlay(v); });
+  }
+  select(buttons.find((b) => "default" in b.dataset) || buttons[0]);
+
+  P.show = (on) => {
+    P.visible = on;
+    const v = P.video;
+    if (!v) return;
+    if (on) {
+      if (v.dataset.src && !v.src.endsWith(v.dataset.src)) { v.src = v.dataset.src; v.load(); }
+      tryPlay(v);
+    } else if (!v.paused) v.pause();
+  };
+  players.push(P);
+  return P;
 }
 
-// per video: callbacks that run every frame while it plays (and once after a seek)
-function onTime(v, fn) {
-  let raf = 0;
-  const tick = () => { fn(v.currentTime); raf = v.paused ? 0 : requestAnimationFrame(tick); };
-  v.addEventListener("play", () => { if (!raf) raf = requestAnimationFrame(tick); });
-  v.addEventListener("seeked", () => fn(v.currentTime));
-  v.addEventListener("loadeddata", () => fn(v.currentTime));
-  fn(0);
-}
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) players.find((p) => p.root === e.target)?.show(e.isIntersecting);
+}, { rootMargin: "100px 0px", threshold: 0.15 });
+for (const root of document.querySelectorAll("[data-player]")) io.observe(setupPlayer(root).root);
 
-// -------------------------------------------------------------------------------- emote chapters
-for (const fig of document.querySelectorAll("figure[data-chapters]")) {
-  const v = fig.querySelector("video");
-  const marks = fig.dataset.chapters.split("|").map((c) => {
-    const [t, name] = c.split(":");
-    return { t: +t, name };
-  });
-  const ol = document.createElement("ol");
-  ol.className = "chapters";
-  const items = marks.map((m) => {
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = m.name;
-    b.addEventListener("click", () => { load(v); v.currentTime = m.t + 0.05; delete v.dataset.userPaused; play(v); });
-    li.append(b);
-    ol.append(li);
-    return li;
-  });
-  fig.querySelector("figcaption").before(ol);
-  let cur = -1;
-  onTime(v, (t) => {
-    let i = 0;
-    while (i + 1 < marks.length && t >= marks[i + 1].t) i++;
-    if (i === cur) return;
-    cur = i;
-    items.forEach((li, k) => li.classList.toggle("on", k === i));
-  });
+// one frame loop for all players: sim / log follow their video, a segment loops
+function frame() {
+  for (const P of players) {
+    const v = P.video;
+    if (!P.visible || !v) continue;
+    if (P.seg && v.readyState >= 1) {
+      const [s0, s1] = P.seg;
+      if (v.currentTime >= s1 || v.currentTime < s0 - 0.25 || v.ended) {
+        v.currentTime = s0;
+        if (v.paused && !v.dataset.userPaused) tryPlay(v);
+      }
+    }
+    if (P.update && !v.paused) P.update(v.currentTime);
+  }
+  requestAnimationFrame(frame);
 }
+requestAnimationFrame(frame);
+
 
 // ------------------------------------------------------------------------------ the logged tracks
 function parseTrack(text) {
@@ -107,11 +202,11 @@ function sampleAt(rows, t) {                          // linear interpolation, c
   return { i: lo, t, x: mix("x"), y: mix("y"), yaw: mix("yaw"), track: a.track };
 }
 
-const fmt = (v, d = 2) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+const fmt = (v, d = 2) => { const s = Math.abs(v).toFixed(d); return (v < 0 && +s !== 0 ? "−" : "") + s; };
 
 // the path, seen from above: the robot starts facing up, its left is the screen's left
 // (screen x = -y, screen y = -x, in metres)
-function pathView(box, rows, v) {
+function pathView(box, rows) {
   const P = (r) => [-r.y, -r.x];
   const xs = rows.map((r) => -r.y), ys = rows.map((r) => -r.x);
   const pad = 0.22;
@@ -136,11 +231,14 @@ function pathView(box, rows, v) {
   el("line", { x1: x0 + 0.08, y1: y1 - 0.06, x2: x0 + 0.58, y2: y1 - 0.06 }, sb);
   el("text", { x: x0 + 0.33, y: y1 - 0.1, "text-anchor": "middle" }, sb).textContent = "0.5 m";
 
+  // the numbers: fixed-width cells, so nothing moves or wraps when a sign or a digit appears
   const read = document.createElement("p");
   read.className = "readout";
+  read.innerHTML = `<span><i>x</i><em><b></b> m</em></span><span><i>y</i><em><b></b> m</em></span><span><i>heading</i><em><b></b>°</em></span>`;
+  const [bx, by, bh] = read.querySelectorAll("b");
   box.append(read);
   let last = -1;
-  onTime(v, (t) => {
+  return (t) => {
     const s = sampleAt(rows, t);
     if (s.i !== last) {
       done.setAttribute("d", rows.slice(0, s.i + 1).map((r, i) => `${i ? "L" : "M"}${P(r)[0].toFixed(4)} ${P(r)[1].toFixed(4)}`).join(""));
@@ -148,12 +246,14 @@ function pathView(box, rows, v) {
     }
     const [px, py] = P(s);
     bot.setAttribute("transform", `translate(${px.toFixed(4)} ${py.toFixed(4)}) rotate(${(-s.yaw).toFixed(1)})`);
-    read.innerHTML = `<span>x <b>${fmt(s.x)}</b> m</span><span>y <b>${fmt(s.y)}</b> m</span><span>heading <b>${fmt(s.yaw, 0)}</b>°</span>`;
-  });
+    bx.textContent = fmt(s.x);
+    by.textContent = fmt(s.y);
+    bh.textContent = fmt(s.yaw, 0);
+  };
 }
 
 // the heading as a dial, from the first sample: the swept angle as an arc, the robot as the needle
-function dialView(box, rows, v, goals) {
+function dialView(box, rows, goals) {
   const yaw0 = rows[0].yaw;
   const tracks = [...new Set(rows.map((r) => r.track))];
   const svg = el("svg", { class: "track-svg dial", viewBox: "-1.25 -1.25 2.5 2.5", role: "img",
@@ -172,7 +272,7 @@ function dialView(box, rows, v, goals) {
   const small = el("text", { class: "dial-goal", x: 0, y: 0.36, "text-anchor": "middle" }, svg);
   const pt = (deg) => { const r = Math.PI * deg / 180; return [-Math.sin(r), -Math.cos(r)]; };
 
-  onTime(v, (t) => {
+  return (t) => {
     const s = sampleAt(rows, t);
     const rot = s.yaw - yaw0;                            // + = left (counter-clockwise)
     const sweep = Math.max(-359.9, Math.min(359.9, rot));
@@ -185,15 +285,6 @@ function dialView(box, rows, v, goals) {
     needle.setAttribute("transform", `rotate(${(-rot).toFixed(1)})`);
     big.textContent = `${rot >= 0 ? "+" : "−"}${Math.abs(rot).toFixed(0)}°`;
     small.textContent = goals[tracks.indexOf(s.track)] ?? "";
-  });
+  };
 }
 
-for (const fig of document.querySelectorAll("figure.synced[data-track]")) {
-  const v = fig.querySelector("video"), box = fig.querySelector(".track");
-  fetch(fig.dataset.track).then((r) => r.text()).then((text) => {
-    const rows = parseTrack(text);
-    if (!rows.length) return;
-    if (fig.dataset.kind === "dial") dialView(box, rows, v, (fig.dataset.goals || "").split("|"));
-    else pathView(box, rows, v);
-  }).catch(() => box.remove());
-}

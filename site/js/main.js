@@ -6,6 +6,7 @@
 //   assets/mcdog_edges.bin   int16 edge vertices per link, normalized to the link's bbox
 //   assets/gait.json         50 Hz frames [x, y, z, qw, qx, qy, qz, joint angles...] (z-up, metres)
 import * as THREE from "three";
+import { INK, CREAM, BLACK, themeU, LINE_BLEND, INK_GLSL, buildRobot } from "./robot.js";
 
 const canvas = document.getElementById("stage");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -28,27 +29,6 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setClearColor(0x000000, 1);
 
-// Theme of the 3D view, shared by every line material: uLight 0 = white lines added onto black
-// (they glow where they overlap), 1 = ink lines drawn over cream (the light page, style.css).
-// One blend for both: out = c*a + dst*(1 - a*uLight) with premultiplied c*a, so it fades smoothly
-// from additive to normal blending.
-const INK = new THREE.Color(0x1d1a16), CREAM = new THREE.Color(0xf3eee3), BLACK = new THREE.Color(0x000000);
-const themeU = { uLight: { value: 0 }, uInk: { value: INK } };
-const LINE_BLEND = {
-  transparent: true, depthWrite: false, depthTest: false,
-  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
-  blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-};
-// fragment helper: the tint (white, or the green / red highlights) in the current theme
-const INK_GLSL = `
-  uniform float uLight; uniform vec3 uInk;
-  vec4 themed(vec3 tint, float a) {
-    float sat = max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b));
-    vec3 c = mix(tint, mix(uInk, tint * 0.7, sat), uLight);
-    a *= 1.0 + 0.5 * uLight;                     // ink on cream needs a little more
-    return vec4(c * a, a * uLight);
-  }`;
-
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
 const world = new THREE.Group();
@@ -67,114 +47,6 @@ async function loadAssets() {
   return { model, edges, gait };
 }
 
-function buildRobot(model, edges) {
-  // the fixed edges; overlapping edges glow in the dark theme: the X-ray look
-  const edgeMaterial = () => new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(0xffffff) },
-                uOpacity: { value: coarse ? 0.32 : 0.24 },   // phones: fewer pixels per line, brighter
-                ...themeU },
-    vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `${INK_GLSL}
-      uniform vec3 uColor; uniform float uOpacity;
-      void main() { gl_FragColor = themed(uColor, uOpacity); }`,
-    ...LINE_BLEND,
-  });
-  // contour of round parts: one line segment per curved triangle, found in the vertex shader.
-  // g = n·v at the three corners (smoothed normal, view direction); the outline runs where g
-  // changes sign, linearly interpolated along the triangle's edges. Both vertices of the segment
-  // get the same triangle (instanced) and pick the first / second crossing; triangles without a
-  // crossing collapse to a point. Neighbouring triangles share their crossings, so the outline is
-  // one continuous line that glides over the surface while the view turns, no popping edges.
-  // Normals live in the unscaled link frame; the object's scale is the int16 bbox, so they are
-  // scaled by `half` first and the normal matrix (which contains 1/half) brings them back.
-  const contourVS = `
-    attribute vec3 p0; attribute vec3 p1; attribute vec3 p2;
-    attribute vec3 m0; attribute vec3 m1; attribute vec3 m2;
-    uniform vec3 uHalf;
-    float g(vec3 m, vec3 mv) { return dot(normalize(normalMatrix * (m * uHalf)), normalize(-mv)); }
-    void main() {
-      vec3 a = (modelViewMatrix * vec4(p0, 1.0)).xyz;
-      vec3 b = (modelViewMatrix * vec4(p1, 1.0)).xyz;
-      vec3 c = (modelViewMatrix * vec4(p2, 1.0)).xyz;
-      float ga = g(m0, a), gb = g(m1, b), gc = g(m2, c);
-      bool sa = ga >= 0.0, sb = gb >= 0.0, sc = gc >= 0.0;
-      vec3 ab = mix(a, b, ga / (ga - gb));
-      vec3 bc = mix(b, c, gb / (gb - gc));
-      vec3 ca = mix(c, a, gc / (gc - ga));
-      vec3 q;
-      bool second = position.x > 0.5;
-      if (sa == sb && sb == sc) q = a;                     // no outline here: collapse
-      else if (sa == sb) q = second ? ca : bc;
-      else if (sb == sc) q = second ? ca : ab;
-      else q = second ? bc : ab;
-      gl_Position = projectionMatrix * vec4(q, 1.0);
-    }`;
-  const contourFS = `${INK_GLSL}
-    uniform vec3 uColor; uniform float uOpacity;
-    void main() { gl_FragColor = themed(uColor, uOpacity); }`;
-  const contourMaterial = (half) => new THREE.ShaderMaterial({
-    uniforms: { uHalf: { value: new THREE.Vector3().fromArray(half) },
-                uColor: { value: new THREE.Color(0xffffff) },
-                uOpacity: { value: coarse ? 0.5 : 0.42 },
-                ...themeU },
-    vertexShader: contourVS,
-    fragmentShader: contourFS,
-    ...LINE_BLEND,
-  });
-  const links = {};
-  for (const [name, info] of Object.entries(model.links)) {
-    const g = new THREE.Group();
-    g.name = name;
-    g.userData.mats = [];                     // own materials: a leg can light up on its own
-    if (info) {
-      const arr = new Int16Array(edges, info.offset, info.segments * 6);
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Int16BufferAttribute(arr, 3, true));
-      const lm = edgeMaterial();
-      g.userData.mats.push({ mat: lm, base: lm.uniforms.uOpacity.value });
-      const lines = new THREE.LineSegments(geo, lm);
-      lines.position.fromArray(info.center);   // dequantize on the GPU: bbox centre and half size
-      lines.scale.fromArray(info.half);
-      lines.frustumCulled = false;
-      g.add(lines);
-      const ct = info.contour;
-      if (ct && ct.triangles) {
-        const cg = new THREE.InstancedBufferGeometry();
-        cg.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3));
-        const pos = new THREE.InstancedInterleavedBuffer(new Int16Array(edges, ct.pos, ct.triangles * 9), 9);
-        const nrm = new THREE.InstancedInterleavedBuffer(new Int8Array(edges, ct.nrm, ct.triangles * 9), 9);
-        for (let k = 0; k < 3; k++) {
-          cg.setAttribute(`p${k}`, new THREE.InterleavedBufferAttribute(pos, 3, 3 * k, true));
-          cg.setAttribute(`m${k}`, new THREE.InterleavedBufferAttribute(nrm, 3, 3 * k, true));
-        }
-        cg.instanceCount = ct.triangles;
-        const cm = contourMaterial(info.half);
-        g.userData.mats.push({ mat: cm, base: cm.uniforms.uOpacity.value });
-        const outline = new THREE.LineSegments(cg, cm);
-        outline.position.fromArray(info.center);
-        outline.scale.fromArray(info.half);
-        outline.frustumCulled = false;
-        g.add(outline);
-      }
-    }
-    links[name] = g;
-  }
-  const joints = {};
-  for (const j of model.joints) {
-    const frame = new THREE.Group();          // fixed joint origin in the parent link
-    frame.position.fromArray(j.xyz);
-    frame.quaternion.setFromEuler(new THREE.Euler(j.rpy[0], j.rpy[1], j.rpy[2], "ZYX"));
-    const motion = new THREE.Group();         // rotates about the joint axis
-    frame.add(motion);
-    motion.add(links[j.child]);
-    links[j.parent].add(frame);
-    if (j.type === "revolute" || j.type === "continuous")
-      joints[j.name] = { name: j.name, group: motion, frame, child: j.child, limit: j.limit,
-                         axis: new THREE.Vector3().fromArray(j.axis).normalize() };
-  }
-  body.add(links[model.root]);
-  return { joints, links };
-}
 
 // ------------------------------------------------------------------------------------- gait
 const tmpQ = new THREE.Quaternion();
@@ -214,7 +86,9 @@ function makePlayer(gait, joints, settle, ref = null) {
     for (const k of ks) stand[k] = mean;
   }
   if (ref) gait.joint_names.forEach((nm, k) => { if (nm in ref.stand) stand[k] = ref.stand[nm]; });
-  const zStand = ref ? ref.zStand : S[2], settleAt = (stop - start) * dt;
+  // stand height: the settled stand at the end of the recording (the first frames are the spawn,
+  // ~2 cm too high: blending to them made the robot drop at the start of a walk and rise at the end)
+  const zStand = ref ? ref.zStand : F[n - 1][2], settleAt = (stop - start) * dt;
   // the root path smoothed over ~0.5 s (x relative to the end, y, heading): the walk button keeps
   // the robot in place and moves the floor by this; the sway of every step stays on the robot
   const W = Math.round(0.25 / dt), path = [];
@@ -226,7 +100,8 @@ function makePlayer(gait, joints, settle, ref = null) {
     path.push([x / m, y / m, h / m]);
   }
   return {
-    duration: Math.max((n - 1 - start) * dt, settleAt + settle),
+    // the walk buttons end right after the settle; the intro keeps the whole recording
+    duration: ref ? settleAt + settle : Math.max((n - 1 - start) * dt, settleAt + settle),
     walkEnd: settleAt,
     ref: { stand: Object.fromEntries(gait.joint_names.map((nm, k) => [nm, stand[k]])), zStand },
     distance: xEnd - F[start][0],
@@ -837,9 +712,9 @@ function resize() {
 }
 
 // ------------------------------------------------------------------------------------- intro
-const PAUSE = 0.5;        // s of black before the robot appears at the left edge
-const RISE = 0.9;         // walk mode: s for the floor to come up to the feet
-const CLIP_SETTLE = 1.0;  // s the extra recordings take to settle into the stand
+const PAUSE = 0.3;        // s of black before the robot appears at the left edge
+const RISE = 0.5;         // walk mode: s for the floor to come up to the feet
+const CLIP_SETTLE = 0.6;  // s the extra recordings take to settle into the stand
 // walk mode: the robot stands on the floor and plays one recording per button (the forward one
 // is gait.json, the others record_motion.py --script with vy / wz; a button only shows when its
 // file loads). turn: the robot itself turns and keeps its new heading, the others walk on the
@@ -849,9 +724,9 @@ const CLIPS = {
   side: { url: "assets/gait_side.json" },
   turn: { url: "assets/gait_turn.json", spin: true },
 };
-const PULL_LEAD = 0.45;   // s the camera starts before the detected stop: the last small steps
+const PULL_LEAD = 0.6;    // s the camera starts before the detected stop: the last small steps
                           // still count as walking there, to the eye the robot stands already
-const PULL = 2.2;         // s camera move to the hero shot, starting when the walk stops;
+const PULL = 1.5;         // s camera move to the hero shot, starting when the walk stops;
                           // the robot settles into its stand over the same time
 
 async function main() {
@@ -866,7 +741,7 @@ async function main() {
     document.body.classList.remove("intro");
     return;
   }
-  const { joints, links } = buildRobot(assets.model, assets.edges);
+  const { joints, links } = buildRobot(assets.model, assets.edges, body);
   const player = makePlayer(assets.gait, joints, PULL);
   // aim at the middle of the whole robot (legs included) in its final standing pose
   player.set(player.duration);
@@ -967,7 +842,7 @@ async function main() {
       tw = skipTo + Math.max(0, t - PAUSE);
       const u = (t - pullStart) / PULL;
       cam = u <= 0 ? sh.walk : blend(sh.walk, sh.hero, u);
-      if (t >= introEnd - 0.6 && document.body.classList.contains("intro")) document.body.classList.remove("intro");
+      if (t >= introEnd - 0.9 && document.body.classList.contains("intro")) document.body.classList.remove("intro");
       if (t >= introEnd) skipped = true;
     }
     const dt = Math.min(0.1, t - tPrev);
@@ -993,7 +868,7 @@ async function main() {
       floorState.rot = phi + walk.a;
       floorState.sx = ca * ux + sa * uy;
       floorState.sy = -sa * ux + ca * uy;
-      if (walk.t > P.duration + 0.3) {
+      if (walk.t > P.duration + 0.05) {
         if (walk.spin) heading = (heading + P.rootAt(P.duration).yaw - walk.r0.yaw) % (2 * Math.PI);
         walk = null;
         busy(false);
@@ -1034,9 +909,11 @@ async function main() {
     themeU.uLight.value += (lightGoal - themeU.uLight.value) * (1 - Math.exp(-dt * 7));
     renderer.setClearColor(tmpColor.copy(BLACK).lerp(CREAM, themeU.uLight.value), 1);
     const fade = Math.min(1, window.scrollY / (window.innerHeight * 0.9));
-    // dark: a ghost of the robot stays behind the panels; light: it fades out (no lines behind text)
-    canvas.style.opacity = String(1 - (0.75 + 0.25 * themeU.uLight.value) * fade);
-    renderer.render(scene, camera);
+    // the robot fades out completely below the hero (no lines behind the text and videos), and
+    // is not drawn at all then: the sim views further down get the GPU
+    canvas.style.opacity = String(1 - fade);
+    canvas.style.visibility = fade >= 1 ? "hidden" : "visible";
+    if (fade < 1) renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
   t0 = performance.now() / 1000;
