@@ -105,9 +105,10 @@ class DummyBackend(Backend):
     follow the targets instantly. For developing the web app without hardware.
 
     Walk is pretended (there is no policy): from Stand the body follows the velocity command with
-    a lag of ``walk_lag`` s, the odometry reports that motion (times the calibration factors)."""
+    a lag of ``walk_lag`` s (``turn_lag`` for the turn rate; measured on mcdog 2026-11-26: it stops
+    turning almost at once), the odometry reports that motion (times the calibration factors)."""
 
-    def __init__(self, cfg: RobotConfig, rate: float = 50.0, walk_lag: float = 0.25):
+    def __init__(self, cfg: RobotConfig, rate: float = 50.0, walk_lag: float = 0.1, turn_lag: float = 0.03):
         self.cfg = cfg
         self.ctrl = Controller(cfg, spec=None, policy=None)
         self.q = dict(cfg.pose("crouch"))
@@ -121,6 +122,7 @@ class DummyBackend(Backend):
         self._gains = gain_defaults(cfg.raw)
         self._walking = False
         self.walk_lag = walk_lag
+        self.turn_lag = turn_lag
         self._v = np.zeros(3)
         self._odo = {"x": 0.0, "y": 0.0, "yaw": 0.0, "cmd_x": 0.0, "cmd_y": 0.0, "distance": 0.0}
         self._cal = Calibration()
@@ -141,7 +143,8 @@ class DummyBackend(Backend):
 
     def _simulate_walk(self, dt):
         cmd = self.cmd if self._walking else np.zeros(3)
-        self._v += min(1.0, dt / self.walk_lag) * (cmd - self._v)
+        k = np.array([min(1.0, dt / self.walk_lag)] * 2 + [min(1.0, dt / self.turn_lag)])
+        self._v += k * (cmd - self._v)
         if not self._walking:
             self._v[:] = 0.0
             return

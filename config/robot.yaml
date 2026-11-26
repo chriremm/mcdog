@@ -203,4 +203,6 @@ web:
       w_max: 0.6           # rad/s (the app's turn field, in deg/s)
       w_min: 0.15
       pos_tol: 0.02        # m
-      lag: 0.25            # s the robot keeps going after a zero command: stops that much early
+      lag: 0.1             # s the robot keeps going after a zero command: stops that much early
+      w_lag: 0.03          # s, the same for turns (2026-11-26: with 0.25 every 90° turn ended at ~80°)
+      corrections: 2       # still short after settling -> go again slowly, at most this often

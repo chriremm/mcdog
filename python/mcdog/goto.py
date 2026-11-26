@@ -15,7 +15,9 @@ keeps the heading of the start (``heading_gain``). Done when the remaining dista
 direction is below ``pos_tol`` (also when it overshot: no walking back and forth).
 turn (angle): the same profile on the heading, the position of the start is held (``hold_gain``).
 
-After every step the command is zero for ``settle`` s, then the result is taken: what the
+After every step the command is zero for ``settle`` s. If the robot is then still short of the
+target by more than the tolerance, it goes again slowly (at ``v_min`` / ``w_min``, at most
+``corrections`` times; never back after an overshoot). Then the result is taken: what the
 odometry says the robot did (``estimated``), to compare with a tape measure.
 Aborted: no progress for ``stall_time`` s, or longer than the expected time * ``timeout_factor``
 + ``timeout_extra``. The caller aborts on STOP, joystick, mode changes or stale odometry.
@@ -44,8 +46,11 @@ class GoalParams:
     heading_gain: float = 1.5    # 1/s, keeps the start heading while moving
     hold_gain: float = 1.0       # 1/s, keeps the start position while turning
     hold_max: float = 0.05       # m/s
-    lag: float = 0.25            # s the robot keeps going after a zero command: the approach and the
-                                 # stop look ahead by measured speed * lag (no overshoot)
+    lag: float = 0.1             # s the robot keeps going after a zero command (moves): the approach
+                                 # and the stop look ahead by measured speed * lag (no overshoot)
+    w_lag: float = 0.03          # s, the same for turns (the robot stops turning almost at once)
+    corrections: float = 2       # after settling: still short by more than the tolerance -> go again
+                                 # slowly, at most this many times
     settle: float = 1.0          # s standing still (zero command) before the result is read
     stall_time: float = 4.0      # s without 1 cm / 2 deg of progress -> abort
     timeout_factor: float = 2.5
@@ -154,6 +159,7 @@ class _Active:
     rem_prev: float | None = None
     v_meas: float = 0.0          # how fast the remaining distance shrinks (odometry), low-pass
     cmd0: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    corrections: int = 0         # slow passes after settling
 
 
 class GoalRunner:
@@ -238,6 +244,13 @@ class GoalRunner:
         r = np.array([pose["x"], pose["y"]], float)
         if a.phase == "settle":
             if t - a.t_settle >= self.p.settle:
+                short = self._remaining(a, r, yaw)
+                tol = self.p.pos_tol if a.step.kind == "move" else self.p.yaw_tol
+                if short > tol and a.corrections < int(self.p.corrections) and t < a.deadline:
+                    a.corrections += 1          # still short: once more, slowly
+                    a.phase, a.speed, a.v_meas, a.rem_prev = "run", 0.0, 0.0, None
+                    a.best, a.t_best = math.inf, t
+                    return 0.0, 0.0, 0.0
                 self._finish_step("done", "", pose)
                 if a.index + 1 < len(self.steps):
                     self._begin(a.index + 1, pose, t)
@@ -250,15 +263,13 @@ class GoalRunner:
         s = a.step
         if s.kind == "move":
             d = np.array([s.x, s.y])
-            dist = float(np.linalg.norm(d))
-            u = d / dist
-            e0 = rot2(-a.yaw0) @ (r - a.x0)                 # done so far, start frame
-            remaining = dist - float(e0 @ u)
-            ahead = self._ahead(a, remaining, dt)
+            remaining = self._remaining(a, r, yaw)
+            ahead = self._ahead(a, remaining, dt, self.p.lag)
             tol = self.p.pos_tol
             if ahead <= 0.25 * tol:
                 return self._settle(t)
-            v = self._profile(a, ahead, self.p.v_max, self.p.v_min, self.p.accel, dt)
+            vmax = self.p.v_max if a.corrections == 0 else self.p.v_min
+            v = self._profile(a, ahead, vmax, self.p.v_min, self.p.accel, dt)
             target = a.x0 + rot2(a.yaw0) @ d
             e_body = rot2(-yaw) @ (target - r)              # towards the target, body frame
             n = float(np.linalg.norm(e_body))
@@ -266,12 +277,13 @@ class GoalRunner:
             wz = self._clip_w(self.p.heading_gain * (a.yaw0 - yaw), 0.5 * self.p.w_max)
         else:
             sign = 1.0 if s.angle > 0 else -1.0
-            remaining = sign * (a.yaw0 + s.angle - yaw)
-            ahead = self._ahead(a, remaining, dt)
+            remaining = self._remaining(a, r, yaw)
+            ahead = self._ahead(a, remaining, dt, self.p.w_lag)
             tol = self.p.yaw_tol
             if ahead <= 0.25 * tol:
                 return self._settle(t)
-            w = self._profile(a, ahead, self.p.w_max, self.p.w_min, self.p.w_accel, dt)
+            wmax = self.p.w_max if a.corrections == 0 else self.p.w_min
+            w = self._profile(a, ahead, wmax, self.p.w_min, self.p.w_accel, dt)
             wz = self._clip_w(sign * w, self.p.w_max)
             hold = rot2(-yaw) @ (a.x0 - r) * self.p.hold_gain
             n = float(np.linalg.norm(hold))
@@ -287,14 +299,25 @@ class GoalRunner:
             return 0.0, 0.0, 0.0
         return float(vxy[0]), float(vxy[1]), float(wz)
 
-    def _ahead(self, a: _Active, remaining: float, dt: float) -> float:
+    def _remaining(self, a: _Active, r: np.ndarray, yaw: float) -> float:
+        """m (move, along the direction) or rad (turn) still to go; negative after an overshoot."""
+        s = a.step
+        if s.kind == "move":
+            d = np.array([s.x, s.y])
+            dist = float(np.linalg.norm(d))
+            e0 = rot2(-a.yaw0) @ (r - a.x0)                 # done so far, start frame
+            return dist - float(e0 @ (d / dist))
+        sign = 1.0 if s.angle > 0 else -1.0
+        return sign * (a.yaw0 + s.angle - yaw)
+
+    def _ahead(self, a: _Active, remaining: float, dt: float, lag: float) -> float:
         """Remaining distance once the robot has come to a stop: remaining - speed * lag."""
         if a.rem_prev is not None and dt > 0:
             k = min(1.0, dt / 0.15)
             a.v_meas += k * ((a.rem_prev - remaining) / dt - a.v_meas)
         a.rem_prev = remaining
         a.remaining = remaining
-        return remaining - max(0.0, a.v_meas) * self.p.lag
+        return remaining - max(0.0, a.v_meas) * lag
 
     def _profile(self, a: _Active, remaining: float, vmax: float, vmin: float, acc: float, dt: float) -> float:
         v = min(vmax, math.sqrt(2.0 * acc * max(remaining, 0.0)), a.speed + acc * dt)
@@ -315,7 +338,7 @@ class GoalRunner:
             return
         res = {"step": a.step.to_dict(), "label": a.step.label(), "axis": a.step.axis, "index": a.index,
                "target": round(a.step.target, 4), "result": result, "reason": reason,
-               "duration": round((self._t_last or a.t0) - a.t0, 2)}
+               "duration": round((self._t_last or a.t0) - a.t0, 2), "corrections": a.corrections}
         if pose is not None:
             res.update(self.measure(a, pose))
         self.results.append(res)

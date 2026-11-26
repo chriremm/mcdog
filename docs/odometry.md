@@ -60,7 +60,8 @@ On the real robot with the RL trot: to be measured (below).
 | ↑ / ↓ / ← / → buttons, or a distance + direction | move in the robot frame at the start, keeping the heading |
 | ⟲ / ⟳ 90°, 180°, 360°, or an angle | turn in place (left = counter-clockwise), the position is held |
 | square 1 m, there and back | test patterns: 4 × (1 m, 90° left); 1 m, 180°, 1 m, 180° |
-| speed, turn | cruise speed in m/s, turn rate in °/s (defaults `web.goals.params` v_max / w_max) |
+| speed, turn | sliders: cruise speed in m/s, turn rate in °/s (defaults `web.goals.params` v_max / w_max; at most the policy's trained command range, v7.7: 0.26 m/s, 34°/s) |
+| Free drive | three sliders (forward / left / turn left) and ▶ Drive: walks with that command until Stop, the sliders change it while it drives; same stops as a goal |
 | stand when done | Stand after the last step (otherwise it keeps stepping in place) |
 | ■ Stop goal / green banner ■ Stop | velocity zero at once, the robot keeps walking in place |
 | Reset pose | here = x 0, y 0, heading 0 |
@@ -70,14 +71,30 @@ stance feet. The main screen shows the pose under the 3D view and a green **GO**
 goal runs.
 
 Each step: accelerate, cruise, brake so that it can stop at the target (it looks ahead by the
-measured speed × `lag`), then 1 s standing still (`settle`) and the result goes to the test log.
+measured speed × `lag`, `w_lag` for turns), then 1 s standing still (`settle`). Still short by more
+than the tolerance (2 cm, 2°)? Then it goes again slowly (`v_min` / `w_min`, at most `corrections`
+times, never back after an overshoot). Then the result goes to the test log. (2026-11-26, v7.7: with
+`lag` 0.25 for turns too every 90° turn ended at 77-84° by the IMU: mcdog stops turning almost at
+once, so `w_lag` is 0.03.)
 The goal stops (zero velocity) on: Stop goal, STOP / E-STOP, any mode button or emote, a joystick
 moved on any device, the phone that started it going quiet for 1 s (locked, Wi-Fi gone, tab
 closed), odometry missing or older than 0.5 s, no progress for 4 s, or taking much longer than
 expected. **STOP is still the E-STOP** (torque off): use Stop goal to just halt.
 
-Settings: `web.goals` in `config/robot.yaml` (speeds, tolerances, `lag`, presets), the factors
-in the Calibration section of the tab.
+Settings: `web.goals` in `config/robot.yaml` (speeds, tolerances, `lag`, `w_lag`, `corrections`,
+presets), the factors in the Calibration section of the tab.
+
+### Tracks: everything it walked
+
+Every stretch in Walk (goals, free drive, joystick, gamepad) is recorded as a track in
+`~/act_tests/tracks/` (python/mcdog/web/tracks.py), 20 samples per second:
+`t,time,x,y,yaw_deg,vx,vy,wz_deg,goal` (s since the start, unix time, odometry pose in m / deg with
+the heading unwrapped, the velocity command, the goal step running). The CSV is written while it
+walks, the JSON (same columns plus start time, distance, events) when it has left Walk for 1.5 s.
+The Go tab lists them with CSV / JSON downloads; **play** opens `static/track.html`, which draws the
+path and plays it next to a video file from the phone (the video stays on the phone). Sync: pause
+the video where the robot takes its first step and press *sync here*, or *sync by file time*
+(phones stamp the file at the end of the recording), or type the offset.
 
 ## Testing on the robot
 
@@ -115,7 +132,7 @@ early? Different at another speed (0.1 vs 0.25 m/s)? Some ideas what to change:
 |---|---|
 | every move short / long by the same % | that is the factor (step 7) |
 | error depends on the speed | calibrate at the speed you will use, or slower moves |
-| stops early / overshoots by a few cm or degrees | `web.goals.params.lag` (s) up / down |
+| stops early / overshoots by a few cm or degrees | `web.goals.params.lag` / `w_lag` (s) up / down (the slow correction pass hides a short stop; see `corrections` in the results) |
 | does not start, or "no progress" | `v_min` / `w_min` up: the policy steps in place for small commands |
 | wanders sideways / turns while moving forward | the heading is held by the IMU; check *heading* in the results, `heading_gain` |
 | *stance* in the Go tab is often not a diagonal pair | swing too low: `odometry.contact_band` down (e.g. 0.008) |

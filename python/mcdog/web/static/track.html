@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcdog track player</title>
+<!-- Plays a track (odometry pose + command over time, tracks.py) next to a video of the same walk.
+     Track: ?id=<track id> from the robot, or a .json / .csv file. Video: a local file, never uploaded.
+     Sync: "video time of the track start" (offset); "sync here" sets it from the first move. -->
+<style>
+  :root { --bg: #0c0f13; --panel: #151a21; --line: #2c333d; --text: #e7ecf2; --muted: #8a96a6; --accent: #4fc3a1; --warn: #e0a84f; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 12px 16px 40px; }
+  h1 { font-size: 18px; margin: 4px 0 10px; }
+  .stage { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .stage.with-video { grid-template-columns: 1fr 1fr; } }
+  video, canvas { width: 100%; background: #000; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  canvas { aspect-ratio: 1 / 1; background: var(--bg); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  button, label.file, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  input[type=number] { font: inherit; width: 90px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 8px; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+  label.file input { display: none; }
+  .info { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .info b { color: var(--text); font-weight: 600; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .events { font-size: 13px; color: var(--muted); padding-left: 18px; }
+  .events li.now { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>mcdog track player</h1>
+  <div class="bar">
+    <select id="track-pick"><option value="">track from the robot…</option></select>
+    <label class="file">track file (.json / .csv)<input id="track-file" type="file" accept=".json,.csv"></label>
+    <label class="file">video file<input id="video-file" type="file" accept="video/*"></label>
+    <span class="info" id="track-name">no track</span>
+  </div>
+  <div class="stage" id="stage">
+    <video id="video" controls playsinline hidden></video>
+    <canvas id="view"></canvas>
+  </div>
+  <div class="bar">
+    <button id="play">▶ play</button>
+    <input id="scrub" type="range" min="0" max="1" step="0.01" value="0">
+    <span class="info" id="clock">0.0 s</span>
+  </div>
+  <div class="bar" id="sync-bar" hidden>
+    <span class="hint">track starts at video time</span>
+    <input id="offset" type="number" step="0.1" value="0"> s
+    <button id="sync-here" title="pause the video where the robot starts to walk, then press">sync here (first move)</button>
+    <button id="sync-file" title="from the video file's time stamp: phones save it at the end of the recording">sync by file time</button>
+  </div>
+  <p class="info" id="pose">–</p>
+  <ol class="events" id="events"></ol>
+  <p class="hint">Top view: x forward from the start, y to the left, grid 0.5 m. The pose is what the robot's
+    leg odometry estimated, not ground truth. Video files stay on this device.</p>
+</main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const token = new URLSearchParams(location.search).get("token");
+const withToken = (u) => (token ? `${u}${u.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}` : u);
+let track = null;          // {start_unix, samples: {t, x, y, yaw_deg, vx, vy, wz_deg, goal}, events}
+let tNow = 0, playing = false, lastFrame = 0, videoFile = null;
+
+// ------------------------------------------------------------------ loading
+function fromCsv(text) {
+  const lines = text.trim().split(/\r?\n/), head = lines[0].split(",");
+  const s = Object.fromEntries(head.map((h) => [h, []]));
+  for (const line of lines.slice(1)) {
+    const v = line.split(",");
+    head.forEach((h, i) => s[h].push(h === "goal" ? (v.slice(i).join(",") || "") : parseFloat(v[i])));
+  }
+  const events = [];
+  s.goal.forEach((g, i) => { if (g && g !== s.goal[i - 1]) events.push({ t: s.t[i], text: g }); });
+  return { id: "csv", start_unix: s.time[0] - s.t[0], samples: s, events };
+}
+function setTrack(d, name) {
+  track = d;
+  tNow = 0;
+  $("#scrub").max = duration();
+  $("#track-name").textContent = `${name} · ${duration().toFixed(1)} s` + (d.distance != null ? ` · ${d.distance.toFixed(2)} m` : "") +
+    (d.start ? ` · ${d.start.replace("T", " ").slice(0, 19)}` : "");
+  const ol = $("#events");
+  ol.innerHTML = "";
+  for (const e of d.events || []) {
+    const li = document.createElement("li");
+    li.textContent = `${e.t.toFixed(1)} s  ${e.text}`;
+    li.dataset.t = e.t;
+    li.style.cursor = "pointer";
+    li.onclick = () => seek(e.t);
+    ol.appendChild(li);
+  }
+  render();
+}
+const duration = () => (track ? track.samples.t[track.samples.t.length - 1] : 0);
+async function loadId(id) {
+  const r = await fetch(withToken(`/api/tracks/${encodeURIComponent(id)}.json`));
+  if (!r.ok) return alert(`track ${id}: ${r.status}`);
+  setTrack(await r.json(), id);
+}
+async function loadList() {
+  try {
+    const r = await fetch(withToken("/api/tracks"));
+    if (!r.ok) return;
+    for (const t of (await r.json()).tracks) {
+      const o = document.createElement("option");
+      o.value = t.id;
+      o.textContent = `${(t.start || "").replace("T", " ").slice(0, 19)} · ${t.duration.toFixed(0)} s · ${t.distance.toFixed(2)} m${t.recording ? " (recording)" : ""}`;
+      $("#track-pick").appendChild(o);
+    }
+  } catch (e) { /* opened as a file, not from the robot */ }
+}
+$("#track-pick").onchange = (e) => e.target.value && loadId(e.target.value);
+$("#track-file").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const text = await f.text();
+  try { setTrack(f.name.endsWith(".csv") ? fromCsv(text) : JSON.parse(text), f.name); }
+  catch (err) { alert(`${f.name}: ${err}`); }
+};
+$("#video-file").onchange = (e) => {
+  videoFile = e.target.files[0];
+  if (!videoFile) return;
+  const v = $("#video");
+  v.src = URL.createObjectURL(videoFile);
+  v.hidden = false;
+  $("#stage").classList.add("with-video");
+  $("#sync-bar").hidden = false;
+};
+
+// ------------------------------------------------------------------ time
+const offset = () => parseFloat($("#offset").value) || 0;
+const video = () => ($("#video").hidden ? null : $("#video"));
+function seek(t) {
+  tNow = Math.max(0, Math.min(duration(), t));
+  const v = video();
+  if (v) v.currentTime = Math.max(0, tNow + offset());
+  render();
+}
+$("#scrub").oninput = (e) => seek(parseFloat(e.target.value));
+$("#play").onclick = () => {
+  const v = video();
+  if (v) { v.paused ? v.play() : v.pause(); return; }
+  playing = !playing;
+  if (playing && tNow >= duration()) tNow = 0;
+  lastFrame = performance.now();
+};
+$("#offset").oninput = () => { const v = video(); if (v) tNow = v.currentTime - offset(); render(); };
+$("#sync-here").onclick = () => {
+  const v = video();
+  if (!v || !track) return;
+  const s = track.samples;
+  const i = s.t.findIndex((_, k) => Math.abs(s.vx[k]) + Math.abs(s.vy[k]) + Math.abs(s.wz_deg[k]) / 60 > 0.01);
+  const tMove = i >= 0 ? s.t[i] : 0;
+  $("#offset").value = (v.currentTime - tMove).toFixed(2);
+  tNow = tMove;
+  render();
+};
+$("#sync-file").onclick = () => {
+  const v = video();
+  if (!v || !track || !videoFile || !v.duration) return alert("load a track and a video first");
+  const videoStart = videoFile.lastModified / 1000 - v.duration;   // most phones: modified = end of recording
+  $("#offset").value = (track.start_unix - videoStart).toFixed(2);
+  seek(v.currentTime - offset());
+};
+function frame(now) {
+  const v = video();
+  if (v && track) tNow = v.currentTime - offset();
+  else if (playing && track) {
+    tNow += (now - lastFrame) / 1000;
+    if (tNow >= duration()) { tNow = duration(); playing = false; }
+  }
+  lastFrame = now;
+  $("#play").textContent = (v ? !v.paused : playing) ? "❚❚ pause" : "▶ play";
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ drawing
+function at(t) {   // pose at track time t (linear between samples)
+  const s = track.samples, n = s.t.length;
+  if (t <= s.t[0]) return 0;
+  if (t >= s.t[n - 1]) return n - 1;
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s.t[m] <= t) lo = m; else hi = m; }
+  return lo + (t - s.t[lo]) / (s.t[hi] - s.t[lo] || 1);
+}
+const lerp = (arr, f) => { const i = Math.floor(f), k = f - i; return i + 1 < arr.length ? arr[i] * (1 - k) + arr[i + 1] * k : arr[i]; };
+function render() {
+  const c = $("#view"), w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w) return;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (!track) { g.fillStyle = "#8a96a6"; g.fillText("load a track", 12, 20); return; }
+  const s = track.samples;
+  const xs = s.x.concat([0]), ys = s.y.concat([0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max(1.0, (x1 - x0) * 1.25 + 0.4, ((y1 - y0) * 1.25 + 0.4) * h / w);
+  const k = h / span, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  const P = (x, y) => [w / 2 - (y - ym) * k, h / 2 - (x - xm) * k];
+  g.strokeStyle = "#2c333d"; g.lineWidth = 1;
+  const step = 0.5, half = span * Math.max(1, w / h) / 2 + step;
+  for (let v = Math.floor((xm - half) / step) * step; v <= xm + half; v += step) { const [, sy] = P(v, 0); g.beginPath(); g.moveTo(0, sy); g.lineTo(w, sy); g.stroke(); }
+  for (let v = Math.floor((ym - half) / step) * step; v <= ym + half; v += step) { const [sx] = P(0, v); g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, h); g.stroke(); }
+  const f = at(tNow), iNow = Math.floor(f);
+  // whole path faint, walked part bright
+  const line = (from, to, style, width) => {
+    g.strokeStyle = style; g.lineWidth = width; g.beginPath();
+    for (let i = from; i <= to; i++) { const [sx, sy] = P(s.x[i], s.y[i]); i === from ? g.moveTo(sx, sy) : g.lineTo(sx, sy); }
+    g.stroke();
+  };
+  line(0, s.t.length - 1, "rgba(79,195,161,0.25)", 2);
+  if (iNow > 0) line(0, iNow, "#4fc3a1", 3);
+  const [ox, oy] = P(0, 0);
+  g.fillStyle = "#8a96a6"; g.beginPath(); g.arc(ox, oy, 4, 0, 2 * Math.PI); g.fill(); g.fillText("start", ox + 6, oy - 6);
+  const x = lerp(s.x, f), y = lerp(s.y, f), a = lerp(s.yaw_deg, f) * Math.PI / 180;
+  const [sx, sy] = P(x, y);
+  const m = 18 / k;   // arrow: 18 px long whatever the zoom
+  const pt = (d, b) => P(x + d * m * Math.cos(a + b), y + d * m * Math.sin(a + b));
+  g.fillStyle = "#e7ecf2";
+  g.beginPath(); g.moveTo(...pt(1, 0)); g.lineTo(...pt(0.55, 2.5)); g.lineTo(sx, sy); g.lineTo(...pt(0.55, -2.5)); g.closePath(); g.fill();
+  g.fillStyle = "#8a96a6"; g.fillText("grid 0.5 m", 6, h - 6);
+  // text
+  const i = Math.min(iNow, s.t.length - 1);
+  $("#clock").textContent = `${tNow.toFixed(1)} / ${duration().toFixed(1)} s`;
+  $("#scrub").value = tNow;
+  const wall = new Date((track.start_unix + tNow) * 1000).toLocaleTimeString();
+  $("#pose").innerHTML = `<b>${wall}</b> · x <b>${x.toFixed(2)}</b> m · y <b>${y.toFixed(2)}</b> m · heading <b>${(a * 180 / Math.PI).toFixed(0)}°</b>` +
+    ` · command ${s.vx[i].toFixed(2)} / ${s.vy[i].toFixed(2)} m/s, ${s.wz_deg[i].toFixed(0)}°/s` + (s.goal[i] ? ` · <b>${s.goal[i]}</b>` : "");
+  let cur = null;
+  for (const li of $("#events").children) { li.classList.remove("now"); if (parseFloat(li.dataset.t) <= tNow) cur = li; }
+  if (cur) cur.classList.add("now");
+}
+window.addEventListener("resize", render);
+loadList();
+const id = new URLSearchParams(location.search).get("id");
+if (id) loadId(id);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

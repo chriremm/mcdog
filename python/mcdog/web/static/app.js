@@ -140,6 +140,7 @@ function connect() {
     else if (m.t === "reply" && m.kind === "estop") estopReply(m);
     // a server from before "kind" answers a STOP with a plain reply: count it while a STOP is pending
     else if (m.t === "reply" && m.kind === undefined && estopPending) estopReply({ ...m, on: true });
+    else if (m.t === "reply" && m.kind === "drive") driveReply(m);
     else if (m.t === "reply") toast(m.msg);
   };
 }

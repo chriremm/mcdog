@@ -167,3 +167,49 @@ def test_goal_refused_when_not_standing_or_bad(tmp_path):
             backend.close()
 
     asyncio.run(main())
+
+
+def test_free_drive_and_track(tmp_path):
+    async def main():
+        client, backend, bench = await started(tmp_path)
+        try:
+            await client.post("/api/odometry/reset")
+            ws = await client.ws_connect("/ws")
+            # a keep-alive without start does not start it
+            await ws.send_json({"t": "drive", "vx": 0.2, "vy": 0, "wz": 0})
+            m = await reply(ws, "drive")
+            assert not m["ok"] and backend.status()["mode"] == "stand"
+            await ws.send_json({"t": "drive", "vx": 0.5, "vy": 0, "wz": 90, "start": True})
+            m = await reply(ws, "drive")
+            assert m["ok"], m
+            st = (await (await client.get("/api/goals")).json())
+            cx, cy, cw = st["goal"]["free"]["cmd"]
+            assert cx == pytest.approx(st["ranges"]["lin_vel_x"][1]) and cw <= st["ranges"]["ang_vel_z"][1] + 1e-9
+
+            async def keep(seconds):
+                for _ in range(int(seconds / 0.1)):
+                    await ws.send_json({"t": "drive", "vx": 0.2, "vy": 0, "wz": 0})
+                    await asyncio.sleep(0.1)
+            await keep(2.0)
+            odo = backend.odometry()
+            assert odo["x"] > 0.2
+            tracks = (await (await client.get("/api/tracks")).json())["tracks"]
+            assert tracks and tracks[0]["recording"]
+            tid = tracks[0]["id"]
+            # quiet phone -> stops by itself
+            await asyncio.sleep(1.5)
+            assert (await (await client.get("/api/goals")).json())["goal"]["free"] is None
+            await client.post("/api/mode/stand")
+            await asyncio.sleep(2.5)                     # the track ends after it left Walk
+            tracks = (await (await client.get("/api/tracks")).json())["tracks"]
+            assert tracks[0]["id"] == tid and not tracks[0]["recording"]
+            d = await (await client.get(f"/api/tracks/{tid}.json")).json()
+            assert d["samples"]["x"][-1] > 0.2 and any(e["text"] == "free drive" for e in d["events"])
+            assert len(d["samples"]["t"]) > 20
+            csv_text = await (await client.get(f"/api/tracks/{tid}.csv")).text()
+            assert csv_text.startswith("t,time,x,y,yaw_deg,vx,vy,wz_deg,goal")
+            assert (await client.get("/api/tracks/../../etc.json")).status == 404
+            await ws.close()
+        finally:
+            await client.close()
+    asyncio.run(main())

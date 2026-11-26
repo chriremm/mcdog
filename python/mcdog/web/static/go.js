@@ -14,7 +14,79 @@ function goSend(steps, label) {
   send({ t: "goal", steps, label, speed: Number.isFinite(speed) ? speed : undefined,
          turn_speed: Number.isFinite(turn) ? turn : undefined, stand_after: $("#goal-stand-after").checked });
 }
-const goStop = () => send({ t: "goal_stop" });
+function goStop() { driving = false; send({ t: "goal_stop" }); }
+
+// speed sliders: the policy clips anything above its trained command range (v7.7: 0.26 m/s, 0.6 rad/s)
+function showGoalSpeeds() {
+  $("#goal-speed-val").textContent = `${parseFloat($("#goal-speed").value).toFixed(2)} m/s`;
+  $("#goal-turn-speed-val").textContent = `${$("#goal-turn-speed").value} °/s`;
+}
+$("#goal-speed").addEventListener("input", showGoalSpeeds);
+$("#goal-turn-speed").addEventListener("input", showGoalSpeeds);
+
+// ------------------------------------------------------------------ free drive
+var driving = false;      // var: goStop above uses it
+function driveCmd() {
+  return { vx: parseFloat($("#drive-vx").value), vy: parseFloat($("#drive-vy").value), wz: parseFloat($("#drive-wz").value) };
+}
+function showDrive() {
+  const c = driveCmd();
+  $("#drive-vx-val").textContent = `${c.vx.toFixed(2)} m/s`;
+  $("#drive-vy-val").textContent = `${c.vy.toFixed(2)} m/s`;
+  $("#drive-wz-val").textContent = `${c.wz.toFixed(0)} °/s`;
+}
+function driveSend() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { driving = false; return toast("no connection to the robot"); }
+  send({ t: "drive", ...driveCmd(), start: !driveSend.started });
+  driveSend.started = true;
+}
+// only the Drive button starts it: when it was stopped elsewhere (STOP, mode, stick), the sends that keep
+// it alive get "not driving" back and this phone stops sending
+function driveReply(m) {
+  if (!m.ok) { driving = false; driveSend.started = false; }
+  if (m.msg && m.msg !== "not driving") toast(m.msg, m.ok ? 2000 : 4000);
+}
+for (const id of ["#drive-vx", "#drive-vy", "#drive-wz"])
+  $(id).addEventListener("input", () => { showDrive(); if (driving) driveSend(); });
+$("#drive-go").onclick = () => { driving = true; driveSend.started = false; driveSend(); };
+$("#drive-stop").onclick = () => { driving = false; goStop(); };
+$("#drive-zero").onclick = () => {
+  for (const id of ["#drive-vx", "#drive-vy", "#drive-wz"]) $(id).value = 0;
+  showDrive();
+  if (driving) driveSend();
+};
+setInterval(() => { if (driving) driveSend(); }, 200);   // keeps it alive (stops when this phone goes quiet)
+
+// the sliders' ends = the policy's trained command ranges
+function setRanges(r) {
+  if (!r) return;
+  const set = (id, lo, hi) => { $(id).min = lo; $(id).max = hi; };
+  set("#drive-vx", r.lin_vel_x[0], r.lin_vel_x[1]);
+  set("#drive-vy", r.lin_vel_y[0], r.lin_vel_y[1]);
+  const w = Math.floor(Math.min(-r.ang_vel_z[0], r.ang_vel_z[1]) * R2D);
+  set("#drive-wz", -w, w);
+  $("#goal-speed").max = r.lin_vel_x[1];
+  $("#goal-turn-speed").max = w;
+  showDrive(); showGoalSpeeds();
+}
+
+function showTracks(list) {
+  const ol = $("#track-list");
+  const sig = JSON.stringify((list || []).map((t) => [t.id, t.recording, Math.round(t.duration)]));
+  if (ol.dataset.sig === sig) return;
+  ol.dataset.sig = sig;
+  ol.innerHTML = "";
+  for (const t of list || []) {
+    const li = document.createElement("li");
+    const when = (t.start || "").slice(11, 19);
+    li.innerHTML = `<b>${esc(when)}</b> · ${t.duration.toFixed(0)} s · ${t.distance.toFixed(2)} m` +
+      (t.goals ? ` · ${t.goals} event${t.goals > 1 ? "s" : ""}` : "") + (t.recording ? ` · <span class="bad">recording</span>` : "") +
+      ` <a href="/api/tracks/${t.id}.csv">CSV</a><a href="/api/tracks/${t.id}.json?download=1">JSON</a>` +
+      `<a href="/static/track.html?id=${t.id}" target="_blank">play</a>`;
+    ol.appendChild(li);
+  }
+  if (!ol.children.length) ol.innerHTML = `<li class="desc">nothing walked yet</li>`;
+}
 
 // ------------------------------------------------------------------ live (status at 5 Hz)
 function goStatus(s) {
@@ -26,12 +98,15 @@ function goStatus(s) {
     $("#odom-line").textContent = `x ${f2(o.x)} m · y ${f2(o.y)} m · ${(o.yaw * R2D).toFixed(0)}°` +
       (o.age > 0.5 ? " · odometry STALE" : "");
   } else $("#odom-line").textContent = "";
-  const running = g && (g.state === "running" || g.starting);
+  if (g && !g.free && !g.starting && driving && goStatus.wasFree) { driving = false; toast("free drive stopped", 3000); }
+  if (g) goStatus.wasFree = !!g.free;
+  const running = g && (g.state === "running" || g.starting || g.free);
   $("#goal-banner").hidden = !running;
   $("#goal-run").hidden = !running;
   if (running) {
-    let text = g.starting ? "starting (Walk)…" : `${g.step || g.label}`;
-    if (!g.starting && g.steps > 1) text += ` · step ${g.index + 1}/${g.steps}`;
+    let text = g.starting ? "starting (Walk)…" : g.free ? `free drive ${g.free.cmd[0].toFixed(2)} / ${g.free.cmd[1].toFixed(2)} m/s, ` +
+      `${(g.free.cmd[2] * R2D).toFixed(0)}°/s` : `${g.step || g.label}`;
+    if (!g.starting && !g.free && g.steps > 1) text += ` · step ${g.index + 1}/${g.steps}`;
     if (g.phase === "settle") text += " · settling";
     else if (typeof g.remaining === "number") text += ` · ${g.kind === "turn" ? g.remaining.toFixed(0) + "°" : g.remaining.toFixed(2) + " m"} to go`;
     $("#goal-banner-text").textContent = `GO: ${text}`;
@@ -111,9 +186,12 @@ function showGo(s, fill) {
   if (first) {
     $("#goal-speed").value = s.defaults.speed;
     $("#goal-turn-speed").value = Math.round(s.defaults.turn_speed);
+    showGoalSpeeds();
     $("#goal-stand-after").checked = s.stand_after;
     buildGoButtons(s.presets);
+    setRanges(s.ranges);
   }
+  showTracks(s.tracks);
   showOdomText(s.odometry);
   drawOdom(s.odometry);
   // calibration
@@ -139,6 +217,7 @@ function showGo(s, fill) {
     if (!turn && typeof h.cross === "number") extra += ` · sideways ${(h.cross * 100).toFixed(0)} cm · heading ${f2(h.dyaw_deg)}°`;
     if (!turn && typeof h.cmd_estimated === "number") extra += ` · cmd ${h.cmd_estimated.toFixed(2)} m`;
     if (turn && typeof h.drift === "number") extra += ` · drift ${(h.drift * 100).toFixed(0)} cm`;
+    if (h.corrections) extra += ` · ${h.corrections}× slow correction`;
     const res = h.result === "done" ? "" : ` <span class="bad">${esc(h.result)}${h.reason ? ": " + esc(h.reason) : ""}</span>`;
     const used = (h.calibration || {})[h.axis];
     let fac = "";

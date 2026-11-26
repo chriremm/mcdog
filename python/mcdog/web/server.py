@@ -14,7 +14,9 @@ WebSocket /ws (JSON, client -> server):
     {"t": "power_off"}                                                 torque off, shut the computer down
     {"t": "goal", "steps": [{"move": [x, y]} | {"turn": deg}, ...], "speed": m/s, "turn_speed": deg/s,
      "stand_after": bool}                                              closed-loop moves on the odometry (goals.py)
-    {"t": "goal_stop"}
+    {"t": "goal_stop"}                                                 (also stops the free drive)
+    {"t": "drive", "vx": m/s, "vy": m/s, "wz": deg/s, "start": bool}   free drive from the Go tab's sliders,
+                                                                       sent again at ~5 Hz while it drives
 server -> client:
     {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", "estop": bool, ...}
                                                                                           (status_rate)
@@ -35,6 +37,7 @@ Test settings (Tests tab, see testing.py): GET /api/tests, POST /api/tests/polic
 Go tab (goals.py): GET /api/goals, POST /api/goals/start {"steps", ...}, /api/goals/stop,
       /api/goals/measure {"id", "measured"}, /api/odometry/reset, /api/odometry/calibration
       {"forward", "lateral", "yaw"}. Status carries "odometry" and "goal".
+Tracks (tracks.py): GET /api/tracks, /api/tracks/{id}.json, /api/tracks/{id}.csv; player static/track.html.
 E-STOP: latched at the servo driver (servo_bridge/estop), works from every device like stop;
 only an explicit release (estop off) lets the robot stand again.
 """
@@ -415,6 +418,23 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         ok, msg = await goals.start(await body(request))
         return answer(ok, msg, state=goals.state())
 
+    async def api_tracks(_):
+        return web.json_response({"tracks": goals.tracks.list(100)})
+
+    async def api_track(request):
+        tid, ext = request.match_info["id"], request.match_info["ext"]
+        if ext == "csv":
+            path = goals.tracks.csv_path(tid)
+            if path is None:
+                raise web.HTTPNotFound(text=f"no track {tid}")
+            return web.FileResponse(path, headers={"Content-Type": "text/csv",
+                                                   "Content-Disposition": f'attachment; filename="mcdog-{tid}.csv"'})
+        d = goals.tracks.get(tid)
+        if d is None:
+            raise web.HTTPNotFound(text=f"no track {tid}")
+        headers = {"Content-Disposition": f'attachment; filename="mcdog-{tid}.json"'} if "download" in request.query else None
+        return web.json_response(d, headers=headers)
+
     async def api_goals_stop(_):
         ok = goals.cancel("stopped")
         return answer(True, "goal stopped" if ok else "no goal running", state=goals.state())
@@ -479,6 +499,10 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                 elif kind == "goal":
                     ok, text = await goals.start(msg, owner=ws)
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text, "kind": "goal"})
+                elif kind == "drive":
+                    ok, text = await goals.drive(msg, owner=ws)
+                    if not ok or text:   # changes while it drives are silent
+                        await ws.send_json({"t": "reply", "ok": ok, "msg": text, "kind": "drive"})
                 elif kind == "goal_stop":
                     ok = goals.cancel("stopped")
                     await ws.send_json({"t": "reply", "ok": True, "msg": "goal stopped" if ok else "no goal running",
@@ -500,7 +524,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                         await ws.send_json({"t": "reply", "ok": ok, "msg": text})
         finally:
             rc.clients.discard(ws)
-            if goals.owner is ws:
+            if goals.owner is ws or (goals.free is not None and goals.free["owner"] is ws):
                 goals.cancel("the device that started it disconnected")
             if rc.driver is ws:   # the driving phone left: stop moving at once
                 rc.driver = None
@@ -514,6 +538,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
 
     async def stop_tasks(app_):
         goals.cancel("web app stopped")
+        goals.tracks.close()
         for t in app_[TASKS_KEY]:
             t.cancel()
         backend.set_velocity(0.0, 0.0, 0.0)
@@ -539,6 +564,8 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_post("/api/tests/record", api_tests_record)
     app.router.add_post("/api/tests/note", api_tests_note)
     app.router.add_get("/api/goals", api_goals)
+    app.router.add_get("/api/tracks", api_tracks)
+    app.router.add_get(r"/api/tracks/{id}.{ext:json|csv}", api_track)
     app.router.add_post("/api/goals/start", api_goals_start)
     app.router.add_post("/api/goals/stop", api_goals_stop)
     app.router.add_post("/api/goals/measure", api_goals_measure)

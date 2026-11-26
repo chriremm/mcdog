@@ -92,8 +92,22 @@
       <p class="hint">From <b>Stand</b> (it switches to Walk by itself). Stops on Stop goal, STOP, any stick or mode
         change, and when this phone goes quiet. Keep the STOP at hand and the floor clear.</p>
       <div class="gain-grid">
-        <label>speed <input id="goal-speed" type="number" min="0.03" max="0.4" step="0.01" value="0.15"> <span class="unit">m/s</span></label>
-        <label>turn <input id="goal-turn-speed" type="number" min="6" max="57" step="1" value="34"> <span class="unit">°/s</span></label>
+        <label>speed <input id="goal-speed" type="range" min="0.03" max="0.26" step="0.01" value="0.15"> <span class="unit" id="goal-speed-val">0.15 m/s</span></label>
+        <label>turn <input id="goal-turn-speed" type="range" min="6" max="34" step="1" value="34"> <span class="unit" id="goal-turn-speed-val">34 °/s</span></label>
+      </div>
+
+      <h3>Free drive</h3>
+      <p class="hint">Set the sliders, then <b>Drive</b>: it walks with that command until Stop (the sliders
+        change it while it drives). Same stops as a goal. Limits: the policy's trained ranges.</p>
+      <div class="gain-grid">
+        <label>forward <input id="drive-vx" type="range" min="-0.2" max="0.26" step="0.01" value="0"> <span class="unit" id="drive-vx-val">0.00 m/s</span></label>
+        <label>left <input id="drive-vy" type="range" min="-0.2" max="0.2" step="0.01" value="0"> <span class="unit" id="drive-vy-val">0.00 m/s</span></label>
+        <label>turn left <input id="drive-wz" type="range" min="-34" max="34" step="1" value="0"> <span class="unit" id="drive-wz-val">0 °/s</span></label>
+      </div>
+      <div class="row wrap">
+        <button id="drive-go">▶ Drive</button>
+        <button id="drive-stop" class="small">■ Stop</button>
+        <button id="drive-zero" class="small">sliders to 0</button>
       </div>
 
       <h3>Move</h3>
@@ -118,6 +132,12 @@
         <button class="small" id="goal-square">square 1 m (4 × 1 m + 90° left)</button>
         <button class="small" id="goal-back">there and back (1 m, 180°, 1 m, 180°)</button>
       </div>
+
+      <h3>Tracks: everything it walked</h3>
+      <p class="hint">Every walk (goals, free drive, joystick, gamepad) is recorded with the time: pose from the
+        odometry and the command, 20 per second. Download as CSV / JSON, or play it next to a video.</p>
+      <ol id="track-list" class="track-list"></ol>
+      <div class="row wrap"><a class="button small" href="/static/track.html" target="_blank">open the track player</a></div>
 
       <h3>Results: what was measured?</h3>
       <p class="hint">After a step, measure what the robot really did (tape measure from the start mark, angle with a

@@ -110,6 +110,7 @@ canvas.preview { width: 100%; aspect-ratio: 4/3; background: #0c0f13; border: 1p
 .gain-grid { display: grid; gap: 6px; margin: 8px 0; }
 .gain-grid label { display: grid; grid-template-columns: 70px 1fr 80px; align-items: center; gap: 8px; font-size: 14px; }
 .gain-grid .unit { color: var(--muted); font-size: 12px; }
+.gain-grid input[type="range"] { accent-color: var(--accent); }
 .panel input[type=number], .panel textarea, .panel input:not([type]) { font: inherit; color: var(--text); background: var(--bg);
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
 .panel textarea { width: 100%; resize: vertical; margin-bottom: 6px; }
@@ -146,3 +147,8 @@ label.inline input[type=number] { width: 80px; }
 #goal-history .bad { color: var(--warn); }
 #goal-history .meas { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
 #goal-history .meas input { width: 80px; }
+.track-list { padding-left: 18px; margin: 6px 0; font-size: 13px; }
+.track-list li { margin: 4px 0; }
+.track-list a { color: var(--accent); margin-left: 6px; }
+a.button { display: inline-block; text-decoration: none; color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px; }
