@@ -148,10 +148,12 @@ servo tools and ROS 2 all read these, so the robot is described once.
 - [x] Servo toolchain (IDs, calibration, tests, sysid) with virtual servos
 - [x] Isaac Lab flat / rough velocity tasks + ONNX export
 - [x] ROS 2 driver, policy runner, gamepad teleop
-- [ ] Real masses in the CAD / `model/import.yaml`
-- [ ] Servo directions (`sign`) confirmed on the built robot and written back to `config/robot.yaml`
-- [ ] First hardware build, calibration jig, measured actuator model
+- [x] Real masses in the CAD / `model/import.yaml` (all parts weighed)
+- [x] Servo directions (`sign`) confirmed on the built robot and written back to `config/robot.yaml`
+- [x] First hardware build (2026-11-01) and measured actuator model ([`sysid/`](sysid/))
 - [x] First sim-to-real walking policy (videos in [docs/media](docs/media/README.md))
+- [x] Phone web remote with emotes and pose editor, PS5 controller
+- [ ] Printed calibration jig (`model/cad/jigs/`)
 - [ ] ros2_control hardware interface (C++) as an alternative to the Python bridge
 - [ ] Assembly guide with photos
 
