@@ -59,7 +59,8 @@ touch sticks, so deadman, lease and STOP work the same.
 | Create | Stop goal (Go tab); moving a stick stops a goal too |
 | D-pad ↑ / ↓ | speed slider +/- 10 % |
 
-A 🎮 in the header shows that it is connected (hover: its name), a message pops up when it
+A 🎮 in the header shows that it is connected. Tap it for this list: pressed buttons light up, and
+while it is open the robot ignores the controller (only E-STOP works). A message pops up when it
 connects or disconnects. The controller drives only while the page is visible; when it
 disconnects the sticks are zero at once. Touching a stick on screen overrides it.
 

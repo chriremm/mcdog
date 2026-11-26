@@ -66,7 +66,16 @@ h2 { margin: 4px 0 10px; font-size: 18px; }
   .stick { width: min(42vw, 200px); }
 }
 
-#pad { font-size: 16px; }
+#pad { font-size: 16px; cursor: pointer; padding: 4px; margin: -4px; }
+#pad-help { position: fixed; top: 50px; right: 14px; z-index: 30; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; max-width: calc(100vw - 28px); max-height: calc(100% - 64px); overflow-y: auto;
+  box-shadow: 0 6px 24px #0008; font-size: 14px; }
+#pad-help .hint { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 340px; }
+#pad-help table { border-collapse: collapse; margin: 8px 0; }
+#pad-help td { padding: 4px 8px; border-bottom: 1px solid var(--line); }
+#pad-help td:first-child { font-weight: 600; white-space: nowrap; }
+#pad-help tr.danger td:last-child { color: var(--stop); font-weight: 600; }
+#pad-help tr.on td, #pad-help tr.danger.on td:last-child { background: var(--accent); color: #062018; }
 .panel h3 { font-size: 15px; margin: 16px 0 6px; }
 canvas.preview { width: 100%; aspect-ratio: 4/3; background: #0c0f13; border: 1px solid var(--line); border-radius: 10px;
   display: block; touch-action: none; }

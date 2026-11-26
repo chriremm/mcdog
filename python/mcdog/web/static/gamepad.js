@@ -12,6 +12,9 @@
 //   Create          Stop goal (Go tab); moving a stick stops it as well
 //   D-pad ↑ / ↓     speed slider +/- 10 %
 //
+// Tap the 🎮 in the header: this list, the buttons light up while pressed (to try them out). While
+// it is open the robot ignores the controller (sticks zero, buttons inert), only E-STOP still works.
+//
 // Safety: the controller only drives while the page is visible; when it disconnects (Bluetooth
 // gone, battery empty) the sticks read zero at once and the robot stops (deadman 0.3 s).
 "use strict";
@@ -22,6 +25,44 @@ const PAD_ACTIONS = {
   8: "goal_stop", 12: "faster", 13: "slower",
 };
 const PAD_L1 = 4, PAD_R1 = 5;
+
+// the help list behind the 🎮: [buttons (or "L" / "R" stick), name, what it does, danger]
+const PAD_HELP = [
+  ["L", "left stick", "move"],
+  ["R", "right stick", "turn"],
+  [[0], "✕ Cross", "Stand (gets up when lying tilted)"],
+  [[1], "○ Circle", "Walk"],
+  [[2], "□ Square", "Sit"],
+  [[3], "△ Triangle", "E-STOP (torque off)", true],
+  [[9], "Options", "E-STOP", true],
+  [[4, 5], "L1 + R1", "E-STOP", true],
+  [[8], "Create", "Stop goal (Go tab)"],
+  [[12], "D-pad ↑", "speed +10 %"],
+  [[13], "D-pad ↓", "speed −10 %"],
+];
+let padHelp = null;
+
+function padHelpToggle() {
+  if (padHelp) { padHelp.remove(); padHelp = null; return; }
+  padHelp = document.createElement("div");
+  padHelp.id = "pad-help";
+  padHelp.innerHTML = `<b>Controller</b> <span class="hint">try the buttons: the robot ignores them while this is open, only E-STOP works</span><table>` +
+    PAD_HELP.map(([k, name, what, danger], i) =>
+      `<tr data-i="${i}" class="${danger ? "danger" : ""}"><td>${name}</td><td>${what}</td></tr>`).join("") +
+    `</table><button class="small">close</button>`;
+  padHelp.querySelector("button").onclick = padHelpToggle;
+  document.body.appendChild(padHelp);
+}
+
+function padHelpShow(pressed, ax) {
+  if (!padHelp) return;
+  PAD_HELP.forEach(([k], i) => {
+    const on = k === "L" ? Math.hypot(ax[0] || 0, ax[1] || 0) > PAD_DEAD
+      : k === "R" ? Math.hypot(ax[2] || 0, ax[3] || 0) > PAD_DEAD
+      : k.every((b) => pressed[b]);
+    padHelp.querySelector(`tr[data-i="${i}"]`).classList.toggle("on", on);
+  });
+}
 
 let padPrev = [];
 let padIndex = null;
@@ -81,15 +122,21 @@ function readPad() {
   if (visible) {
     const both = pressed[PAD_L1] && pressed[PAD_R1];
     if (both && !(padPrev[PAD_L1] && padPrev[PAD_R1])) padAction(pad, "estop");
-    pressed.forEach((p, i) => { if (p && !padPrev[i] && PAD_ACTIONS[i]) padAction(pad, PAD_ACTIONS[i]); });
+    pressed.forEach((p, i) => {
+      const a = PAD_ACTIONS[i];
+      if (p && !padPrev[i] && a && (!padHelp || a === "estop")) padAction(pad, a);
+    });
   }
   padPrev = pressed;
-  if (!visible) return { mx: 0, my: 0, tx: 0 };
+  padHelpShow(pressed, pad.axes);
+  if (!visible || padHelp) return { mx: 0, my: 0, tx: 0 };
   const ax = pad.axes;
   const [mx, my] = padDead(ax[0] || 0, ax[1] || 0);
   const [tx] = padDead(ax[2] || 0, 0);
   return { mx, my, tx };
 }
+
+$("#pad").addEventListener("click", padHelpToggle);
 
 if ("ongamepadconnected" in window || navigator.getGamepads) {
   window.addEventListener("gamepadconnected", (e) => {
