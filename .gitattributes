@@ -10,6 +10,8 @@
 *.SLDASM binary
 *.SLDDRW binary
 *.png  binary
+*.jpg  binary
+*.mp4  binary
 *.onnx binary
 
 # Generated files - collapsed in GitHub diffs
