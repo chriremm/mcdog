@@ -346,3 +346,19 @@ for name, env_cfg, ppo_cfg in (
             "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:{ppo_cfg}",
         },
     )
+
+# round v33 (2026-11-26): v7.7 (v30_smooth) + training fixes (ground-referenced heights, contact-point slip,
+# PD on the servo's measured state); gait_v33_env_cfg.py
+for name, env_cfg in (
+    ("Mcdog-Velocity-Flat-Gait-PwmV33Fix-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33FixEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV33Fix-Play-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33FixEnvCfg_PLAY"),
+):
+    gym.register(
+        id=name,
+        entry_point=_ENTRY,
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.{env_cfg}",
+            "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:McdogGaitMirrorPPORunnerCfg",
+        },
+    )

@@ -13,6 +13,8 @@ from isaaclab.actuators import DCMotor, DCMotorCfg
 from isaaclab.utils import DelayBuffer, configclass
 from isaaclab.utils.types import ArticulationActions
 
+from .servo_sensing import ServoStateSensor
+
 
 class DelayedDCMotor(DCMotor):
     """``DCMotor`` whose position/velocity/effort targets are delayed by a random number of
@@ -105,11 +107,21 @@ class PwmDCMotor(DelayedDCMotor):
         self._backlash = torch.zeros(n, self.num_joints, device=self._device)
         self._slack = torch.zeros(n, self.num_joints, device=self._device)
         self._joint_strength = torch.ones(n, self.num_joints, device=self._device)
+        # v33: the PD sees the joint as the servo bridge does (servo_sensing.py); None = true q / qd (<= v32)
+        self._sense = None
+        if cfg.servo_vel_window > 0.0:
+            self._sense = ServoStateSensor(
+                n, self.num_joints, cfg.dt, cfg.servo_vel_window, quant=cfg.servo_vel_quant,
+                delay_range=cfg.servo_vel_delay_range, filter_tau=cfg.servo_vel_filter,
+                pos_delay=cfg.servo_pos_delay, device=self._device)
+        self._qd_true = torch.zeros(n, self.num_joints, device=self._device)
 
     def reset(self, env_ids: Sequence[int]):
         super().reset(env_ids)
         num_envs = self._num_envs if env_ids is None or env_ids == slice(None) else len(env_ids)
         ids = slice(None) if env_ids is None else env_ids
+        if self._sense is not None:
+            self._sense.reset(ids)
         lo, hi = self.cfg.motor_damping_range
         self._md_scale[ids] = lo + (hi - lo) * torch.rand(num_envs, 1, device=self._device)
         lo, hi = self.cfg.coulomb_range
@@ -124,11 +136,23 @@ class PwmDCMotor(DelayedDCMotor):
         lo, hi = self.cfg.joint_strength_range
         self._joint_strength[ids] = lo + (hi - lo) * torch.rand(num_envs, self.num_joints, device=self._device)
 
+    def compute(self, control_action: ArticulationActions, joint_pos: torch.Tensor,
+                joint_vel: torch.Tensor) -> ArticulationActions:
+        """With the servo state model (v33) the PD and the back-EMF compensation get the bridge's view of
+        the joint (previous cycle's position, Present_Velocity: windowed, quantised, delayed, filtered);
+        the motor physics in ``_clip_effort`` keep the true joint velocity (``_qd_true``)."""
+        self._qd_true = joint_vel
+        if self._sense is None:
+            return super().compute(control_action, joint_pos, joint_vel)
+        q_ctrl, v_ctrl = self._sense.update(joint_pos)
+        return super().compute(control_action, q_ctrl, v_ctrl)   # DCMotor stores v_ctrl as _joint_vel
+
     def _clip_effort(self, effort: torch.Tensor) -> torch.Tensor:
         c, dt = self.cfg, self.cfg.dt
         stall = self._saturation_effort
-        qd = self._joint_vel
-        duty = torch.clip(effort / stall + c.backemf * qd / c.v_max, -c.max_duty, c.max_duty)
+        v_ctrl = self._joint_vel                       # what the controller uses (= true qd without _sense)
+        qd = self._qd_true if self._sense is not None else self._joint_vel
+        duty = torch.clip(effort / stall + c.backemf * v_ctrl / c.v_max, -c.max_duty, c.max_duty)
         # supply voltage: sag under load (low-passed) + slow noise, from the previous step's load
         self._load += (duty.abs().mean(dim=1, keepdim=True) - self._load) * min(1.0, dt / c.supply_sag_tau)
         if c.supply_noise_std > 0.0:
@@ -217,6 +241,22 @@ class PwmDCMotorCfg(DelayedDCMotorCfg):
 
     backlash_range: tuple[float, float] = (0.0, 0.0)
     """rad, total gear backlash per joint, drawn per joint and episode (0: none)."""
+
+    servo_vel_window: float = 0.0
+    """s, v33: window of the servo's own velocity estimate seen by the PD (servo_sensing.py). 0 = the PD
+    uses the true joint position and velocity (all rounds up to v32)."""
+
+    servo_vel_quant: float = 0.0
+    """rad/s, resolution of Present_Velocity (0.077 on the STS3215)."""
+
+    servo_vel_delay_range: tuple[float, float] = (0.0, 0.0)
+    """s, extra delay of the velocity reading (bus / read timing), drawn per episode."""
+
+    servo_vel_filter: float = 0.0
+    """s, the bridge's low-pass on the velocity (control.pwm.velocity_filter)."""
+
+    servo_pos_delay: int = 0
+    """physics steps: the duty is computed from the state of the previous control cycle."""
 
     joint_strength_range: tuple[float, float] = (1.0, 1.0)
     """Per-joint scale of the stall torque on top of ``strength``, drawn per joint and episode
