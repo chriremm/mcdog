@@ -352,6 +352,9 @@ for name, env_cfg, ppo_cfg in (
 for name, env_cfg in (
     ("Mcdog-Velocity-Flat-Gait-PwmV33Fix-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33FixEnvCfg"),
     ("Mcdog-Velocity-Flat-Gait-PwmV33Fix-Play-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33FixEnvCfg_PLAY"),
+    # the same fixes on v31_airvar = v7.8_1118_airvar (newest policy on the robot)
+    ("Mcdog-Velocity-Flat-Gait-PwmV33AirVarFix-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33AirVarFixEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV33AirVarFix-Play-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33AirVarFixEnvCfg_PLAY"),
 ):
     gym.register(
         id=name,

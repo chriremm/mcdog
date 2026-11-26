@@ -16,7 +16,8 @@ fixes of the training itself, no reward weight changed.
    10 ms low-pass) for both kd and the back-EMF compensation; the simulated PD used the true velocity
    (assets/servo_sensing.py, PwmDCMotorCfg.servo_*).
 
-Train as a fine-tune of v7.7 (same observations and actions, the checkpoint loads):
+Two bases: V33Fix on v30_smooth (v7.7), V33AirVarFix on v31_airvar (v7.8_1118_airvar, the newest).
+Train as a fine-tune (same observations and actions, the checkpoint loads), e.g. from v7.7:
     python sim/isaaclab/scripts/train.py --task Mcdog-Velocity-Flat-Gait-PwmV33Fix-v0 --headless \\
         --resume --load_run <v7.7 run dir> --checkpoint <v7.7 model_*.pt>
 gait_test numbers on the uneven floor need the same ground reference (rewards.foot_ground_z) to be
@@ -30,7 +31,7 @@ from isaaclab.utils import configclass
 from mcdog_lab.paths import robot_config
 
 from . import rewards as mcdog_rewards
-from .gait_env_cfg import McdogFlatGaitPwmV30SmoothEnvCfg, _play_v30
+from .gait_env_cfg import McdogFlatGaitPwmV30SmoothEnvCfg, McdogFlatGaitPwmV31AirVarEnvCfg, _play_v30
 
 FOOT_RADIUS = 0.01          # m, foot collision sphere (fast_env_cfg.FOOT_RADIUS)
 GROUND = "height_scanner"   # scene sensor name
@@ -97,6 +98,16 @@ def _servo_state_pd(cfg):
     act.servo_pos_delay = SERVO_POS_DELAY
 
 
+def _v33_fixes(cfg):
+    if cfg.GROUND_FIX:
+        _foot_ground_scanner(cfg)
+        _ground_referenced_rewards(cfg)
+    if cfg.SLIP_FIX:
+        _contact_point_slip(cfg)
+    if cfg.SERVO_FIX:
+        _servo_state_pd(cfg)
+
+
 @configclass
 class McdogFlatGaitPwmV33FixEnvCfg(McdogFlatGaitPwmV30SmoothEnvCfg):
     """v33 = v30_smooth (v7.7) + fixes 1-3 (module docstring)."""
@@ -105,17 +116,30 @@ class McdogFlatGaitPwmV33FixEnvCfg(McdogFlatGaitPwmV30SmoothEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        if self.GROUND_FIX:
-            _foot_ground_scanner(self)
-            _ground_referenced_rewards(self)
-        if self.SLIP_FIX:
-            _contact_point_slip(self)
-        if self.SERVO_FIX:
-            _servo_state_pd(self)
+        _v33_fixes(self)
 
 
 @configclass
 class McdogFlatGaitPwmV33FixEnvCfg_PLAY(McdogFlatGaitPwmV33FixEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV33AirVarFixEnvCfg(McdogFlatGaitPwmV31AirVarEnvCfg):
+    """v33 on v31_airvar = v7.8_1118_airvar (user 2026-11-26: the newest policy on the robot, newer than
+    v7.7): v30_smooth + air_time_variance, plus fixes 1-3. Fine-tune from the v7.8 checkpoint."""
+
+    GROUND_FIX, SLIP_FIX, SERVO_FIX = True, True, True
+
+    def __post_init__(self):
+        super().__post_init__()
+        _v33_fixes(self)
+
+
+@configclass
+class McdogFlatGaitPwmV33AirVarFixEnvCfg_PLAY(McdogFlatGaitPwmV33AirVarFixEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _play_v30(self)
