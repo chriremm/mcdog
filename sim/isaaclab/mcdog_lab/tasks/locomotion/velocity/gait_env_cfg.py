@@ -2100,3 +2100,72 @@ class McdogFlatGaitPwmV31AirVarEnvCfg_PLAY(McdogFlatGaitPwmV31AirVarEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _play_v30(self)
+
+
+# ------------------------------------------------------------------ round v32: from v31_airvar (2026-11-18)
+def _diag_commands(cfg, fraction: float = 0.35):
+    """Swap the uniform velocity command for DiagVelocityCommand (a share of exact 45 deg diagonals)."""
+    from .commands import DiagVelocityCommandCfg
+    old = cfg.commands.base_velocity
+    new = DiagVelocityCommandCfg()
+    for k in old.__dataclass_fields__:
+        if k != "class_type":
+            setattr(new, k, getattr(old, k))
+    new.diag_fraction = fraction
+    cfg.commands.base_velocity = new
+
+
+@configclass
+class McdogFlatGaitPwmV32DiagEnvCfg(McdogFlatGaitPwmV31AirVarEnvCfg):
+    """v32, from v31_airvar. 45 deg test (2026-11-18, real): v7.7 tilts more forward-left (3.9-5.0 deg)
+    than forward-right (2.7-3.7), backward-diagonal 5.6-8.3 deg; tracks only 0.11 of 0.2 m/s per axis.
+    User: v7.7 falls now and then diagonally forward, mostly left. 35 % exact diagonal commands +
+    less roll (flat_orientation -8 -> -11, ang_vel_xy -0.3 -> -0.5)."""
+
+    DIAG_FRACTION = 0.35
+
+    def __post_init__(self):
+        super().__post_init__()
+        _diag_commands(self, self.DIAG_FRACTION)
+        self.rewards.flat_orientation_l2.weight = -11.0
+        self.rewards.ang_vel_xy_l2.weight = -0.5
+
+
+@configclass
+class McdogFlatGaitPwmV32DiagEnvCfg_PLAY(McdogFlatGaitPwmV32DiagEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV32DiagSoftEnvCfg(McdogFlatGaitPwmV32DiagEnvCfg):
+    """v32: user wants an ever smoother, softer gait. Diag + softer touchdown (landing -40 -> -60) and
+    smoother actions (action rate -1.1 -> -1.3, smoothness -2.3 -> -2.7)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.feet_landing_velocity.weight = -60.0
+        self.rewards.action_rate_l2.weight = -1.3
+        self.rewards.action_smoothness_2.weight = -2.7
+
+
+@configclass
+class McdogFlatGaitPwmV32DiagSoftEnvCfg_PLAY(McdogFlatGaitPwmV32DiagSoftEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
+
+
+@configclass
+class McdogFlatGaitPwmV32DiagSlipEnvCfg(McdogFlatGaitPwmV32DiagEnvCfg):
+    """v32: v31_smoothslip had the least roll forward-diagonal (2.4-3.8 deg). Diag + hind slip -24/-7."""
+
+    H_TD_SLIP, H_SLIDE = -24.0, -7.0
+
+
+@configclass
+class McdogFlatGaitPwmV32DiagSlipEnvCfg_PLAY(McdogFlatGaitPwmV32DiagSlipEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _play_v30(self)
