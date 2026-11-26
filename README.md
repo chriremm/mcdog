@@ -152,7 +152,7 @@ servo tools and ROS 2 all read these, so the robot is described once.
 - [x] Servo directions (`sign`) confirmed on the built robot and written back to `config/robot.yaml`
 - [x] First hardware build (2026-11-01) and measured actuator model ([`sysid/`](sysid/))
 - [x] First sim-to-real walking policy (videos in [docs/media](docs/media/README.md))
-- [x] Phone web remote with emotes and pose editor, PS5 controller
+- [x] Phone web remote with emotes and pose editor, gamepad in the browser (e.g. PS5 controller)
 - [ ] Printed calibration jig (`model/cad/jigs/`)
 - [ ] ros2_control hardware interface (C++) as an alternative to the Python bridge
 - [ ] Assembly guide with photos
