@@ -1,0 +1,83 @@
+{
+ "params": {
+  "height": 0.2,
+  "scan_hz": 10.0,
+  "max_range": 4.0,
+  "fs": 100.0,
+  "walking_only": true,
+  "skip": 1.0
+ },
+ "timing": {
+  "samples": 4200,
+  "secs": 43.703351974487305,
+  "rate_hz": 96.07958681181364,
+  "max_gap_s": 0.02007603645324707,
+  "gaps_over_50ms": 0
+ },
+ "analyzed_secs": 41.65,
+ "tilt": {
+  "p50": 3.847256609315772,
+  "p95": 8.941127230862861,
+  "p99": 11.214104682016794,
+  "max": 13.4273979834112,
+  "pct_over": {
+   "2deg": 80.93637454981992,
+   "3deg": 63.86554621848739,
+   "5deg": 35.10204081632653,
+   "8deg": 9.123649459783914
+  }
+ },
+ "roll_pp95_deg": 15.071364751928881,
+ "pitch_pp95_deg": 11.393656137217995,
+ "floor": {
+  "limit_deg": 2.862405226111748,
+  "pct_in_range": 65.85834333733493,
+  "p05_distance_m": 1.271203393611726,
+  "plane_height_dev_p95_cm": {
+   "2m": 31.46626232069553,
+   "3m": 47.199393481043295,
+   "4m": 62.93252464139106
+  }
+ },
+ "per_scan": {
+  "yaw_wobble_p50_deg": 2.810711247824782,
+  "yaw_wobble_p95_deg": 7.151841390900948,
+  "smear_p95_cm": 37.44695395548971,
+  "tilt_change_p95_deg": 6.659229975045442,
+  "tilt_smear_p95_cm": 34.867646613612834,
+  "ref_distance_m": 3.0
+ },
+ "gyro_rms_deg_s": {
+  "gx": 44.8378155096887,
+  "gy": 31.029771132041475,
+  "gz": 54.88011097289184
+ },
+ "accel_vibration_rms": 3.736274610738564,
+ "spectrum": {
+  "roll_peak_hz": 0.7202881152460985,
+  "pitch_peak_hz": 0.7202881152460985,
+  "roll_power_over_5hz": 0.011708818314731632,
+  "pitch_power_over_5hz": 0.015931104604597415
+ },
+ "checks": {
+  "tilt_p95_deg": {
+   "value": 8.941127230862861,
+   "green_max": 3.0,
+   "yellow_max": 6.0,
+   "light": "RED"
+  },
+  "floor_hit_pct": {
+   "value": 65.85834333733493,
+   "green_max": 5.0,
+   "yellow_max": 20.0,
+   "light": "RED"
+  },
+  "yaw_wobble_p95_deg": {
+   "value": 7.151841390900948,
+   "green_max": 1.5,
+   "yellow_max": 4.0,
+   "light": "RED"
+  }
+ },
+ "verdict": "RED"
+}
