@@ -24,6 +24,8 @@
     <a class="wordmark" href="#hero">mcdog</a>
     <nav>
       <a href="#walk">walk</a>
+      <a href="#odometry">odometry</a>
+      <a href="#remote">remote</a>
       <a href="#build">build</a>
       <a href="#log">log</a>
       <a href="#open">open source</a>
@@ -66,15 +68,76 @@
 
     <section id="walk" class="panel">
       <h2>Walk</h2>
-      <p class="lead">Trained with reinforcement learning in Isaac Lab, running on a Raspberry Pi 5.</p>
-      <div class="video-grid">
-        <figure class="video placeholder"><span>video coming soon</span><figcaption>first steps on the floor</figcaption></figure>
-        <figure class="video placeholder"><span>video coming soon</span><figcaption>emotes from the web app</figcaption></figure>
+      <p class="lead">Trained with reinforcement learning in Isaac Lab, running on a Raspberry Pi 5. Filmed on the living-room floor, November 2026.</p>
+      <div class="clip-grid">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/9366_gehen-vorwaerts.jpg" data-src="assets/video/9366_gehen-vorwaerts.mp4" aria-label="walking forward"></video>
+          <figcaption>walking forward</figcaption>
+        </figure>
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/9370_seitlich-gehen.jpg" data-src="assets/video/9370_seitlich-gehen.mp4" aria-label="walking sideways"></video>
+          <figcaption>walking sideways</figcaption>
+        </figure>
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/9360_gehen-und-drehen.jpg" data-src="assets/video/9360_gehen-und-drehen.mp4" aria-label="walking and turning"></video>
+          <figcaption>walking and turning</figcaption>
+        </figure>
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/9369_aufstehen-recovery-dann-gehen.jpg" data-src="assets/video/9369_aufstehen-recovery-dann-gehen.mp4" aria-label="getting up from its side with the recovery policy, then walking"></video>
+          <figcaption>getting up from its side with the recovery policy, then walking</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="odometry" class="panel">
+      <h2>Odometry</h2>
+      <p class="lead">Where did it walk? The robot works it out from its stance feet (joint encoders and leg kinematics) and the IMU, without a camera. The web app's Go tab uses that estimate to walk a goal in closed loop.</p>
+      <div class="synced-grid">
+        <figure class="synced" data-track="assets/video/9371_quadrat-1m.track.csv" data-kind="path">
+          <div class="synced-row">
+            <video muted loop playsinline preload="none" poster="assets/video/9371_quadrat-1m.jpg" data-src="assets/video/9371_quadrat-1m.mp4" aria-label="goal 1 m square: the robot walks a square on the floor"></video>
+            <div class="track" aria-label="the path from the robot's own odometry, in sync with the video"></div>
+          </div>
+          <figcaption><b>goal "1 m square"</b>: 1 m forward, turn left 90°, four times. Right: the path the robot logged itself, seen from above; it ends 14 cm from the start.</figcaption>
+        </figure>
+        <figure class="synced" data-track="assets/video/9374_drehen-360-links-rechts.track.csv" data-kind="dial" data-goals="turn 360° left|turn 360° right">
+          <div class="synced-row">
+            <video muted loop playsinline preload="none" poster="assets/video/9374_drehen-360-links-rechts.jpg" data-src="assets/video/9374_drehen-360-links-rechts.mp4" aria-label="goals turn 360 degrees left, then right"></video>
+            <div class="track" aria-label="the logged heading from the IMU as a dial, in sync with the video"></div>
+          </div>
+          <figcaption><b>goals "turn 360° left", then "turn 360° right"</b>. Right: the heading the robot logged (IMU), counted from the start of the clip.</figcaption>
+        </figure>
+      </div>
+      <p class="note muted">Policy v7.8_1118_airvar. Video and log are matched by their clocks, to about ±0.5 s.</p>
+    </section>
+
+    <section id="remote" class="panel">
+      <h2>Remote</h2>
+      <p class="lead">Driven with a PS5 controller or the web app on a phone. The web app also plays emotes: keyframed poses, built in or made in its pose editor.</p>
+      <div class="clip-grid">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/7987_ps5-vorwaerts-rueckwaerts.jpg" data-src="assets/video/7987_ps5-vorwaerts-rueckwaerts.mp4" aria-label="forward and back with a PS5 controller"></video>
+          <figcaption>forward and back with a PS5 controller</figcaption>
+        </figure>
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/7988_ps5-drehen.jpg" data-src="assets/video/7988_ps5-drehen.mp4" aria-label="turning with a PS5 controller"></video>
+          <figcaption>turning with a PS5 controller</figcaption>
+        </figure>
+        <figure class="clip" data-chapters="0:bow|5.5:wiggle|11.5:sit|17.5:wave">
+          <video muted loop playsinline preload="none" poster="assets/video/9373_emotes-verbeugen-wackeln-sitzen-winken.jpg" data-src="assets/video/9373_emotes-verbeugen-wackeln-sitzen-winken.mp4" aria-label="four emotes: bow, wiggle, sit, wave"></video>
+          <figcaption>four emotes from the web app</figcaption>
+        </figure>
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/video/9373_emote-winken.jpg" data-src="assets/video/9373_emote-winken.mp4" aria-label="wave"></video>
+          <figcaption>wave</figcaption>
+        </figure>
       </div>
     </section>
 
     <section id="build" class="panel">
       <h2>Build</h2>
+      <div class="build-top">
+      <figure class="photo"><img src="assets/photo/9355_stehen-1.jpg" alt="mcdog standing on a parquet floor" width="1080" height="1620" loading="lazy" decoding="async"></figure>
       <div class="specs">
         <div><span class="k">size</span><span class="v">270 × 250 mm</span></div>
         <div><span class="k">mass</span><span class="v">1.55 kg</span></div>
@@ -82,6 +145,7 @@
         <div><span class="k">brain</span><span class="v">Raspberry Pi 5 + BNO055 IMU</span></div>
         <div><span class="k">frame</span><span class="v">3D-printed PLA</span></div>
         <div><span class="k">power</span><span class="v">3S LiPo, 12 V</span></div>
+      </div>
       </div>
       <figure class="figure chart" data-src="assets/servo_step.json">
         <h3 class="chart-title">How fast a joint follows a 20° step</h3>
@@ -95,6 +159,7 @@
     <section id="log" class="panel">
       <h2>Log</h2>
       <ol class="log">
+        <li><time>2026-11-26</time><span>First videos on the floor: walking, a 1 m square and 360° turns on its own odometry, emotes, getting up.</span></li>
         <li><time>2026-11-07</time><span>IMU moved from I2C to UART: no more 0.3 s dropouts while walking.</span></li>
         <li><time>2026-11-07</time><span>PWM control on the Pi: joints follow 3× faster than in the servo's own position mode.</span></li>
         <li><time>2026-11-02</time><span>All 12 servos on the robot, calibrated, first policy runs.</span></li>
@@ -117,5 +182,6 @@
   <noscript><p class="noscript">mcdog - an open-source quadruped robot. Enable JavaScript for the animation.</p></noscript>
   <script type="module" src="js/main.js"></script>
   <script type="module" src="js/chart.js"></script>
+  <script type="module" src="js/videos.js"></script>
 </body>
 </html>

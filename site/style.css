@@ -235,18 +235,90 @@ body.joints-open .hero-text, body.joints-open .scroll-hint { opacity: 0; pointer
 .lead { font-size: clamp(16px, 2vw, 21px); max-width: 38em; margin: 0 0 1.6em; }
 .muted { color: var(--muted); }
 
-.video-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
-.video { margin: 0; }
-.video.placeholder > span {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 14px;
-}
 figcaption { color: var(--muted); font-size: 14px; margin-top: .6em; }
+figcaption b { color: var(--fg); font-weight: 700; }
+
+/* real-robot clips: portrait 2:3, muted loops that play while on screen (js/videos.js) */
+.clip-grid {
+  display: grid;
+  gap: clamp(12px, 2vw, 22px);
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(50% - 8px), 250px), 1fr));
+  max-width: 1400px;
+}
+.clip { margin: 0; min-width: 0; }
+.clip video, .synced video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  background: #111;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.clip video[controls], .synced video[controls] { cursor: auto; }
+.clip, .synced { position: relative; }
+.clip.paused::after, .synced.paused .synced-row::after {        /* a small pause mark after a tap */
+  content: "";
+  position: absolute;
+  top: 10px; left: 10px;
+  width: 14px; height: 14px;
+  border-left: 4px solid rgba(255, 255, 255, .85);
+  border-right: 4px solid rgba(255, 255, 255, .85);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.synced.paused .synced-row { position: relative; }
+.chapters { list-style: none; margin: .6em 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chapters button {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: color .2s, border-color .2s;
+}
+.chapters li.on button { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.chapters button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+/* a clip next to the robot's own log of it, in sync */
+.synced-grid {
+  display: grid;
+  gap: clamp(28px, 4vw, 48px) clamp(18px, 3vw, 40px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  max-width: 1400px;
+}
+.synced { margin: 0; min-width: 0; }
+.synced-row { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(10px, 2vw, 18px); align-items: center; }
+.track { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.track-svg { display: block; width: 100%; max-height: 60vh; overflow: visible; font: inherit; }
+.track-svg .grid line { stroke: var(--line); stroke-width: .006; }
+.track-svg .goal { fill: none; stroke: var(--muted); stroke-width: .008; stroke-dasharray: .03 .03; opacity: .7; }
+.track-svg .all { fill: none; stroke: var(--fg); stroke-opacity: .16; stroke-width: .018; stroke-linejoin: round; }
+.track-svg .done { fill: none; stroke: var(--accent); stroke-width: .024; stroke-linejoin: round; stroke-linecap: round; }
+.track-svg .start { fill: var(--bg); stroke: var(--fg); stroke-width: .012; }
+.track-svg .bot path { fill: var(--fg); }
+.track-svg .scale line { stroke: var(--muted); stroke-width: .01; }
+.track-svg .scale text { fill: var(--muted); font-size: .07px; }
+.track-svg.dial .ring { fill: none; stroke: var(--line); stroke-width: .02; }
+.track-svg.dial .ticks line { stroke: var(--muted); stroke-width: .015; }
+.track-svg.dial .arc { fill: none; stroke: var(--accent); stroke-width: .07; stroke-linecap: round; }
+.track-svg.dial .needle { stroke: var(--fg); stroke-width: .025; }
+.track-svg.dial .dial-value { fill: var(--fg); font-size: .3px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.track-svg.dial .dial-goal { fill: var(--muted); font-size: .12px; }
+.readout { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: .6em 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.readout b { color: var(--fg); font-weight: 700; }
+.note { font-size: 13px; margin: 1.6em 0 0; }
+
+.build-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(18px, 3vw, 40px); margin-bottom: 3em; align-items: start; }
+.build-top .specs { margin-bottom: 0; }
+.photo { margin: 0; max-width: 320px; }
+.photo img { display: block; width: 100%; height: auto; border-radius: 8px; }
+@media (min-width: 760px) {
+  .build-top { grid-template-columns: minmax(200px, 300px) 1fr; }
+}
 
 .specs {
   display: grid;
@@ -300,6 +372,7 @@ footer {
 @media (max-width: 640px) {
   header nav { display: none; }                         /* phones: wordmark only, the page scrolls */
   .log li { grid-template-columns: 1fr; gap: 2px; }
+  .readout { font-size: 12px; gap: 0 10px; }
   #hero { align-items: flex-end; padding-bottom: calc(12vh + env(safe-area-inset-bottom)); }
   #joints {                                             /* phones: a sheet at the bottom */
     left: 0; right: 0; bottom: 0; width: auto;

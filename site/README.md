@@ -49,4 +49,11 @@ long enough for the widest screen.
 - Theme: black all the way down. `LIGHT_BELOW_HERO` in `js/main.js` turns the page cream below the
   hero (the robot is then drawn in ink, `style.css` body.light).
 - `prefers-reduced-motion`: no intro, the page starts in the final pose. `skip`, Esc or Space end the intro.
-- Text and sections are placeholders where real content is still missing (videos, build guide, links).
+- Videos of the real robot (`assets/video/`, see its README): `js/videos.js` loads and plays each clip
+  only while it is on screen (muted, looped, inline), a tap pauses it. The square and the 360° turn
+  are drawn next to their clip from the robot's log (`*.track.csv`), in sync with the video: the
+  odometry path from above and the heading as a dial. The emote clip has chapter buttons (times set
+  by eye in `index.html`, `data-chapters`). With `prefers-reduced-motion` nothing autoplays, the clips
+  get controls. A local preview needs a server with range requests to seek (`python3 -m http.server`
+  plays the clips, but cannot jump in them).
+- Text and sections are placeholders where real content is still missing (build guide, links).
