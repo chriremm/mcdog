@@ -177,6 +177,7 @@ function showStatus(s) {
   }
   if (typeof s.max_temperature === "number") $("#temp").textContent = `${s.max_temperature.toFixed(0)} °C`;
   if (liveView) drawLive();
+  if (typeof goStatus === "function") goStatus(s);   // go.js
   if (!$("#drawer").hidden && currentTab === "status") renderTelemetry();
   if (!$("#drawer").hidden && currentTab === "pose") drawPose();
 }
@@ -256,6 +257,7 @@ function openTab(tab) {
     if (lastImu) showImu(lastImu); else imuView.show(null);
   }
   if (tab === "tests") loadTests(true);
+  if (tab === "go") loadGo(true);
 }
 for (const b of $$(".tab-open, .tab")) b.addEventListener("click", () => openTab(b.dataset.tab));
 $("#close-drawer").onclick = () => { $("#drawer").hidden = true; $("#live").checked = false; };

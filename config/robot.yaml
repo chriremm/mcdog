@@ -169,6 +169,17 @@ control:
                            # The longer block (15 instead of 8 bytes) gives servo 11 bad checksums:
                            # 1.4 % of the reads, 0 % without (2026-11-07). On only for recordings.
 
+# Leg odometry (mcdog.odometry, ros2 run mcdog_control odometry_node), docs/odometry.md.
+# Feet of the stance legs (joint encoders + leg kinematics, tilt from the IMU) and the IMU yaw.
+odometry:
+  source: legs             # legs | cmd (integrate the velocity command instead, for comparison)
+  yaw_source: imu          # imu (BNO055 yaw increments) | legs (rotation of the stance feet)
+  contact_band: 0.012      # m: a foot counts as standing when it is this close to the lowest foot
+  max_stance: 2            # use at most the 2 lowest feet (a trot has 2 down)
+  # defaults; the factors set in the web app (Go tab) are kept in ~/.local/share/mcdog/odometry.yaml
+  # on the robot and win over these
+  calibration: {forward: 1.0, lateral: 1.0, yaw: 1.0}
+
 # Web remote control (mcdog-web / ros2 run mcdog_web web_node), docs/web-control.md
 web:
   port: 8080
@@ -181,3 +192,15 @@ web:
   video:
     url: null              # e.g. http://<robot>:8889/cam (MediaMTX WebRTC) or an MJPEG URL
     kind: webrtc           # webrtc (embedded page) | mjpeg (image stream)
+  # Go tab: closed-loop moves on the odometry ("1 m forward", "turn 90"), docs/odometry.md
+  goals:
+    stand_after: true      # Stand when all steps are done (default of the checkbox)
+    owner_timeout: 1.0     # s without a message from the phone that started it -> stop
+    presets: {moves: [0.5, 1.0, 2.0], turns: [90, 180, 360]}
+    params:                # mcdog.goto.GoalParams
+      v_max: 0.15          # m/s cruise (the app's speed field)
+      v_min: 0.04          # m/s slowest command while not there (the policy may only step in place below)
+      w_max: 0.6           # rad/s (the app's turn field, in deg/s)
+      w_min: 0.15
+      pos_tol: 0.02        # m
+      lag: 0.25            # s the robot keeps going after a zero command: stops that much early

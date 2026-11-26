@@ -4,7 +4,7 @@ Drive the robot from a phone browser: two joysticks (move, turn), modes, emotes,
 The robot serves the app itself, so there is no app store, no cloud, no internet needed.
 
 ```
-phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses)──▶  web_node (on the Pi)
+phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses, goals)──▶  web_node (on the Pi)
                ◀──status 5 Hz (mode, battery, joints, temperatures)──        │
                ──HTTP: app, /api/emotes, /api/model ─────────▶      │ /cmd_vel, policy_node/{stand,walk,sit,stop}
                ◀──video (MediaMTX WebRTC / MJPEG, later)────        ▼ policy_node/{emote,pose}
@@ -56,6 +56,7 @@ the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
 
 | Tab | |
 |---|---|
+| Go | closed-loop moves on the leg odometry: 0.5 / 1 / 2 m forward, back, sideways, turn 90° / 180° / 360°, test patterns, Stop goal, path view, measured values and calibration factors ([odometry.md](odometry.md)) |
 | Emotes | play, edit (opens it in the pose editor), delete saved ones |
 | Pose | 3D preview + a slider per joint, mirror left = right / front = hind, keyframes, save as emote |
 | Status | System (battery V and ~%, CPU temperature and load, undervoltage / throttling, Wi-Fi signal, uptime, **Power off robot**), joint angles and servo temperatures, connected devices |
@@ -195,11 +196,15 @@ browser. MJPEG (e.g. `ustreamer`) is simpler but has more latency and needs more
 | `POST /api/tests/gains` `{"kp", "kd", "backemf"}` \| `{"preset"}` \| `{"reset": true}` | PWM gains |
 | `POST /api/tests/record` `{"action": "start", "seconds", "note"}` \| `{"action": "stop"}` | recording |
 | `POST /api/tests/note` `{"text"}` | note into the test log |
+| `GET /api/goals` | Go tab: odometry, goal status, results, calibration, suggestions |
+| `POST /api/goals/start` `{"steps": [{"move": [x, y]} \| {"turn": deg}], "speed", "turn_speed", "stand_after"}` | closed-loop moves (from Stand or Walk), [odometry.md](odometry.md) |
+| `POST /api/goals/stop`, `POST /api/goals/measure` `{"id", "measured"}` | stop a goal; what the tape measure said for a step |
+| `POST /api/odometry/reset`, `POST /api/odometry/calibration` `{"forward", "lateral", "yaw"}` | pose to 0; calibration factors |
 | `GET /api/emotes`, `GET/PUT/DELETE /api/emotes/{name}`, `POST /api/emotes/{name}/play` | emotes |
 | `GET /api/pose` | current joint angles (deg) |
-| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`; status (mode, battery, joint angles, temperatures) pushed back |
+| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`, `{"t":"goal","steps":[..]}`, `{"t":"goal_stop"}`; status (mode, battery, joint angles, temperatures) pushed back |
 
-Code: `python/mcdog/web/` (server and protocol, test settings in `testing.py`, app in `static/`), `python/mcdog/emotes.py`,
+Code: `python/mcdog/web/` (server and protocol, test settings in `testing.py`, Go tab in `goals.py` + `static/go.js`, app in `static/`), `python/mcdog/emotes.py`,
 `ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`.
 
 ## Ideas for later

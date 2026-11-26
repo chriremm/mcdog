@@ -19,6 +19,7 @@
     <span class="spacer"></span>
     <span id="battery">-- V</span>
     <span id="temp">-- °C</span>
+    <button class="small tab-open" data-tab="go">Go</button>
     <button class="small tab-open" data-tab="emotes">Emotes</button>
     <button class="small tab-open" data-tab="pose">Pose</button>
     <button class="small tab-open" data-tab="status">Status</button>
@@ -30,6 +31,11 @@
   <div id="estop-banner" hidden>
     <span>E-STOP active · torque off</span>
     <button id="estop-release" class="small">Release</button>
+  </div>
+
+  <div id="goal-banner" hidden>
+    <span id="goal-banner-text">GO</span>
+    <button id="goal-banner-stop" class="small">■ Stop</button>
   </div>
 
   <div id="estop-fail" hidden>
@@ -49,6 +55,7 @@
         <button data-mode="sit">Sit</button>
         <button data-mode="recover" title="get up with the recovery policy (after a fall)">Get up</button>
       </div>
+      <div id="odom-line" class="hint" title="leg odometry (Go tab)"></div>
       <label id="speed-label">speed <input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"> <span id="speed-val">50%</span></label>
       <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, gamepad Y)">STOP</button>
     </section>
@@ -59,6 +66,7 @@
   <aside id="drawer" hidden>
     <div class="drawer-head">
       <nav>
+        <button class="tab" data-tab="go">Go</button>
         <button class="tab" data-tab="emotes">Emotes</button>
         <button class="tab" data-tab="pose">Pose</button>
         <button class="tab" data-tab="status">Status</button>
@@ -68,6 +76,68 @@
       <button class="stop-small stop-any">STOP</button>
       <button id="close-drawer" class="small">✕</button>
     </div>
+
+    <!-- go: closed-loop moves on the leg odometry -------------------------------->
+    <section class="panel" data-panel="go">
+      <canvas id="odom-view" class="preview" title="path from the odometry, grid 0.5 m, robot at the arrow"></canvas>
+      <p class="hint" id="odom-state">odometry: –</p>
+      <div class="row wrap">
+        <button id="odom-reset" class="small">Reset pose (here = 0)</button>
+        <label class="check"><input type="checkbox" id="goal-stand-after" checked> stand when done</label>
+      </div>
+      <div id="goal-run" hidden>
+        <div id="goal-run-text"></div>
+        <button id="goal-stop">■ Stop goal</button>
+      </div>
+      <p class="hint">From <b>Stand</b> (it switches to Walk by itself). Stops on Stop goal, STOP, any stick or mode
+        change, and when this phone goes quiet. Keep the STOP at hand and the floor clear.</p>
+      <div class="gain-grid">
+        <label>speed <input id="goal-speed" type="number" min="0.03" max="0.4" step="0.01" value="0.15"> <span class="unit">m/s</span></label>
+        <label>turn <input id="goal-turn-speed" type="number" min="6" max="57" step="1" value="34"> <span class="unit">°/s</span></label>
+      </div>
+
+      <h3>Move</h3>
+      <div id="goal-moves" class="goal-grid"></div>
+      <div class="row wrap">
+        <input id="goal-dist" type="number" min="0.01" max="10" step="0.05" value="1.0"> m
+        <select id="goal-dir"><option value="f">forward</option><option value="b">backward</option>
+          <option value="l">left</option><option value="r">right</option></select>
+        <button id="goal-move-go" class="small">Go</button>
+      </div>
+
+      <h3>Turn</h3>
+      <div id="goal-turns" class="goal-grid"></div>
+      <div class="row wrap">
+        <input id="goal-deg" type="number" min="1" max="1080" step="5" value="90"> °
+        <select id="goal-turn-dir"><option value="1">left</option><option value="-1">right</option></select>
+        <button id="goal-turn-go" class="small">Go</button>
+      </div>
+
+      <h3>Test patterns</h3>
+      <div class="row wrap">
+        <button class="small" id="goal-square">square 1 m (4 × 1 m + 90° left)</button>
+        <button class="small" id="goal-back">there and back (1 m, 180°, 1 m, 180°)</button>
+      </div>
+
+      <h3>Results: what was measured?</h3>
+      <p class="hint">After a step, measure what the robot really did (tape measure from the start mark, angle with a
+        line on the floor) and enter it: m for moves, degrees for turns. Each measurement suggests a factor.</p>
+      <ol id="goal-history"></ol>
+
+      <h3>Calibration</h3>
+      <p class="hint" id="calib-state"></p>
+      <div class="gain-grid">
+        <label>forward <input id="calib-forward" type="number" min="0.2" max="5" step="0.01"> <span class="unit" id="sug-forward"></span></label>
+        <label>lateral <input id="calib-lateral" type="number" min="0.2" max="5" step="0.01"> <span class="unit" id="sug-lateral"></span></label>
+        <label>yaw <input id="calib-yaw" type="number" min="0.2" max="5" step="0.01"> <span class="unit" id="sug-yaw"></span></label>
+      </div>
+      <div class="row wrap">
+        <button id="calib-set">Set factors</button>
+        <button id="calib-suggested" class="small">use suggestions</button>
+      </div>
+      <p class="hint">factor new = factor in use × measured / odometry. Saved on the robot (odometry_node), they
+        apply to the next steps. docs/odometry.md</p>
+    </section>
 
     <!-- emotes ---------------------------------------------------------------->
     <section class="panel" data-panel="emotes">
@@ -174,5 +244,6 @@
   <script src="/static/preview.js"></script>
   <script src="/static/imu.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/go.js"></script>
 </body>
 </html>

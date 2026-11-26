@@ -9,12 +9,15 @@ Calls       policy_node/{stand,walk,sit,recover,stop} (std_srvs/Trigger)
             servo_bridge/estop (std_srvs/SetBool)   E-STOP straight at the servo driver
             policy_node/set_parameters  deploy (test settings: another walking policy, idle only)
             servo_bridge/set_parameters_atomically  pwm_kp, pwm_kd, pwm_backemf (test settings)
+            odometry_node/reset (std_srvs/Trigger), odometry_node/set_parameters  *_scale (Go tab)
 Subscribes  policy_node/mode, policy_node/policy (std_msgs/String), /joint_states, /diagnostics, /imu/data,
             /estop (std_msgs/Bool, latched), policy_node/deploy (std_msgs/String, latched),
-            servo_bridge/pwm_gains (std_msgs/Float64MultiArray [kp, kd, backemf], latched)
+            servo_bridge/pwm_gains (std_msgs/Float64MultiArray [kp, kd, backemf], latched),
+            odometry_node/state (std_msgs/String, JSON): pose for the Go tab (closed-loop moves)
 """
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import threading
@@ -75,6 +78,11 @@ class RosBackend(Node, Backend):
         self.create_subscription(Float64MultiArray, "servo_bridge/pwm_gains", self._on_gains, LATCHED)
         self.policy_params = self.create_client(SetParameters, "policy_node/set_parameters")
         self.bridge_params = self.create_client(SetParametersAtomically, "servo_bridge/set_parameters_atomically")
+        self.odom_state: dict | None = None
+        self.odom_time = 0.0
+        self.create_subscription(String, "odometry_node/state", self._on_odom, 10)
+        self.odom_reset = self.create_client(Trigger, "odometry_node/reset")
+        self.odom_params = self.create_client(SetParameters, "odometry_node/set_parameters")
 
     # ---------------------------------------------------------------- ROS in
     def _on_mode(self, msg: String):
@@ -106,6 +114,13 @@ class RosBackend(Node, Backend):
         self.imu_state = {"rpy": [roll, pitch, yaw], "gyro": gyro.tolist(),
                           "gravity": projected_gravity(R).tolist()}
         self.imu_time = time.monotonic()
+
+    def _on_odom(self, msg: String):
+        try:
+            self.odom_state = json.loads(msg.data)
+        except json.JSONDecodeError:
+            return
+        self.odom_time = time.monotonic()
 
     def _on_diag(self, msg: DiagnosticArray):
         volts, temps = [], []
@@ -233,6 +248,34 @@ class RosBackend(Node, Backend):
         if self.imu_state is None:
             return None
         return {**self.imu_state, "age": round(time.monotonic() - self.imu_time, 3)}
+
+    def odometry(self):
+        if self.odom_state is None:
+            return None
+        return {**self.odom_state, "age": round(time.monotonic() - self.odom_time, 3)}
+
+    def reset_odometry(self):
+        if not self.odom_reset.service_is_ready():
+            return False, "odometry_node is not running"
+        res = self._call(self.odom_reset, Trigger.Request())
+        if res is None:
+            return False, "odometry reset: no answer from odometry_node"
+        return bool(res.success), res.message
+
+    def set_odometry_calibration(self, factors):
+        if not self.odom_params.service_is_ready():
+            return False, "odometry_node is not running"
+        double = ParameterType.PARAMETER_DOUBLE
+        req = SetParameters.Request(parameters=[
+            Parameter(name=f"{k}_scale", value=ParameterValue(type=double, double_value=float(v)))
+            for k, v in factors.items()])
+        res = self._call(self.odom_params, req)
+        if res is None:
+            return False, "calibration: no answer from odometry_node"
+        bad = [r.reason for r in res.results if not r.successful]
+        if bad:
+            return False, "; ".join(bad) or "refused by odometry_node"
+        return True, "calibration " + ", ".join(f"{k} {v:g}" for k, v in factors.items()) + " (saved on the robot)"
 
     def status(self):
         return {"mode": self.mode, "voltage": self.voltage, "max_temperature": self.max_temp, "backend": "ros",

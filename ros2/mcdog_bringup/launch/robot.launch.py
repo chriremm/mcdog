@@ -37,6 +37,7 @@ def generate_launch_description():
         DeclareLaunchArgument("fallback_deploy", default_value="",
                               description="deploy.yaml of a walking policy without IMU, used when the IMU fails"),
         DeclareLaunchArgument("web", default_value="true", description="web remote control on port 8080"),
+        DeclareLaunchArgument("odometry", default_value="true", description="leg odometry (/odom)"),
         DeclareLaunchArgument("drive_mode", default_value="", description="position | pwm (default: control.mode)"),
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              parameters=[{"robot_description": urdf}]),
@@ -52,6 +53,9 @@ def generate_launch_description():
         Node(package="mcdog_control", executable="policy_node", name="policy_node", output="screen",
              parameters=[{"config": text("config"), "deploy": text("deploy"), "policy": text("policy"),
                          "recovery_deploy": text("recovery_deploy"), "fallback_deploy": text("fallback_deploy")}]),
+        # leg odometry (/odom, TF odom -> base_link) for the web app's Go tab, docs/odometry.md
+        Node(package="mcdog_control", executable="odometry_node", name="odometry_node", output="screen",
+             parameters=[{"config": text("config")}], condition=IfCondition(arg("odometry"))),
         Node(package="mcdog_web", executable="web_node", name="web_node", output="screen",
              condition=IfCondition(arg("web"))),
     ])
