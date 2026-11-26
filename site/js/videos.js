@@ -142,9 +142,10 @@ function setupPlayer(root) {
     select(b);
   });
   for (const v of videos) {
-    v.addEventListener("click", () => {
-      if (v.paused) { delete v.dataset.userPaused; tryPlay(v); }
-      else { v.dataset.userPaused = "1"; v.pause(); }
+    v.addEventListener("click", () => {                // a tap on the rendering pauses the pair
+      const t = v === simVid && P.video ? P.video : v;
+      if (t.paused) { delete t.dataset.userPaused; tryPlay(t); }
+      else { t.dataset.userPaused = "1"; t.pause(); }
     });
     v.addEventListener("play", () => v.closest(".media")?.classList.remove("paused"));
     v.addEventListener("pause", () => v.closest(".media")?.classList.add("paused"));
@@ -206,6 +207,12 @@ function frame() {
       }
     }
     if (P.update && !v.paused) P.update(v.currentTime);
+    // the rendering is cut to the real clip (same length): it follows the real video's clock
+    const sv = P.side;
+    if (sv && sv.readyState >= 2 && v.readyState >= 2 && Math.abs(sv.duration - v.duration) < 0.3) {
+      if (v.paused !== sv.paused) { if (v.paused) sv.pause(); else tryPlay(sv); }
+      if (Math.abs(sv.currentTime - v.currentTime) > 0.12) sv.currentTime = v.currentTime;
+    }
   }
   requestAnimationFrame(frame);
 }
