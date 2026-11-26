@@ -16,6 +16,17 @@
   </script>
 </head>
 <body class="intro">
+  <!-- the intro plays once: only when the site is first opened on this page in this tab. Not on a
+       reload, not on back / forward, not when coming from a subpage or with a #section link -->
+  <script>
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      const fromHere = document.referrer && new URL(document.referrer).origin === location.origin;
+      if (sessionStorage.getItem("mcdog-seen") || fromHere || location.hash
+          || (nav && (nav.type === "reload" || nav.type === "back_forward"))) document.body.classList.remove("intro");
+      sessionStorage.setItem("mcdog-seen", "1");
+    } catch (e) {}
+  </script>
   <!-- the robot: fixed full-screen canvas, drawn as white edges on black -->
   <canvas id="stage" aria-label="mcdog walking in, drawn as a wireframe"></canvas>
 
@@ -147,7 +158,11 @@
       <div class="player" data-player="app">
         <div class="stage phone-stage">
           <figure class="media phone">
-            <div class="phone-frame"><img alt="" width="750" height="342" decoding="async"></div>
+            <div class="phone-frame">
+              <div class="phone-screen"><img alt="" width="1500" height="804" decoding="async"></div>
+              <i class="phone-btn top power"></i><i class="phone-btn top camera"></i>
+              <i class="phone-btn bottom action"></i><i class="phone-btn bottom vol-up"></i><i class="phone-btn bottom vol-down"></i>
+            </div>
           </figure>
         </div>
         <div class="aside">
@@ -181,12 +196,8 @@
         </div>
       </div>
       <figure class="pad" aria-label="PS5 controller buttons">
-        <svg class="pad-svg" viewBox="40 60 720 360" role="img" aria-label="a PS5 controller with the buttons used by mcdog highlighted">
+        <svg class="pad-svg" viewBox="40 88 720 330" role="img" aria-label="a PS5 controller with the buttons used by mcdog highlighted">
           <path class="pad-body" d="M250 110 C300 96 500 96 550 110 L600 124 C652 140 690 190 710 262 C734 346 720 402 668 402 C628 402 608 362 584 322 C564 290 540 282 500 282 L300 282 C260 282 236 290 216 322 C192 362 172 402 132 402 C80 402 66 346 90 262 C110 190 148 140 200 124 Z"/>
-          <path class="pad-shoulder k-stop" d="M178 118 C190 100 236 92 262 100 L258 112 C232 106 200 110 186 124 Z"/>
-          <path class="pad-shoulder k-stop" d="M622 118 C610 100 564 92 538 100 L542 112 C568 106 600 110 614 124 Z"/>
-          <text class="pad-key" x="205" y="88">L1</text><text class="pad-key" x="595" y="88" text-anchor="end">R1</text>
-          <text class="pad-key k-emote" x="160" y="74">L2 bow</text><text class="pad-key k-emote" x="640" y="74" text-anchor="end">R2 wave</text>
           <rect class="pad-touch" x="330" y="112" width="140" height="84" rx="12"/>
           <circle class="pad-small" cx="300" cy="134" r="7"/><text class="pad-key" x="300" y="118" text-anchor="middle">create</text>
           <circle class="pad-small k-stop" cx="500" cy="134" r="7"/><text class="pad-key k-stop" x="500" y="118" text-anchor="middle">options</text>
@@ -209,9 +220,9 @@
           <li><i class="sw k-stand">✕</i><b>cross</b><span>stand (and get up when lying)</span></li>
           <li><i class="sw k-walk">○</i><b>circle</b><span>walk</span></li>
           <li><i class="sw k-sit">□</i><b>square</b><span>sit</span></li>
-          <li><i class="sw k-stop">△</i><b>triangle, options or L1 + R1</b><span>STOP: torque off</span></li>
+          <li><i class="sw k-stop">△</i><b>triangle or options</b><span>STOP: torque off</span></li>
           <li><i class="sw k-speed">↕</i><b>d-pad up / down</b><span>speed ± 10 %</span></li>
-          <li><i class="sw k-emote">★</i><b>L2, R2, d-pad left / right</b><span>emotes: bow, wave, nod, sit</span></li>
+          <li><i class="sw k-emote">★</i><b>d-pad left / right</b><span>emotes: nod, sit</span></li>
           <li><i class="sw">·</i><b>create</b><span>stop a goal of the Go tab</span></li>
         </ul>
       </figure>
@@ -223,7 +234,7 @@
       <div class="build">
         <figure class="photo"><img src="assets/photo/9355_stehen-1.jpg" alt="mcdog standing on a parquet floor" width="1080" height="1620" loading="lazy" decoding="async"></figure>
         <div class="build-text">
-          <p class="lead">Every load-bearing part is printed in PLA, every joint is held on both sides of its servo. About a kilo of
+          <p class="lead">Every load-bearing part is printed in PLA, every joint is held on both sides of its servo. About 600 g of
             filament, twelve servos on one serial bus, a Raspberry Pi on top.</p>
           <dl class="specs">
             <div><dt>size</dt><dd>270 × 250 mm</dd></div>

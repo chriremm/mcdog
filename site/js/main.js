@@ -785,7 +785,7 @@ async function main() {
   const pullStart = walkEnd - PULL_LEAD;            // settle and camera pull together
   const introEnd = walkEnd + PULL;                   // the settle ends here, the camera a bit earlier
   let t0 = performance.now() / 1000;
-  let skipped = reduceMotion;
+  let skipped = reduceMotion || !document.body.classList.contains("intro");   // see index.html: plays once
   let swayT0 = null;                                 // intro time when the idle sway began
   let sway = 0;                                      // last idle sway offset (rad)
   let tPrev = 0;
@@ -846,7 +846,7 @@ async function main() {
   };
   document.getElementById("skip").addEventListener("click", finish);
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === " ") finish(); }, { once: true });
-  if (reduceMotion) finish();
+  if (skipped) finish();
 
   function frame() {
     const t = performance.now() / 1000 - t0;

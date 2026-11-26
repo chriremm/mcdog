@@ -47,8 +47,8 @@ See [`model/README.md`](../model/README.md#print) for the part list, quantities 
 
 | Material | Amount | Settings |
 |---|---|---|
-| PLA | ≈ 0.9 kg | 0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 5 top/bottom layers, 30 % gyroid |
-| TPU 95A | ≈ 35 g | feet, 100 % infill |
+| PLA | ≈ 0.6 kg in the robot, ≈ 0.3 kg more for the three calibration jigs (volumes of the 3MF plates; robot 1.55 kg weighed − 12 servos − battery − electronics) | 0.4 mm nozzle, 0.2 mm layers, 4 perimeters, 5 top/bottom layers, 30 % gyroid |
+| TPU 95A | ≈ 13 g (4 feet of 2.6 cm³) | feet, 100 % infill |
 
 ## Fasteners
 

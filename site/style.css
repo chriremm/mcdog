@@ -303,20 +303,55 @@ figcaption b { color: var(--fg); font-weight: 700; }
   border-left: 4px solid rgba(255, 255, 255, .85); border-right: 4px solid rgba(255, 255, 255, .85);
   box-sizing: border-box; pointer-events: none;
 }
-/* the app in a phone held sideways */
+/* the app on a current iPhone held sideways (Pro, 874 x 402 pt): titanium band, thin black
+   bezel, the Dynamic Island on the left; the app inside the safe area (62 pt on each side), the
+   home bar over it. All sizes in cqw of the phone, so it scales as one picture */
+.phone { container-type: inline-size; padding: 1% 0 3%; }
 .phone-frame {
   position: relative;
-  padding: clamp(7px, 1.3vw, 13px) clamp(16px, 2.8vw, 30px);
-  border-radius: clamp(26px, 4.4vw, 46px);
-  background: linear-gradient(145deg, #2a2c30, #111214 60%);
-  box-shadow: inset 0 0 0 1px #3a3d42, 0 0 0 1px #000, 0 24px 60px -20px rgba(0, 0, 0, .8);
+  padding: 1.55cqw;                                   /* titanium band + black bezel */
+  border-radius: 7.4cqw;
+  background: linear-gradient(160deg, #c9c6c0 0%, #8a8782 18%, #5d5b58 45%, #9b9893 72%, #d9d6d0 100%);
+  box-shadow:
+    inset 0 0 0 .18cqw rgba(255, 255, 255, .35),      /* polished edge */
+    inset 0 0 0 .42cqw rgba(0, 0, 0, .25),
+    0 4cqw 7cqw -3cqw rgba(0, 0, 0, .75),
+    0 1cqw 2cqw -1cqw rgba(0, 0, 0, .5);
 }
-.phone-frame::before {                    /* the camera island, at the left edge */
-  content: ""; position: absolute; left: clamp(5px, 1vw, 10px); top: 50%;
-  width: clamp(4px, .7vw, 7px); height: 18%; transform: translateY(-50%);
-  border-radius: 99px; background: #050505;
+.phone-frame::after {                                 /* the black glass border inside the band */
+  content: ""; position: absolute; inset: .45cqw; border-radius: 7cqw; background: #000; z-index: 0;
 }
-.phone-frame img { display: block; width: 100%; height: auto; aspect-ratio: 750 / 342; border-radius: clamp(14px, 2.6vw, 30px); background: #111; }
+.phone-screen {
+  position: relative; z-index: 1;
+  aspect-ratio: 874 / 402;
+  border-radius: 6.1cqw;
+  overflow: hidden;
+  background: #111418;                                /* the app's own background in the safe area */
+}
+.phone-screen img {
+  position: absolute; left: 7.09%; top: 0; width: 85.82%; height: 100%;
+  display: block; object-fit: cover; background: #111418;
+}
+.phone-screen::before {                               /* Dynamic Island */
+  content: ""; position: absolute; z-index: 2;
+  left: 1.3%; top: 50%; width: 4.25%; height: 31.3%; transform: translateY(-50%);
+  border-radius: 99px; background: #000;
+}
+.phone-screen::after {                                /* home bar */
+  content: ""; position: absolute; z-index: 2;
+  left: 50%; bottom: 2%; width: 15.3%; height: 1.25%; transform: translateX(-50%);
+  border-radius: 99px; background: rgba(255, 255, 255, .7);
+}
+.phone-btn {                                          /* buttons on the band (top: power + camera control, bottom: action + volume) */
+  position: absolute; height: .55cqw; border-radius: .3cqw;
+  background: linear-gradient(#d6d3cd, #7d7a75);
+}
+.phone-btn.top { top: -.38cqw; } .phone-btn.bottom { bottom: -.38cqw; background: linear-gradient(#7d7a75, #d6d3cd); }
+.phone-btn.power { left: 31%; width: 9.5%; }
+.phone-btn.camera { left: 58%; width: 5.5%; height: .4cqw; top: -.25cqw; }
+.phone-btn.action { left: 21%; width: 3.6%; }
+.phone-btn.vol-up { left: 28%; width: 7%; }
+.phone-btn.vol-down { left: 37%; width: 7%; }
 .sub-h { margin: clamp(56px, 9vh, 96px) 0 .3em; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.02em; }
 .sub-lead { color: var(--muted); max-width: 40em; margin: 0 0 1.4em; }
 
@@ -325,7 +360,6 @@ figcaption b { color: var(--fg); font-weight: 700; }
 @media (min-width: 900px) { .pad { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); } }
 .pad-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .pad-body { fill: color-mix(in srgb, var(--fg) 6%, var(--bg)); stroke: color-mix(in srgb, var(--fg) 35%, transparent); stroke-width: 1.5; }
-.pad-shoulder { fill: none; stroke-width: 3; stroke-linecap: round; }
 .pad-touch, .pad-btn, .pad-small, .pad-stick-in { fill: none; stroke: color-mix(in srgb, var(--fg) 25%, transparent); stroke-width: 1.5; }
 .pad-stick { fill: none; stroke-width: 3; }
 .pad-key { fill: var(--muted); font-size: 15px; font-family: inherit; }
@@ -335,7 +369,7 @@ figcaption b { color: var(--fg); font-weight: 700; }
 /* one colour per kind of command (the legend uses the same) */
 .k-move { --k: #4ccf7e; } .k-turn { --k: #5aa9ff; } .k-stand { --k: #8fb8ff; } .k-walk { --k: #ff6f8a; }
 .k-sit { --k: #ff9ee0; } .k-stop { --k: #ff5a4f; } .k-speed { --k: #f2c94c; } .k-emote { --k: #c58cff; }
-.pad-svg .k-move, .pad-svg .k-turn, .pad-svg .glyph, .pad-svg .pad-shoulder, .pad-svg .pad-dpad path, .pad-svg .pad-small.k-stop { stroke: var(--k); }
+.pad-svg .k-move, .pad-svg .k-turn, .pad-svg .glyph, .pad-svg .pad-dpad path, .pad-svg .pad-small.k-stop { stroke: var(--k); }
 .pad-svg text.k-emote, .pad-svg text.k-stop { fill: var(--k); }
 .pad-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 24px; border-top: 1px solid var(--line); }
 .pad-legend li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
