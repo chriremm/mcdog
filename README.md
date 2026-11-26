@@ -12,9 +12,17 @@ locomotion learned in Isaac Lab and run with ROS 2.**
 
 </div>
 
-> **Status: v0.1, pre-hardware.** The CAD model, the simulation (Isaac Lab, MuJoCo) and the
-> robot software are in place. All masses are weighed and entered in the CAD. The servo tools have been
-> tested against simulated servos, not yet on a built robot. See the [roadmap](#roadmap).
+<p align="center">
+  <img src="docs/media/real_walk.gif" width="190" alt="mcdog walking forward on a parquet floor">
+  <img src="docs/media/real_sideways.gif" width="190" alt="mcdog walking sideways">
+  <img src="docs/media/real_getup.gif" width="190" alt="mcdog getting up from lying on its side, then walking">
+  <img src="docs/media/real_wave.gif" width="190" alt="mcdog waving with a front leg">
+</p>
+<p align="center"><sub>The real robot, 2026-11-26: walking, walking sideways, getting up from its side (recovery mode), the wave emote. More in <a href="docs/media/README.md">docs/media</a>.</sub></p>
+
+> **Status: v0.1, first steps on hardware.** The robot is built and walks with a policy trained in
+> Isaac Lab, driven from the phone web app or a PS5 controller. CAD, simulation (Isaac Lab, MuJoCo) and the
+> robot software are in place. See the [roadmap](#roadmap).
 
 ## Highlights
 
@@ -143,7 +151,7 @@ servo tools and ROS 2 all read these, so the robot is described once.
 - [ ] Real masses in the CAD / `model/import.yaml`
 - [ ] Servo directions (`sign`) confirmed on the built robot and written back to `config/robot.yaml`
 - [ ] First hardware build, calibration jig, measured actuator model
-- [ ] First sim-to-real walking policy
+- [x] First sim-to-real walking policy (videos in [docs/media](docs/media/README.md))
 - [ ] ros2_control hardware interface (C++) as an alternative to the Python bridge
 - [ ] Assembly guide with photos
 

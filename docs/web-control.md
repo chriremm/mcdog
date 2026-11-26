@@ -3,6 +3,9 @@
 Drive the robot from a phone browser: two joysticks (move, turn), modes, emotes, video.
 The robot serves the app itself, so there is no app store, no cloud, no internet needed.
 
+<p><img src="media/real_emotes.gif" width="200" alt="the four emotes: bow, wiggle, sit, wave"> <img src="media/real_square_odometry.gif" width="400" alt="goal 1 m square next to the odometry log"></p>
+<sub>Left: the four emotes (bow, wiggle, sit, wave), 2x. Right: the Go tab's "1 m square" goal next to the robot's odometry log, 4x.</sub>
+
 ```
 phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses)──▶  web_node (on the Pi)
                ◀──status 5 Hz (mode, battery, joints, temperatures)──        │
