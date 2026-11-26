@@ -32,6 +32,9 @@ long enough for the widest screen.
 - **GitHub Pages** (once the repo is public): Settings → Pages → *GitHub Actions*, upload `site/` as the
   artifact, or deploy from a `gh-pages` branch. `.nojekyll` is already there.
 
+Not indexed yet: `robots.txt` (Disallow: /), `<meta name="robots" content="noindex, nofollow">` in
+`index.html` and the `X-Robots-Tag` header in `vercel.json`. Remove all three to let search engines in.
+
 ## Notes
 
 - Phones: the camera framing follows the aspect ratio (portrait: the robot above the title), the pixel
