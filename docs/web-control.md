@@ -58,6 +58,8 @@ touch sticks, so deadman, lease and STOP work the same.
 | △, Options or L1 + R1 | **E-STOP** (as the STOP button, the controller rumbles) |
 | Create | Stop goal (Go tab); moving a stick stops a goal too |
 | D-pad ↑ / ↓ | speed slider +/- 10 % |
+| L2 / R2 | emote bow / wave (from Stand, back to Stand) |
+| D-pad ← / → | emote nod / sit |
 
 A 🎮 in the header shows that it is connected. Tap it for this list: pressed buttons light up, and
 while it is open the robot ignores the controller (only E-STOP works). A message pops up when it
