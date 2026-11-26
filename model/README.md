@@ -8,7 +8,7 @@ model/
 │   └── meshes/*.STL
 ├── import.yaml    recipe: how the export becomes the robot description
 ├── print/3mf/     print-ready plates
-└── vendor/        third-party models (official Feetech STS3215 STEP)
+└── vendor/        models of bought parts (servo model: download, see vendor/README.md)
 ```
 
 Nothing in here is read directly by the simulation or by ROS. The robot description
@@ -68,5 +68,5 @@ areas, PLA creeps and softens from about 55 °C.
 
 ## License
 
-Design files: [CERN-OHL-P-2.0](../LICENSE-HARDWARE). `vendor/` is third-party content,
-see [NOTICE](../NOTICE).
+Design files: [CERN-OHL-P-2.0](../LICENSE-HARDWARE). `vendor/` partly holds third-party
+content under its own licence, see [NOTICE](../NOTICE) and [vendor/README.md](vendor/README.md).

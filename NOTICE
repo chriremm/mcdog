@@ -8,6 +8,13 @@ Hardware design files (model/, hardware/) are licensed
 under the CERN Open Hardware Licence Version 2 - Permissive (LICENSE-HARDWARE).
 
 Third-party content:
-  model/vendor/sts3215.step - Feetech STS3215 servo model, published by Feetech
-  (FEETECH RC Model Co., Ltd.). Not covered by the licences above; redistributed
-  for reference only.
+  model/vendor/raspberry_pi_5_reference_v1.1.obj - Raspberry Pi 5 3D model,
+  Copyright (c) Raspberry Pi Ltd, MIT License, from the Raspberry Pi Product
+  Information Portal (https://pip.raspberrypi.com). Licence text and disclaimer:
+  model/vendor/raspberry_pi_5_LICENSE.txt.
+
+The Waveshare board models in model/vendor/ are own models made for this
+project and fall under the hardware licence above.
+
+Not included (may not be redistributed, download it yourself, see
+model/vendor/README.md): STS3215 servo model from the GrabCAD community library.

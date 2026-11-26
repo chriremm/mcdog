@@ -1,0 +1,11 @@
+# Vendor CAD that is NOT in the repository because its licence does not allow (or does
+# not state that it allows) redistribution. Download it yourself and put it at `path`
+# (relative to this file). `python tools/vendor_cad.py` lists what is missing.
+# Nothing in the simulation, ROS or the tests needs these files; they are only used to
+# fit the parts into the SolidWorks assembly.
+files:
+  - path: sts3215.step
+    part: Feetech STS3215 servo (Waveshare sells it as ST3215)
+    source: https://grabcad.com/library?query=sts3215
+    how: community model "Servo-motor_STS3215 v10" from GrabCAD (or Waveshare wiki ST3215 -> Resources -> 3D Module), save the STEP under this name.
+    licence: GrabCAD terms of use forbid re-uploading, so not redistributed

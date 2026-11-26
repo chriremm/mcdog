@@ -43,7 +43,10 @@ Thumbs.db
 # CAD exporter logs (contain local paths)
 model/export/export.log
 
-# Large vendor STEPs are committed zipped (*.step.zip); unzip locally
+# Vendor CAD without a redistribution licence: download it yourself, never commit it
+# (see model/vendor/third_party.yaml, python tools/vendor_cad.py)
+model/vendor/sts3215.step
+# Large Waveshare board models are committed zipped (*.step.zip); unzip locally
 model/vendor/waveshare_bus_servo_driver_hat_a.step
 model/vendor/waveshare_bus_servo_adapter_a.step
 gain_test.csv
