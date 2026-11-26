@@ -11,5 +11,6 @@
 8. [Web remote control](web-control.md): phone joysticks, emotes, video
 9. [Safety](safety.md)
 10. [IMU dropouts (open issue)](imu-issue.md): BNO055 on I2C stalls while walking, fix: UART2
+11. [LiDAR shake test](lidar-shake-test.md): is the body calm enough for a 2D LiDAR? IMU recording while walking
 
 Hardware: [BOM](../hardware/BOM.md) · [wiring](../hardware/wiring.md) · [servo map](../hardware/servo-map.md)
