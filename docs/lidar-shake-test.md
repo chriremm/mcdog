@@ -73,6 +73,25 @@ cd ~/mcdog/python
 python3 -m mcdog.lidar_shake ../tools/lidar_shake/walk_slow.csv --height 0.25 --scan-hz 8 --walking-only
 ```
 
+## Results 2026-11-26 (policy v7.7_1118_smooth)
+
+Data: `sysid/lidar_shake/2026-11-26_v7.7_1118_smooth/` (raw CSV, JSON, `summary.csv`). Scan plane
+0.20 m, 10 Hz, 4 m range, `--walking-only`, walked with the web remote on the floor.
+
+| run | analyzed | tilt p95 | floor within 4 m | yaw wobble/scan p95 | verdict |
+|---|---|---|---|---|---|
+| stand | 16 s | 0.0° | 0 % | 0.00° | GREEN |
+| walk_slow | 54 s | 8.2° | 63 % | 4.5° | RED |
+| walk_fast | 52 s | 8.1° | 52 % | 6.4° | RED |
+| turn | 42 s | 8.9° | 66 % | 7.2° | RED |
+
+- The tilt is a slow body sway (dominant ~0.7 Hz, roll/pitch swing 11-15°), not servo buzz, so a
+  soft mount does not help much.
+- Mounting higher helps only the floor check: walk_slow at 0.30 m 35 % floor (red), at 0.40 m
+  17 % (yellow); tilt and yaw wobble stay red.
+- Conclusion: with this gait a plain rigidly mounted 2D LiDAR does not work while walking. Options:
+  stop-and-scan, IMU-deskewing / tilt-aware SLAM, or a calmer gait first.
+
 ## Limits of the test
 
 - The BNO055 fusion runs at 100 Hz and lags a little; vibration above ~30 Hz is not visible. The

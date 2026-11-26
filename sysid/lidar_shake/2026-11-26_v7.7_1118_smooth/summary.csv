@@ -1,0 +1,5 @@
+time,label,secs,rate_hz,verdict,tilt_p95_deg,floor_hit_pct,yaw_wobble_p95_deg,roll_swing,pitch_swing,gait_hz
+2026-11-26 20:11:42,stand,16.2,98,GREEN,0.0,0.0,0.0,0.0,0.0,nan
+2026-11-26 20:15:15,walk_slow,53.6,99,RED,8.18,62.72,4.45,11.4,13.2,0.65
+2026-11-26 20:16:46,walk_fast,52.0,98,RED,8.13,52.36,6.37,13.0,11.8,0.64
+2026-11-26 20:18:22,turn,41.6,96,RED,8.94,65.86,7.15,15.1,11.4,0.72
