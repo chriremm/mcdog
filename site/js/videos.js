@@ -1,11 +1,11 @@
 // The sections with real-robot videos: one player each, the buttons under it pick what plays
 // (and its text). Videos load only when their player is on screen, play muted and inline, and
 // pause when scrolled away; a tap pauses / plays. A player can show, next to the video:
-//   - a simulation view (js/sim.js): the same walk in Isaac Lab, driven by the video's clock;
+//   - the same walk in simulation: an Isaac Lab rendering (data-simvideo, assets/sim/*.mp4) with
+//     the latest policy, looping next to it (or the line drawing of js/sim.js, data-sim);
 //   - the robot's own log of the run (assets/video/*.track.csv: t_video, x, y, yaw_deg, track):
 //     the odometry path seen from above, or the logged heading as a dial;
 //   - nothing, but segments of one video (the emotes): a button loops its part.
-import { createSimView } from "./sim.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const VIDEO = "assets/video/";
@@ -54,7 +54,10 @@ function setupPlayer(root) {
   const videos = [...root.querySelectorAll("video")];
   const simFig = root.querySelector(".media.sim"), trackFig = root.querySelector(".media.track");
   const phoneImg = root.querySelector(".phone img");
-  const sim = simFig ? createSimView(simFig.querySelector("canvas")) : null;
+  const simCanvas = simFig && simFig.querySelector("canvas");
+  // the line drawing is loaded only where a page still uses it (it needs three.js and the model)
+  const sim = simCanvas ? import("./sim.js").then((m) => m.createSimView(simCanvas)) : null;
+  const simVid = simFig && simFig.querySelector("video");
   const P = { root, visible: false, video: null, update: null, seg: null, cur: null };
   videos.forEach(prep);
 
@@ -83,6 +86,7 @@ function setupPlayer(root) {
     }
     const v = videos[0];
     P.video = v;
+    P.side = null;
     if (b.dataset.seg) {                               // a part of one video
       const [s0, s1] = b.dataset.seg.split("-").map(Number);
       P.seg = [s0, s1];
@@ -100,12 +104,26 @@ function setupPlayer(root) {
       stage.classList.toggle("one", !on);
       stage.classList.toggle("two", on);
       if (on) {
-        sim.show(b.dataset.sim, JSON.parse(b.dataset.cam || "{}")).then((g) => {
+        sim.then((view) => view.show(b.dataset.sim, JSON.parse(b.dataset.cam || "{}")).then(() => view)).then((view) => {
           if (P.cur !== b) return;
-          P.update = (t) => sim.draw(t);
+          P.update = (t) => view.draw(t);
           P.update(v.currentTime || 0);
         }).catch(() => { simFig.hidden = true; });
       }
+    }
+    if (simVid) {                                     // the rendering: starts with the real video
+      const on = !!b.dataset.simvideo;
+      simFig.hidden = !on;
+      stage.classList.toggle("one", !on);
+      stage.classList.toggle("two", on);
+      if (on) {
+        const src = b.dataset.simvideo + ".mp4";
+        simVid.poster = b.dataset.simvideo + ".jpg";
+        simVid.dataset.src = src;
+        if (P.visible && !simVid.src.endsWith(src)) { simVid.src = src; simVid.load(); }
+        P.side = simVid;
+        if (P.visible) tryPlay(simVid);
+      } else if (!simVid.paused) simVid.pause();
     }
     if (trackFig) {
       const box = trackFig.querySelector(".track-box");
@@ -131,21 +149,43 @@ function setupPlayer(root) {
     v.addEventListener("play", () => v.closest(".media")?.classList.remove("paused"));
     v.addEventListener("pause", () => v.closest(".media")?.classList.add("paused"));
     v.addEventListener("seeked", () => P.update && P.video === v && P.update(v.currentTime));
-    v.addEventListener("loadeddata", () => { if (P.visible && P.video === v) tryPlay(v); });
+    v.addEventListener("loadeddata", () => { if (P.visible && (P.video === v || P.side === v)) tryPlay(v); });
   }
   select(buttons.find((b) => "default" in b.dataset) || buttons[0]);
 
   P.show = (on) => {
     P.visible = on;
-    const v = P.video;
-    if (!v) return;
-    if (on) {
-      if (v.dataset.src && !v.src.endsWith(v.dataset.src)) { v.src = v.dataset.src; v.load(); }
-      tryPlay(v);
-    } else if (!v.paused) v.pause();
+    for (const v of [P.video, P.side]) {
+      if (!v) continue;
+      if (on) {
+        if (v.dataset.src && !v.src.endsWith(v.dataset.src)) { v.src = v.dataset.src; v.load(); }
+        tryPlay(v);
+      } else if (!v.paused) v.pause();
+    }
   };
   players.push(P);
   return P;
+}
+
+// single videos (data-lazy: its file name without .mp4): load when near, play while visible
+const lazyIo = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    const v = e.target;
+    if (e.isIntersecting) {
+      if (!v.src) { v.src = v.dataset.lazy + ".mp4"; v.load(); }
+      tryPlay(v);
+    } else if (!v.paused) v.pause();
+  }
+}, { rootMargin: "100px 0px", threshold: 0.15 });
+for (const v of document.querySelectorAll("video[data-lazy]")) {
+  prep(v);
+  v.poster = v.dataset.lazy + ".jpg";
+  v.addEventListener("click", () => {
+    if (v.paused) { delete v.dataset.userPaused; tryPlay(v); }
+    else { v.dataset.userPaused = "1"; v.pause(); }
+  });
+  v.addEventListener("loadeddata", () => tryPlay(v));
+  lazyIo.observe(v);
 }
 
 const io = new IntersectionObserver((entries) => {

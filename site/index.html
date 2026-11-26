@@ -87,15 +87,15 @@
       <div class="player" data-player="walk">
         <div class="stage two">
           <figure class="media"><video muted playsinline loop preload="none"></video><figcaption class="tag">real</figcaption></figure>
-          <figure class="media sim"><canvas class="sim-canvas" aria-label="the same walk in simulation"></canvas><figcaption class="tag">simulation</figcaption></figure>
+          <figure class="media sim"><video muted playsinline loop preload="none" aria-label="the same walk in simulation"></video><figcaption class="tag">simulation</figcaption></figure>
         </div>
         <div class="aside">
         <div class="choices" role="tablist" aria-label="walks">
-          <button type="button" role="tab" data-video="9366_gehen-vorwaerts" data-sim="assets/gait.json" data-cam='{"az":35,"el":38,"dist":1.25}'
-            data-text="Walking forward, driven from the phone. Next to it the same walk command in the simulation it was trained in: the robot there is drawn from the very CAD model that was printed.">forward</button>
-          <button type="button" role="tab" data-video="9370_seitlich-gehen" data-sim="assets/gait_side.json" data-cam='{"az":10,"el":45,"dist":1.25}'
+          <button type="button" role="tab" data-video="9366_gehen-vorwaerts" data-simvideo="assets/sim/v78_forward"
+            data-text="Walking forward, driven from the phone. Next to it the same walk command in Isaac Lab, the simulation it was trained in, with the same network (v7.8). The robot there is the very CAD model that was printed.">forward</button>
+          <button type="button" role="tab" data-video="9370_seitlich-gehen" data-simvideo="assets/sim/v78_side"
             data-text="Sideways: the same network, only the command is a sideways speed instead of a forward one.">sideways</button>
-          <button type="button" role="tab" data-video="7988_ps5-drehen" data-sim="assets/gait_turn.json" data-cam='{"az":180,"el":58,"dist":1.4}'
+          <button type="button" role="tab" data-video="7988_ps5-drehen" data-simvideo="assets/sim/v78_turn"
             data-text="Turning on the spot, here from a PS5 controller. The command is a turn rate; the network finds the steps.">turn</button>
           <button type="button" role="tab" data-video="9369_aufstehen-recovery-dann-gehen"
             data-text="Getting up is a second network, trained only for that: from the belly, the side or head-down back into the stand (not yet from its back). Then the walking network takes over.">get up</button>
@@ -104,6 +104,11 @@
         <p class="more"><a href="learning.html">How it learned to walk →</a></p>
         </div>
       </div>
+      <figure class="wide-video">
+        <video muted playsinline loop preload="none" data-lazy="assets/sim/v78_swarm" aria-label="400 simulated robots walking"></video>
+        <figcaption>Where it learned: hundreds of copies at once in Isaac Lab, each with its own walk command, the same
+          network in all of them. Here 400 of them with the current policy (v7.8).</figcaption>
+      </figure>
     </section>
 
     <section id="odometry" class="panel">
