@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- LiDAR shake test (`tools/lidar_shake_record.py`, `mcdog.lidar_shake`, docs/lidar-shake-test.md): records the IMU
+  while walking and judges tilt, floor hits and per-scan yaw wobble for a 2D LiDAR (traffic light).
 - SolidWorks CAD model (`model/cad/`), exporter output (`model/export/`) and import recipe (`model/import.yaml`).
 - Repository layout for an open source release: config, Python package, ROS 2, Isaac Lab, docs, BOM.
 - `config/robot.yaml` as single source of truth for servo IDs, signs, safety limits, poses and actuator model.

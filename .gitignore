@@ -49,3 +49,4 @@ model/vendor/waveshare_bus_servo_adapter_a.step
 gain_test.csv
 gain_test_traces/
 stand_jitter.csv
+tools/lidar_shake/
