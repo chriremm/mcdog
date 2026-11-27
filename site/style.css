@@ -420,10 +420,11 @@ figcaption b { color: var(--fg); font-weight: 700; }
 .readout i { font-style: normal; }
 .readout em { font-style: normal; }
 .readout b { display: inline-block; color: var(--fg); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 4.4ch; text-align: right; }
-@media (max-width: 640px) {                          /* phones: every player as wide as the text */
+@media (max-width: 640px) {                          /* phones: single videos a bit narrower, centred */
   .readout { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 6px; font-size: 11px; }
   .readout b { font-size: 13px; min-width: 0; }
-  .stage.one { width: 100%; }
+  .stage.one { width: 82%; margin-inline: auto; }
+  .player .choices { justify-content: center; }
 }
 
 /* ------------------------------------------------------------------ build + open source */
