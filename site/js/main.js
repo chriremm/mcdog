@@ -203,14 +203,17 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
   const radPerPx = () => 5.5 / Math.max(window.innerWidth, 600);
   const two = () => {
     const [a, b] = [...pts.values()];
-    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cy: (a.y + b.y) / 2, zoom: goal.zoom, el: goal.el };
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, zoom: goal.zoom, el: goal.el, az: goal.az };
   };
 
   canvas.addEventListener("pointerdown", (e) => {
+    // a new touch sequence starts with its primary pointer: drop pointers whose "up" got lost
+    // (otherwise one stale finger turns every later swipe into a pinch: only tilt, no turn)
+    if (e.isPrimary) { pts.clear(); pinch = null; }
     if (!isActive() || (!pts.size && claim && claim(e))) return;
     // touch: up / down only when the finger started on the robot (elsewhere it scrolls the page)
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY, tilt: e.pointerType === "mouse" || overRobot(e.clientX, e.clientY) });
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
     canvas.classList.add("dragging");
     if (pts.size === 2) pinch = two();
     if (e.pointerType !== "mouse" && pts.size === 1) {
@@ -234,6 +237,7 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
       const now = two();
       goal.zoom = clamp(pinch.zoom * (pinch.d / now.d), ZOOM_MIN, ZOOM_MAX);
       goal.el = pinch.el + (now.cy - pinch.cy) * k;
+      goal.az = pinch.az - (now.cx - pinch.cx) * k;          // two fingers sideways still turn it
       touched();
     }
   });
@@ -244,6 +248,10 @@ function setupControls(isActive, claim) {   // claim(e): a leg took this pointer
   };
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);   // the browser took over (vertical scroll)
+  canvas.addEventListener("lostpointercapture", end);
+  window.addEventListener("touchend", (e) => {      // all fingers up: nothing may stay pressed
+    if (!e.touches.length) { pts.clear(); pinch = null; canvas.classList.remove("dragging"); }
+  }, { passive: true });
   canvas.addEventListener("dblclick", reset);
 
   const center = new THREE.Vector3();
