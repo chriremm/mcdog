@@ -223,17 +223,21 @@
           <circle class="pad-stick k-move" cx="320" cy="250" r="30"/><circle class="pad-stick-in" cx="320" cy="250" r="18"/>
           <circle class="pad-stick k-turn" cx="480" cy="250" r="30"/><circle class="pad-stick-in" cx="480" cy="250" r="18"/>
         </svg>
-        <ul class="pad-legend">
-          <li><i class="sw k-move"></i><b>left stick</b><span>walk: forward, back, sideways</span></li>
-          <li><i class="sw k-turn"></i><b>right stick</b><span>turn</span></li>
-          <li><i class="sw k-stand">✕</i><b>cross</b><span>stand (and get up when lying)</span></li>
-          <li><i class="sw k-walk">○</i><b>circle</b><span>walk</span></li>
-          <li><i class="sw k-sit">□</i><b>square</b><span>sit</span></li>
-          <li><i class="sw k-stop">△</i><b>triangle or options</b><span>STOP: torque off</span></li>
-          <li><i class="sw k-speed">↕</i><b>d-pad up / down</b><span>speed ± 10 %</span></li>
-          <li><i class="sw k-emote">★</i><b>d-pad left / right</b><span>emotes: nod, sit</span></li>
-          <li><i class="sw">·</i><b>create</b><span>stop a goal of the Go tab</span></li>
+        <div class="pad-legends">
+        <ul class="pad-legend pad-main">
+          <li><svg class="sw-i k-move" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5" class="fill"/></svg><b>left stick</b><span>walk</span></li>
+          <li><svg class="sw-i k-turn" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5" class="fill"/></svg><b>right stick</b><span>turn</span></li>
+          <li><svg class="sw-i k-stand" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 4.5 L15.5 15.5 M15.5 4.5 L4.5 15.5"/></svg><b>cross</b><span>stand / get up</span></li>
+          <li><svg class="sw-i k-walk" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/></svg><b>circle</b><span>walk</span></li>
+          <li><svg class="sw-i k-sit" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12"/></svg><b>square</b><span>sit</span></li>
+          <li><svg class="sw-i k-stop" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5 L16.5 15.5 L3.5 15.5 Z"/></svg><b>triangle, options</b><span>STOP</span></li>
         </ul>
+        <ul class="pad-legend">
+          <li><svg class="sw-i k-speed" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 V17 M6.5 6.5 L10 3 L13.5 6.5 M6.5 13.5 L10 17 L13.5 13.5"/></svg><b>d-pad up / down</b><span>speed ± 10 %</span></li>
+          <li><svg class="sw-i k-emote" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 L12.1 7.6 L17 8.1 L13.3 11.4 L14.4 16.3 L10 13.8 L5.6 16.3 L6.7 11.4 L3 8.1 L7.9 7.6 Z"/></svg><b>d-pad left / right</b><span>emotes: nod, sit</span></li>
+          <li><svg class="sw-i k-goal" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M7 10 H13"/></svg><b>create</b><span>stop a goal of the Go tab</span></li>
+        </ul>
+        </div>
       </figure>
     </section>
 
