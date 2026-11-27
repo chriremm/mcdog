@@ -373,7 +373,8 @@ figcaption b { color: var(--fg); font-weight: 700; }
 /* one colour per kind of command (the legend uses the same) */
 .k-move { --k: #4ccf7e; } .k-turn { --k: #5aa9ff; } .k-stand { --k: #8fb8ff; } .k-walk { --k: #ff6f8a; }
 .k-sit { --k: #ff9ee0; } .k-stop { --k: #ff5a4f; } .k-speed { --k: #f2c94c; } .k-emote { --k: #c58cff; }
-.pad-svg .k-move, .pad-svg .k-turn, .pad-svg .glyph, .pad-svg .pad-dpad path, .pad-svg .pad-small.k-stop { stroke: var(--k); }
+.pad-svg .k-move, .pad-svg .k-turn, .pad-svg .glyph, .pad-svg .pad-small.k-stop { stroke: var(--k); }
+.pad-svg .pad-dpad path { stroke: color-mix(in srgb, var(--fg) 25%, transparent); stroke-width: 1.5; }
 .pad-svg text.k-emote, .pad-svg text.k-stop { fill: var(--k); }
 .pad-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 24px; border-top: 1px solid var(--line); }
 .pad-legend li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: center; }
