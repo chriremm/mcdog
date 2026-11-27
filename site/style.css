@@ -425,6 +425,7 @@ figcaption b { color: var(--fg); font-weight: 700; }
   .readout b { font-size: 13px; min-width: 0; }
   .stage.one { width: 82%; margin-inline: auto; }
   .player .choices { justify-content: center; }
+  .player .aside { text-align: center; }            /* the text under a player centred like it */
 }
 
 /* ------------------------------------------------------------------ build + open source */
