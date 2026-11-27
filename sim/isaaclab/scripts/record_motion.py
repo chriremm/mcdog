@@ -42,6 +42,13 @@ parser.add_argument("--video_size", default="720x1080", help="width x height")
 parser.add_argument("--video_fps", type=int, default=30)
 parser.add_argument("--video_cam", default="45,40,1.0", help="az_deg,el_deg,dist_m relative to the robot")
 parser.add_argument("--video_crf", type=int, default=24)
+parser.add_argument("--video_tau", type=float, default=0.25, help="camera follow smoothing (s)")
+parser.add_argument("--video_shift", type=float, default=0.0,
+                    help="aim this far (m) from the robot toward the camera: the robot sits higher in the frame")
+parser.add_argument("--video_frames", type=int, default=0, help="cut the video to exactly this many frames")
+parser.add_argument("--pre_roll", type=float, default=0.0,
+                    help="s of walking with the first phase's command before t = 0 (not recorded), so the "
+                         "recording starts mid-walk; the first phase then holds its command instead of ramping")
 AppLauncher.add_app_launcher_args(parser)
 args_cli, hydra_args = parser.parse_known_args()
 sys.argv = [sys.argv[0]] + hydra_args
@@ -59,9 +66,9 @@ from rsl_rl.runners import OnPolicyRunner  # noqa: E402
 import mcdog_lab.tasks  # noqa: E402, F401
 
 
-def command_at(t: float, phases: list[tuple[float, list[float]]]) -> list[float]:
+def command_at(t: float, phases: list[tuple[float, list[float]]], prev=None) -> list[float]:
     """[vx, vy, wz] at time t: each phase ramps linearly from the previous phase's command."""
-    start, prev = 0.0, [0.0, 0.0, 0.0]
+    start, prev = 0.0, list(prev) if prev else [0.0, 0.0, 0.0]
     for dur, cmd in phases:
         if t < start + dur:
             a = (t - start) / dur if dur > 0 else 1.0
@@ -92,7 +99,7 @@ def main():
     c.resampling_time_range = (1.0e6, 1.0e6)
     c.rel_standing_envs, c.heading_command = 0.0, False
     c.ranges.lin_vel_x = c.ranges.lin_vel_y = c.ranges.ang_vel_z = (0.0, 0.0)
-    env_cfg.episode_length_s = total + 5.0
+    env_cfg.episode_length_s = total + args_cli.pre_roll + 5.0
     if args_cli.video:
         c.debug_vis = False
         for name in ("contact_forces", "height_scanner"):
@@ -118,6 +125,21 @@ def main():
     dt = float(uw.step_dt)
     obs = env.get_observations()
     obs = obs[0] if isinstance(obs, tuple) else obs
+    def heading_hold(c):
+        if args_cli.hold_heading > 0 and abs(c[2]) < 1e-6:
+            w, x, y, z = robot.data.root_quat_w[0].tolist()
+            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+            c[2] = max(-0.8, min(0.8, -args_cli.hold_heading * yaw))
+        return c
+
+    start_cmd = None
+    if args_cli.pre_roll > 0:                                # already walking when the recording starts
+        start_cmd = phases[0][1]
+        for k in range(int(round(args_cli.pre_roll / dt))):
+            a = min(1.0, k * dt / 1.0)
+            cmd.vel_command_b[:] = torch.tensor(heading_hold([a * v for v in start_cmd]), device=uw.device)
+            with torch.inference_mode():
+                obs, _, _, _ = env.step(policy(obs))
     frames = []
     video = None
     if args_cli.video:
@@ -128,35 +150,36 @@ def main():
         origin = uw.scene.env_origins[0].tolist()
         p0 = robot.data.root_pos_w[0].tolist()
         cam_xy = p0[:2]
-        alpha = 1.0 - math.exp(-dt / 0.25)                       # phone-like smoothing, tau 0.25 s
+        alpha = 1.0 - math.exp(-dt / args_cli.video_tau)          # phone-like smoothing
+        shift = [args_cli.video_shift * math.cos(az), args_cli.video_shift * math.sin(az)]   # toward the camera
 
         def render_frame():
             p = robot.data.root_pos_w[0].tolist()
             cam_xy[0] += alpha * (p[0] - cam_xy[0])
             cam_xy[1] += alpha * (p[1] - cam_xy[1])
-            target = [cam_xy[0], cam_xy[1], origin[2] + look_z]
+            target = [cam_xy[0] + shift[0], cam_xy[1] + shift[1], origin[2] + look_z]
             uw.sim.set_camera_view([t + o for t, o in zip(target, cam_off)], target)
             uw.sim.render()                                      # the rgb annotator lags one render behind
             img = uw.render()
-            video.stdin.write(img[:, :, :3].tobytes())
+            try:
+                video.stdin.write(img[:, :, :3].tobytes())
+            except BrokenPipeError:                              # ffmpeg has its --video_frames
+                pass
 
         os.makedirs(os.path.dirname(os.path.abspath(args_cli.video)), exist_ok=True)
         video = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w_px}x{h_px}",
-             "-r", f"{1.0 / dt:g}", "-i", "-", "-an", "-r", str(args_cli.video_fps), "-c:v", "libx264",
+             "-r", f"{1.0 / dt:g}", "-i", "-", "-an", "-r", str(args_cli.video_fps),
+             *(["-frames:v", str(args_cli.video_frames)] if args_cli.video_frames else []), "-c:v", "libx264",
              "-preset", "slow", "-crf", str(args_cli.video_crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
              args_cli.video], stdin=subprocess.PIPE)
         for _ in range(10):                                      # warm up the renderer (first images are empty)
-            uw.sim.set_camera_view([p0[0] + cam_off[0], p0[1] + cam_off[1], origin[2] + look_z + cam_off[2]],
-                                   [p0[0], p0[1], origin[2] + look_z])
+            uw.sim.set_camera_view([p0[0] + shift[0] + cam_off[0], p0[1] + shift[1] + cam_off[1],
+                                    origin[2] + look_z + cam_off[2]], [p0[0] + shift[0], p0[1] + shift[1], origin[2] + look_z])
             uw.sim.render()
             uw.render()
     for k in range(int(round(total / dt))):
-        c = command_at(k * dt, phases)
-        if args_cli.hold_heading > 0 and abs(c[2]) < 1e-6:
-            w, x, y, z = robot.data.root_quat_w[0].tolist()
-            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
-            c[2] = max(-0.8, min(0.8, -args_cli.hold_heading * yaw))
+        c = heading_hold(command_at(k * dt, phases, start_cmd))
         cmd.vel_command_b[:] = torch.tensor(c, device=uw.device)
         with torch.inference_mode():
             obs, _, dones, _ = env.step(policy(obs))
@@ -170,13 +193,16 @@ def main():
         if video is not None:
             render_frame()
     if video is not None:
-        video.stdin.close()
+        try:
+            video.stdin.close()
+        except BrokenPipeError:
+            pass
         video.wait()
         print(f"[mcdog] wrote {args_cli.video}: {len(frames)} images at {1.0 / dt:g} Hz -> {args_cli.video_fps} fps")
     os.makedirs(os.path.dirname(os.path.abspath(args_cli.out)), exist_ok=True)
     with open(args_cli.out, "w") as fh:
         json.dump({"dt": dt, "joint_names": list(robot.joint_names), "phases": phases,
-                   "policy": os.path.relpath(ckpt), "frames": frames}, fh, separators=(",", ":"))
+                   "policy": os.path.relpath(ckpt), "pre_roll": args_cli.pre_roll, "frames": frames}, fh, separators=(",", ":"))
     xs, zs = [f[0] for f in frames], [f[2] for f in frames]
     print(f"[mcdog] wrote {args_cli.out}: {len(frames)} frames ({len(frames) * dt:.1f} s), "
           f"x {min(xs):.2f} .. {max(xs):.2f} m, base z {min(zs):.3f}..{max(zs):.3f}")
