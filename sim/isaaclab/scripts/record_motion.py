@@ -33,6 +33,13 @@ parser.add_argument("--load_run", default=".*")
 parser.add_argument("--checkpoint", default="model_.*.pt")
 parser.add_argument("--script", default="1.0:0,4.0:0.35,0.6:0,2.5:0",
                     help="phases duration_s:vx[:vy[:wz]] (ramped linearly from the previous phase)")
+parser.add_argument("--command_csv", default=None,
+                    help="CSV with columns t,vx,vy,wz (s, m/s, m/s, rad/s): the command at every step is interpolated "
+                         "from it instead of --script (e.g. a turn rate taken from a real robot's log)")
+parser.add_argument("--yaw_gain", type=float, default=0.0,
+                    help="with a 'yaw' column (rad from the start) in --command_csv: wz += gain * (yaw - robot yaw), "
+                         "so the heading follows the log although the policy turns slower than commanded")
+parser.add_argument("--wz_max", type=float, default=0.6, help="clip of the turn command with --yaw_gain")
 parser.add_argument("--out", default="site/assets/gait.json")
 parser.add_argument("--hold_heading", type=float, default=0.0,
                     help="gain (1/s): while the script asks for no turn, wz = gain * heading error, so the "
@@ -43,6 +50,9 @@ parser.add_argument("--video_fps", type=int, default=30)
 parser.add_argument("--video_cam", default="45,40,1.0", help="az_deg,el_deg,dist_m relative to the robot")
 parser.add_argument("--video_crf", type=int, default=24)
 parser.add_argument("--video_tau", type=float, default=0.25, help="camera follow smoothing (s)")
+parser.add_argument("--video_lead", action="store_true",
+                    help="the smoothed camera also leads by the smoothed velocity * tau: soft, but no lag while "
+                         "the robot walks at a steady speed (it stays where --video_cam puts it)")
 parser.add_argument("--video_shift", type=float, default=0.0,
                     help="aim this far (m) from the robot toward the camera: the robot sits higher in the frame")
 parser.add_argument("--video_frames", type=int, default=0, help="cut the video to exactly this many frames")
@@ -84,9 +94,31 @@ def parse_phase(text: str) -> tuple[float, list[float]]:
     return v[0], (v[1:] + [0.0, 0.0])[:3]
 
 
+def load_command_csv(path: str):
+    import csv
+    with open(path) as fh:
+        rows = [[float(r[k]) for k in ("t", "vx", "vy", "wz", "yaw") if k in r] for r in csv.DictReader(fh)]
+    return rows
+
+
+def csv_command_at(t: float, rows) -> list[float]:
+    """[vx, vy, wz(, yaw)] interpolated at time t."""
+    if t <= rows[0][0]:
+        return list(rows[0][1:])
+    for a, b in zip(rows, rows[1:]):
+        if t <= b[0]:
+            f = (t - a[0]) / (b[0] - a[0]) if b[0] > a[0] else 1.0
+            return [x + f * (y - x) for x, y in zip(a[1:], b[1:])]
+    return list(rows[-1][1:])
+
+
 def main():
     phases = [parse_phase(p) for p in args_cli.script.split(",")]
     total = sum(d for d, _ in phases)
+    cmd_rows = load_command_csv(args_cli.command_csv) if args_cli.command_csv else None
+    if cmd_rows:
+        total = cmd_rows[-1][0]
+        phases = [(total, cmd_rows[0][1:4])]              # pre-roll holds the CSV's first command
     env_cfg = parse_env_cfg(args_cli.task, device=args_cli.device, num_envs=1)
     # one quiet robot: no pushes, no noise, no random commands, start at the origin facing +x
     env_cfg.observations.policy.enable_corruption = False
@@ -140,7 +172,7 @@ def main():
             cmd.vel_command_b[:] = torch.tensor(heading_hold([a * v for v in start_cmd]), device=uw.device)
             with torch.inference_mode():
                 obs, _, _, _ = env.step(policy(obs))
-    frames = []
+    frames, commands = [], []
     video = None
     if args_cli.video:
         az, el, dist = (float(v) for v in args_cli.video_cam.split(","))
@@ -149,15 +181,21 @@ def main():
         look_z = 0.08                                            # aim at the body, not at the base frame
         origin = uw.scene.env_origins[0].tolist()
         p0 = robot.data.root_pos_w[0].tolist()
-        cam_xy = p0[:2]
+        cam_v = robot.data.root_lin_vel_w[0, :2].tolist() if args_cli.video_lead else [0.0, 0.0]
+        cam_xy = [p0[i] - args_cli.video_tau * cam_v[i] for i in range(2)]   # steady state of the smoothing
+        last_p = p0[:2]
         alpha = 1.0 - math.exp(-dt / args_cli.video_tau)          # phone-like smoothing
         shift = [args_cli.video_shift * math.cos(az), args_cli.video_shift * math.sin(az)]   # toward the camera
 
         def render_frame():
             p = robot.data.root_pos_w[0].tolist()
-            cam_xy[0] += alpha * (p[0] - cam_xy[0])
-            cam_xy[1] += alpha * (p[1] - cam_xy[1])
-            target = [cam_xy[0] + shift[0], cam_xy[1] + shift[1], origin[2] + look_z]
+            for i in range(2):
+                cam_v[i] += alpha * ((p[i] - last_p[i]) / dt - cam_v[i])
+                cam_xy[i] += alpha * (p[i] - cam_xy[i])
+                last_p[i] = p[i]
+            lead = args_cli.video_tau if args_cli.video_lead else 0.0
+            target = [cam_xy[0] + lead * cam_v[0] + shift[0], cam_xy[1] + lead * cam_v[1] + shift[1],
+                      origin[2] + look_z]
             uw.sim.set_camera_view([t + o for t, o in zip(target, cam_off)], target)
             uw.sim.render()                                      # the rgb annotator lags one render behind
             img = uw.render()
@@ -178,11 +216,28 @@ def main():
                                     origin[2] + look_z + cam_off[2]], [p0[0] + shift[0], p0[1] + shift[1], origin[2] + look_z])
             uw.sim.render()
             uw.render()
+    def robot_yaw():
+        w, x, y, z = robot.data.root_quat_w[0].tolist()
+        return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+    yaw_prev = robot_yaw()
+    yaw_rel = 0.0
     for k in range(int(round(total / dt))):
-        c = heading_hold(command_at(k * dt, phases, start_cmd))
+        if cmd_rows:
+            c = csv_command_at(k * dt, cmd_rows)
+            if len(c) > 3:
+                yaw_ref, c = c[3], c[:3]
+                if args_cli.yaw_gain > 0:
+                    c[2] = max(-args_cli.wz_max, min(args_cli.wz_max, c[2] + args_cli.yaw_gain * (yaw_ref - yaw_rel)))
+        else:
+            c = heading_hold(command_at(k * dt, phases, start_cmd))
+        commands.append([round(v, 4) for v in c])
         cmd.vel_command_b[:] = torch.tensor(c, device=uw.device)
         with torch.inference_mode():
             obs, _, dones, _ = env.step(policy(obs))
+        yaw_now = robot_yaw()
+        yaw_rel += (yaw_now - yaw_prev + math.pi) % (2 * math.pi) - math.pi
+        yaw_prev = yaw_now
         if bool(dones[0]):
             print(f"[mcdog] WARNING: episode ended at t = {k * dt:.2f} s (fell?) - recording stops")
             break
@@ -202,7 +257,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(args_cli.out)), exist_ok=True)
     with open(args_cli.out, "w") as fh:
         json.dump({"dt": dt, "joint_names": list(robot.joint_names), "phases": phases,
-                   "policy": os.path.relpath(ckpt), "pre_roll": args_cli.pre_roll, "frames": frames}, fh, separators=(",", ":"))
+                   "policy": os.path.relpath(ckpt), "pre_roll": args_cli.pre_roll, "commands": commands, "frames": frames}, fh, separators=(",", ":"))
     xs, zs = [f[0] for f in frames], [f[2] for f in frames]
     print(f"[mcdog] wrote {args_cli.out}: {len(frames)} frames ({len(frames) * dt:.1f} s), "
           f"x {min(xs):.2f} .. {max(xs):.2f} m, base z {min(zs):.3f}..{max(zs):.3f}")
