@@ -173,11 +173,11 @@ const lazyIo = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const v = e.target;
     if (e.isIntersecting) {
-      if (!v.src) { v.src = v.dataset.lazy + ".mp4"; v.load(); }
+      if (!v.src) { v.preload = "auto"; v.src = v.dataset.lazy + ".mp4"; v.load(); }
       tryPlay(v);
     } else if (!v.paused) v.pause();
   }
-}, { rootMargin: "100px 0px", threshold: 0.15 });
+}, { rootMargin: "400px 0px", threshold: 0.15 });
 for (const v of document.querySelectorAll("video[data-lazy]")) {
   prep(v);
   v.poster = v.dataset.lazy + ".jpg";
@@ -191,8 +191,33 @@ for (const v of document.querySelectorAll("video[data-lazy]")) {
 
 const io = new IntersectionObserver((entries) => {
   for (const e of entries) players.find((p) => p.root === e.target)?.show(e.isIntersecting);
-}, { rootMargin: "100px 0px", threshold: 0.15 });
+}, { rootMargin: "400px 0px", threshold: 0.15 });
 for (const root of document.querySelectorAll("[data-player]")) io.observe(setupPlayer(root).root);
+
+// After the page has loaded, every video that is chosen right now is fetched in the background,
+// one after the other in page order, so it plays at once when scrolled to (the ones on screen
+// first). Players load theirs on their own when they come near.
+function preload(v) {
+  return new Promise((done) => {
+    if (!v || !v.dataset.src || v.src.endsWith(v.dataset.src)) return done();
+    v.preload = "auto";
+    v.src = v.dataset.src;
+    v.load();
+    const end = () => { clearTimeout(t); v.removeEventListener("canplay", end); v.removeEventListener("error", end); done(); };
+    const t = setTimeout(end, 6000);
+    v.addEventListener("canplay", end);
+    v.addEventListener("error", end);
+  });
+}
+async function preloadAll() {
+  for (const P of players) { await preload(P.video); await preload(P.side); }
+  for (const v of document.querySelectorAll("video[data-lazy]")) {
+    v.dataset.src = v.dataset.src || v.dataset.lazy + ".mp4";
+    await preload(v);
+  }
+}
+const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 300));
+setTimeout(() => idle(preloadAll), 1200);             // after the hero has its model (no need to wait for "load")
 
 // one frame loop for all players: sim / log follow their video, a segment loops
 function frame() {
