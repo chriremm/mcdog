@@ -278,6 +278,7 @@ figcaption b { color: var(--fg); font-weight: 700; }
   width: min(100%, calc(min(64vh, 700px) * 4 / 3 + 16px));
 }
 .stage.one { grid-template-columns: minmax(0, 1fr); width: min(100%, calc(min(64vh, 700px) * 2 / 3)); }
+.stage.two.solo { grid-template-columns: calc((100% - clamp(8px, 1.6vw, 16px)) / 2); justify-content: center; }
 .stage.phone-stage { grid-template-columns: minmax(0, 1fr); width: min(100%, 780px); }
 .media { position: relative; margin: 0; min-width: 0; }
 .media[hidden] { display: none; }

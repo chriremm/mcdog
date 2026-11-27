@@ -101,8 +101,7 @@ function setupPlayer(root) {
     if (sim) {
       const on = !!b.dataset.sim;
       simFig.hidden = !on;
-      stage.classList.toggle("one", !on);
-      stage.classList.toggle("two", on);
+      stage.classList.toggle("solo", !on);              // same size, so the page does not move
       if (on) {
         sim.then((view) => view.show(b.dataset.sim, JSON.parse(b.dataset.cam || "{}")).then(() => view)).then((view) => {
           if (P.cur !== b) return;
@@ -114,8 +113,7 @@ function setupPlayer(root) {
     if (simVid) {                                     // the rendering: starts with the real video
       const on = !!b.dataset.simvideo;
       simFig.hidden = !on;
-      stage.classList.toggle("one", !on);
-      stage.classList.toggle("two", on);
+      stage.classList.toggle("solo", !on);              // same size, so the page does not move
       if (on) {
         const src = b.dataset.simvideo + ".mp4";
         simVid.poster = b.dataset.simvideo + ".jpg";
@@ -153,6 +151,23 @@ function setupPlayer(root) {
     v.addEventListener("loadeddata", () => { if (P.visible && (P.video === v || P.side === v)) tryPlay(v); });
   }
   select(buttons.find((b) => "default" in b.dataset) || buttons[0]);
+
+  // the text under the player keeps the height of its longest text, so switching never moves
+  // the page (measured again when the width changes)
+  let fitW = 0;
+  const fitDesc = () => {
+    const w = desc.clientWidth;
+    if (!w || w === fitW) return;
+    fitW = w;
+    const now = desc.textContent;
+    desc.style.minHeight = "";
+    let h = 0;
+    for (const x of buttons) { desc.textContent = x.dataset.text || ""; h = Math.max(h, desc.offsetHeight); }
+    desc.textContent = now;
+    desc.style.minHeight = h + "px";
+  };
+  new ResizeObserver(fitDesc).observe(desc);
+  if (document.fonts) document.fonts.ready.then(() => { fitW = 0; fitDesc(); });
 
   P.show = (on) => {
     P.visible = on;
