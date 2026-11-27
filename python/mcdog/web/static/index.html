@@ -3,262 +3,287 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#111418">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>mcdog</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg">
   <link rel="stylesheet" href="/static/style.css">
+  <script type="importmap">{ "imports": { "three": "/static/vendor/three.module.min.js" } }</script>
 </head>
-<body>
-  <header>
-    <span id="conn" class="dot off" title="connection"></span>
-    <span id="mode">offline</span>
-    <span id="control"></span>
-    <span id="pad" title="controller (tap: what the buttons do)" hidden>🎮</span>
+<body data-page="drive">
+  <!-- the robot in 3D, full screen behind the drive view (robot3d.js, fallback preview.js) -->
+  <div id="video"><canvas id="live-view" aria-label="the robot: joint angles from the servos, tilt from the IMU (drag to turn)"></canvas></div>
+
+  <header id="top">
+    <button class="wordmark tab" data-tab="drive" title="drive">mcdog</button>
+    <span id="state" class="state" title="connection · mode"><i id="conn" class="dot"></i><span id="mode">offline</span></span>
+    <span id="control" class="flag" hidden></span>
+    <nav id="tabs" aria-label="views">
+      <button class="tab" data-tab="go">go</button>
+      <button class="tab" data-tab="emotes">emotes</button>
+      <button class="tab" data-tab="pose">pose</button>
+      <button class="tab" data-tab="status">system</button>
+      <button class="tab" data-tab="tests">tests</button>
+    </nav>
     <span class="spacer"></span>
-    <span id="battery">-- V</span>
-    <span id="temp">-- °C</span>
-    <button class="small tab-open" data-tab="go">Go</button>
-    <button class="small tab-open" data-tab="emotes">Emotes</button>
-    <button class="small tab-open" data-tab="pose">Pose</button>
-    <button class="small tab-open" data-tab="status">Status</button>
-    <button class="small tab-open" data-tab="imu">IMU</button>
-    <button class="small tab-open" data-tab="tests">Tests</button>
-    <button class="small danger power-off" title="power off the robot">⏻</button>
+    <button id="pad" class="icon" title="controller (tap: what the buttons do)" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4l.6 4.2a2 2 0 0 1-3.5 1.6L15.5 15h-7l-2.6 2.8a2 2 0 0 1-3.5-1.6L3 12a4 4 0 0 1 4-4z"/><path d="M7.5 10.5v3M6 12h3"/><circle cx="16" cy="11" r=".6"/><circle cx="17.6" cy="12.8" r=".6"/></svg>
+    </button>
+    <span id="battery" class="meta" title="battery">– V</span>
+    <span id="temp" class="meta" title="hottest servo">– °C</span>
+    <button class="icon power-off" title="power off the robot" aria-label="power off the robot">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M7.1 6.6a7 7 0 1 0 9.8 0"/></svg>
+    </button>
+    <button id="close-drawer" class="icon close" aria-label="back to driving" title="back to driving">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button class="stop-pill stop-any" title="E-STOP (Space / Esc)">STOP</button>
   </header>
 
-  <div id="estop-banner" hidden>
-    <span>E-STOP active · torque off</span>
-    <button id="estop-release" class="small">Release</button>
-  </div>
-
-  <div id="goal-banner" hidden>
-    <span id="goal-banner-text">GO</span>
-    <button id="goal-banner-stop" class="small">■ Stop</button>
+  <div id="banners">
+    <div id="estop-banner" class="banner red" hidden>
+      <span>E-STOP · torque off</span>
+      <button id="estop-release">release</button>
+    </div>
+    <div id="goal-banner" class="banner green" hidden>
+      <span id="goal-banner-text">go</span>
+      <button id="goal-banner-stop">stop</button>
+    </div>
   </div>
 
   <div id="estop-fail" hidden>
     <b>E-STOP FAILED</b> <span id="estop-fail-msg"></span>
-    <div>The torque may still be on: <b>hold the robot and pull the battery.</b></div>
-    <button id="estop-retry" class="small">STOP again</button> <button id="estop-fail-close" class="small">✕</button>
+    <p>The torque may still be on: <b>hold the robot and pull the battery.</b></p>
+    <div class="row"><button id="estop-retry">STOP again</button><button id="estop-fail-close">close</button></div>
   </div>
 
-  <main>
+  <!-- drive: a stick under each thumb, the robot between them ------------------------------------>
+  <main id="drive">
     <div class="stick" id="stick-move"><div class="knob"></div><span class="label">move</span></div>
-
-    <section id="center">
-      <div id="video"><canvas id="live-view" title="live pose (drag to rotate)"></canvas></div>
-      <div id="modes">
-        <button data-mode="stand">Stand</button>
-        <button data-mode="walk">Walk</button>
-        <button data-mode="sit">Sit</button>
-        <button data-mode="recover" title="get up with the recovery policy (after a fall)">Get up</button>
-      </div>
-      <div id="odom-line" class="hint" title="leg odometry (Go tab)"></div>
-      <label id="speed-label">speed <input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"> <span id="speed-val">50%</span></label>
-      <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, gamepad △ / Options / L1+R1)">STOP</button>
-    </section>
-
     <div class="stick" id="stick-turn"><div class="knob"></div><span class="label">turn</span></div>
+    <section id="center">
+      <label id="speed-label"><span>speed</span><input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"><output id="speed-val">50%</output></label>
+      <div id="modes" class="seg">
+        <button data-mode="stand">stand</button>
+        <button data-mode="walk">walk</button>
+        <button data-mode="sit">sit</button>
+        <button data-mode="recover" title="get up with the recovery policy (after a fall)">get up</button>
+      </div>
+      <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, controller △ / Options / L1+R1)">STOP</button>
+    </section>
+    <div id="odom-line" hidden></div>
   </main>
 
-  <aside id="drawer" hidden>
-    <div class="drawer-head">
-      <nav>
-        <button class="tab" data-tab="go">Go</button>
-        <button class="tab" data-tab="emotes">Emotes</button>
-        <button class="tab" data-tab="pose">Pose</button>
-        <button class="tab" data-tab="status">Status</button>
-        <button class="tab" data-tab="imu">IMU</button>
-        <button class="tab" data-tab="tests">Tests</button>
-      </nav>
-      <button class="stop-small stop-any">STOP</button>
-      <button id="close-drawer" class="small">✕</button>
-    </div>
+  <!-- the other views open full screen over it (the header stays: one tap to the next) ------------->
+  <div id="drawer" hidden>
 
-    <!-- go: closed-loop moves on the leg odometry -------------------------------->
+    <!-- go: closed-loop moves on the leg odometry -->
     <section class="panel" data-panel="go">
-      <canvas id="odom-view" class="preview" title="path from the odometry, grid 0.5 m, robot at the arrow"></canvas>
-      <p class="hint" id="odom-state">odometry: –</p>
-      <div class="row wrap">
-        <button id="odom-reset" class="small">Reset pose (here = 0)</button>
-        <label class="check"><input type="checkbox" id="goal-stand-after" checked> stand when done</label>
-      </div>
-      <div id="goal-run" hidden>
-        <div id="goal-run-text"></div>
-        <button id="goal-stop">■ Stop goal</button>
-      </div>
-      <p class="hint">From <b>Stand</b> (it switches to Walk by itself). Stops on Stop goal, STOP, any stick or mode
-        change, and when this phone goes quiet. Keep the STOP at hand and the floor clear.</p>
-      <div class="gain-grid">
-        <label>speed <input id="goal-speed" type="range" min="0.03" max="0.26" step="0.01" value="0.15"> <span class="unit" id="goal-speed-val">0.15 m/s</span></label>
-        <label>turn <input id="goal-turn-speed" type="range" min="6" max="34" step="1" value="34"> <span class="unit" id="goal-turn-speed-val">34 °/s</span></label>
-      </div>
+      <div class="split">
+        <div class="view-box">
+          <canvas id="odom-view" title="path from the odometry, grid 0.5 m, robot at the arrow"></canvas>
+          <p class="view-note" id="odom-state">odometry: –</p>
+          <button id="odom-reset" class="pill sm view-tool" title="the robot's position becomes the start">here = start</button>
+        </div>
+        <div class="side">
+          <div class="seg sub" data-subs="go">
+            <button data-sub="goals">goals</button>
+            <button data-sub="drive">drive</button>
+            <button data-sub="tracks">tracks</button>
+            <button data-sub="calib">calibrate</button>
+          </div>
 
-      <h3>Free drive</h3>
-      <p class="hint">Set the sliders, then <b>Drive</b>: it walks with that command until Stop (the sliders
-        change it while it drives). Same stops as a goal. Limits: the policy's trained ranges.</p>
-      <div class="gain-grid">
-        <label>forward <input id="drive-vx" type="range" min="-0.2" max="0.26" step="0.01" value="0"> <span class="unit" id="drive-vx-val">0.00 m/s</span></label>
-        <label>left <input id="drive-vy" type="range" min="-0.2" max="0.2" step="0.01" value="0"> <span class="unit" id="drive-vy-val">0.00 m/s</span></label>
-        <label>turn left <input id="drive-wz" type="range" min="-34" max="34" step="1" value="0"> <span class="unit" id="drive-wz-val">0 °/s</span></label>
-      </div>
-      <div class="row wrap">
-        <button id="drive-go">▶ Drive</button>
-        <button id="drive-stop" class="small">■ Stop</button>
-        <button id="drive-zero" class="small">sliders to 0</button>
-      </div>
+          <div class="sub-panel" data-subpanel="goals">
+            <div id="goal-run" class="run" hidden>
+              <div id="goal-run-text"></div>
+              <button id="goal-stop">stop</button>
+            </div>
+            <p class="kicker">move</p>
+            <div id="goal-moves" class="pills"></div>
+            <p class="kicker">turn</p>
+            <div id="goal-turns" class="pills"></div>
+            <p class="kicker">patterns</p>
+            <div class="pills">
+              <button class="pill" id="goal-square" title="4 × (1 m forward, 90° left)">square 1 m</button>
+              <button class="pill" id="goal-back" title="1 m, 180°, 1 m, 180°">there and back</button>
+            </div>
+            <details class="more">
+              <summary>custom · speed <span class="muted" id="goal-speeds-sum"></span></summary>
+              <div class="form">
+                <label class="field">move <input id="goal-dist" type="number" min="0.01" max="10" step="0.05" value="1.0"><span class="unit">m</span>
+                  <select id="goal-dir"><option value="f">forward</option><option value="b">backward</option>
+                    <option value="l">left</option><option value="r">right</option></select>
+                  <button id="goal-move-go" class="pill sm">go</button></label>
+                <label class="field">turn <input id="goal-deg" type="number" min="1" max="1080" step="5" value="90"><span class="unit">°</span>
+                  <select id="goal-turn-dir"><option value="1">left</option><option value="-1">right</option></select>
+                  <button id="goal-turn-go" class="pill sm">go</button></label>
+                <label class="slide">speed <input id="goal-speed" type="range" min="0.03" max="0.26" step="0.01" value="0.15"><output id="goal-speed-val">0.15 m/s</output></label>
+                <label class="slide">turn <input id="goal-turn-speed" type="range" min="6" max="34" step="1" value="34"><output id="goal-turn-speed-val">34 °/s</output></label>
+                <label class="toggle"><input type="checkbox" id="goal-stand-after" checked><span>stand when done</span></label>
+              </div>
+            </details>
+            <p class="note">From stand, switches to walk by itself. Stops on stop, STOP, a stick, a mode, or when this phone goes quiet.</p>
+          </div>
 
-      <h3>Move</h3>
-      <div id="goal-moves" class="goal-grid"></div>
-      <div class="row wrap">
-        <input id="goal-dist" type="number" min="0.01" max="10" step="0.05" value="1.0"> m
-        <select id="goal-dir"><option value="f">forward</option><option value="b">backward</option>
-          <option value="l">left</option><option value="r">right</option></select>
-        <button id="goal-move-go" class="small">Go</button>
-      </div>
+          <div class="sub-panel" data-subpanel="drive">
+            <p class="note">Walks with this command until stop; the sliders change it while it drives. The ends are the policy's trained ranges.</p>
+            <label class="slide">forward <input id="drive-vx" type="range" min="-0.2" max="0.26" step="0.01" value="0"><output id="drive-vx-val">0.00 m/s</output></label>
+            <label class="slide">left <input id="drive-vy" type="range" min="-0.2" max="0.2" step="0.01" value="0"><output id="drive-vy-val">0.00 m/s</output></label>
+            <label class="slide">turn <input id="drive-wz" type="range" min="-34" max="34" step="1" value="0"><output id="drive-wz-val">0 °/s</output></label>
+            <div class="pills">
+              <button id="drive-go" class="pill primary">drive</button>
+              <button id="drive-stop" class="pill">stop</button>
+              <button id="drive-zero" class="pill">all to 0</button>
+            </div>
+          </div>
 
-      <h3>Turn</h3>
-      <div id="goal-turns" class="goal-grid"></div>
-      <div class="row wrap">
-        <input id="goal-deg" type="number" min="1" max="1080" step="5" value="90"> °
-        <select id="goal-turn-dir"><option value="1">left</option><option value="-1">right</option></select>
-        <button id="goal-turn-go" class="small">Go</button>
-      </div>
+          <div class="sub-panel" data-subpanel="tracks">
+            <p class="note">Every walk is recorded: odometry pose and command, 20 per second.</p>
+            <ol id="track-list" class="list"></ol>
+            <div class="pills"><a class="pill" href="/static/track.html" target="_blank">track player</a></div>
+          </div>
 
-      <h3>Test patterns</h3>
-      <div class="row wrap">
-        <button class="small" id="goal-square">square 1 m (4 × 1 m + 90° left)</button>
-        <button class="small" id="goal-back">there and back (1 m, 180°, 1 m, 180°)</button>
+          <div class="sub-panel" data-subpanel="calib">
+            <p class="note">Measure what the robot really did after a goal (tape from the start mark, a line on the floor for
+              angles) and enter it. Each measurement suggests a factor: new = in use × measured / odometry.</p>
+            <ol id="goal-history" class="list"></ol>
+            <p class="kicker">factors</p>
+            <p class="note" id="calib-state"></p>
+            <div class="form">
+              <label class="field">forward <input id="calib-forward" type="number" min="0.2" max="5" step="0.01"><span class="unit" id="sug-forward"></span></label>
+              <label class="field">lateral <input id="calib-lateral" type="number" min="0.2" max="5" step="0.01"><span class="unit" id="sug-lateral"></span></label>
+              <label class="field">yaw <input id="calib-yaw" type="number" min="0.2" max="5" step="0.01"><span class="unit" id="sug-yaw"></span></label>
+            </div>
+            <div class="pills">
+              <button id="calib-set" class="pill primary">set factors</button>
+              <button id="calib-suggested" class="pill">use suggestions</button>
+            </div>
+          </div>
+        </div>
       </div>
-
-      <h3>Tracks: everything it walked</h3>
-      <p class="hint">Every walk (goals, free drive, joystick, gamepad) is recorded with the time: pose from the
-        odometry and the command, 20 per second. Download as CSV / JSON, or play it next to a video.</p>
-      <ol id="track-list" class="track-list"></ol>
-      <div class="row wrap"><a class="button small" href="/static/track.html" target="_blank">open the track player</a></div>
-
-      <h3>Results: what was measured?</h3>
-      <p class="hint">After a step, measure what the robot really did (tape measure from the start mark, angle with a
-        line on the floor) and enter it: m for moves, degrees for turns. Each measurement suggests a factor.</p>
-      <ol id="goal-history"></ol>
-
-      <h3>Calibration</h3>
-      <p class="hint" id="calib-state"></p>
-      <div class="gain-grid">
-        <label>forward <input id="calib-forward" type="number" min="0.2" max="5" step="0.01"> <span class="unit" id="sug-forward"></span></label>
-        <label>lateral <input id="calib-lateral" type="number" min="0.2" max="5" step="0.01"> <span class="unit" id="sug-lateral"></span></label>
-        <label>yaw <input id="calib-yaw" type="number" min="0.2" max="5" step="0.01"> <span class="unit" id="sug-yaw"></span></label>
-      </div>
-      <div class="row wrap">
-        <button id="calib-set">Set factors</button>
-        <button id="calib-suggested" class="small">use suggestions</button>
-      </div>
-      <p class="hint">factor new = factor in use × measured / odometry. Saved on the robot (odometry_node), they
-        apply to the next steps. docs/odometry.md</p>
     </section>
 
-    <!-- emotes ---------------------------------------------------------------->
+    <!-- emotes -->
     <section class="panel" data-panel="emotes">
-      <p class="hint">Emotes play from <b>Stand</b> and return to it. New ones: build them in the Pose tab.</p>
-      <ul id="emote-list"></ul>
+      <ul id="emote-list" class="cards"></ul>
+      <p class="note">Emotes play from stand and return to it. New ones: pose them in <button class="link tab" data-tab="pose">pose</button>.</p>
     </section>
 
-    <!-- pose editor ----------------------------------------------------------->
+    <!-- pose editor -->
     <section class="panel" data-panel="pose">
-      <canvas id="pose-view" class="preview" title="drag to rotate"></canvas>
-      <div class="row wrap">
-        <label class="check"><input type="checkbox" id="live"> live on robot</label>
-        <label class="check"><input type="checkbox" id="mirror-lr" checked> left = right</label>
-        <label class="check"><input type="checkbox" id="mirror-fh"> front = hind</label>
-      </div>
-      <div class="row wrap">
-        <button class="small" id="pose-stand">stand pose</button>
-        <button class="small" id="pose-robot">from robot</button>
-      </div>
-      <p class="hint" id="live-hint">Live: the robot follows the sliders slowly (Stand first). Stand ends it.</p>
-      <div id="sliders"></div>
-
-      <h3>Keyframes</h3>
-      <div class="row">
-        <label class="inline">duration <input id="kf-duration" type="number" min="0.1" max="10" step="0.1" value="1.0"> s</label>
-        <label class="inline">hold <input id="kf-hold" type="number" min="0" max="10" step="0.1" value="0"> s</label>
-      </div>
-      <div class="row">
-        <button id="add-frame">Add keyframe</button>
-        <button id="preview-frames" class="small">preview</button>
-        <button id="clear-frames" class="small">clear</button>
-      </div>
-      <ol id="frames"></ol>
-      <div class="row">
-        <input id="emote-name" placeholder="emote name, e.g. my-trick" pattern="[a-z0-9][a-z0-9_-]*">
-        <button id="save-emote">Save</button>
+      <div class="split">
+        <div class="view-box">
+          <canvas id="pose-view" title="drag to turn · green: the robot now"></canvas>
+          <p class="view-note" id="live-hint">white: the pose · green: the robot now, where it differs</p>
+        </div>
+        <div class="side">
+          <div class="seg sub" data-subs="pose">
+            <button data-sub="joints">joints</button>
+            <button data-sub="frames">keyframes <span class="count" id="frame-count"></span></button>
+          </div>
+          <div class="sub-panel" data-subpanel="joints">
+            <div class="toggles">
+              <label class="toggle"><input type="checkbox" id="live"><span>live on robot</span></label>
+              <label class="toggle"><input type="checkbox" id="mirror-lr" checked><span>left = right</span></label>
+              <label class="toggle"><input type="checkbox" id="mirror-fh"><span>front = hind</span></label>
+            </div>
+            <div class="pills">
+              <button class="pill sm" id="pose-stand">stand pose</button>
+              <button class="pill sm" id="pose-robot">from robot</button>
+            </div>
+            <div id="sliders"></div>
+          </div>
+          <div class="sub-panel" data-subpanel="frames">
+            <div class="form">
+              <label class="field">duration <input id="kf-duration" type="number" min="0.1" max="10" step="0.1" value="1.0"><span class="unit">s</span>
+                hold <input id="kf-hold" type="number" min="0" max="10" step="0.1" value="0"><span class="unit">s</span></label>
+            </div>
+            <div class="pills">
+              <button id="add-frame" class="pill primary">add keyframe</button>
+              <button id="preview-frames" class="pill">preview</button>
+              <button id="clear-frames" class="pill">clear</button>
+            </div>
+            <ol id="frames" class="list"></ol>
+            <div class="form">
+              <label class="field grow"><input id="emote-name" placeholder="emote name, e.g. my-trick" pattern="[a-z0-9][a-z0-9_-]*">
+                <button id="save-emote" class="pill primary">save</button></label>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- status ---------------------------------------------------------------->
+    <!-- system: battery, computer, servos, IMU (was Status + IMU) -->
     <section class="panel" data-panel="status">
-      <h3>System</h3>
-      <table id="system"><tbody></tbody></table>
-      <div class="row"><button class="small danger power-off">⏻ Power off robot</button></div>
-      <h3>Joints</h3>
-      <table id="telemetry"><thead><tr><th>joint</th><th>angle</th><th>temp</th></tr></thead><tbody></tbody></table>
-      <p class="hint" id="imu"></p>
-      <p class="hint" id="status-extra"></p>
+      <div class="tiles" id="system"></div>
+      <div class="split even">
+        <div>
+          <p class="kicker">joints <span class="muted">angle · temperature</span></p>
+          <div id="telemetry" class="legs"></div>
+        </div>
+        <div>
+          <p class="kicker">imu</p>
+          <div class="imu">
+            <canvas id="imu-view" title="horizon: roll and pitch of the body"></canvas>
+            <table id="imu-table"><tbody></tbody></table>
+          </div>
+          <p class="note">x forward, y left, z up. Left side down: roll &lt; 0. Nose down: pitch &gt; 0. Yaw drifts (no magnetometer).</p>
+        </div>
+      </div>
+      <div class="pills end">
+        <button class="pill" id="pad-help-open">controller buttons</button>
+        <button class="pill danger power-off">power off</button>
+      </div>
+      <p class="note" id="status-extra"></p>
     </section>
 
-    <!-- imu ------------------------------------------------------------------->
-    <section class="panel" data-panel="imu">
-      <canvas id="imu-view" class="preview" title="drag to rotate"></canvas>
-      <table id="imu-table"><tbody></tbody></table>
-      <p class="hint">Base frame: x forward (red), y left (green), z up (blue). Robot level: roll = pitch = 0,
-        gravity [0, 0, -1]. Left side down: roll &lt; 0. Nose down: pitch &gt; 0. Yaw drifts without a magnetometer.</p>
-    </section>
-
-    <!-- test settings ------------------------------------------------------->
+    <!-- test settings -->
     <section class="panel" data-panel="tests">
-      <p class="warnbox">Use <b>kp ≤ <span id="kp-red">5.5</span></b>: kp 7 / kd 1.3 already starts an 8-9 Hz
-        oscillation on the HAA joints (gain sweep, held in the air); raise kd together with kp. Outside what the
-        policy was trained with the robot may shake: keep the <b>STOP</b> at hand.</p>
-
-      <h3>Recording</h3>
-      <div class="row wrap">
-        <label class="inline">max <input id="rec-seconds" type="number" min="5" max="3600" step="5" value="600"> s</label>
-        <button id="rec-toggle">● Start recording</button>
+      <div class="seg sub" data-subs="tests">
+        <button data-sub="policy">policy</button>
+        <button data-sub="gains">gains</button>
+        <button data-sub="record">record</button>
+        <button data-sub="log">log</button>
       </div>
-      <p class="hint" id="rec-state">not recording</p>
-
-      <h3>Walking policy</h3>
-      <p class="hint" id="policy-state"></p>
-      <ul id="policy-list" class="pick-list"></ul>
-      <div class="row wrap">
-        <label class="check"><input type="checkbox" id="policy-keep"> keep after a restart (~/policies/current)</label>
+      <div class="sub-panel" data-subpanel="policy">
+        <p class="note" id="policy-state"></p>
+        <ul id="policy-list" class="cards wide"></ul>
+        <label class="toggle"><input type="checkbox" id="policy-keep"><span>keep after a restart (~/policies/current)</span></label>
       </div>
-
-      <h3>PWM joint gains</h3>
-      <p class="hint" id="gains-state">–</p>
-      <p class="hint" id="trained-info"></p>
-      <div id="gain-presets" class="row wrap"></div>
-      <div class="gain-grid">
-        <label>kp <input id="gain-kp" type="number"> <span class="unit">N·m/rad</span></label>
-        <label>kd <input id="gain-kd" type="number"> <span class="unit">N·m·s/rad</span></label>
-        <label>back-EMF <input id="gain-backemf" type="number"> <span class="unit">0…1</span></label>
+      <div class="sub-panel" data-subpanel="gains">
+        <p class="warn">kp ≤ <b id="kp-red">5.5</b>: kp 7 / kd 1.3 starts an 8-9 Hz oscillation on the hips. Raise kd with kp, keep the STOP at hand.</p>
+        <p class="note" id="gains-state">–</p>
+        <p class="note" id="trained-info"></p>
+        <div id="gain-presets" class="pills"></div>
+        <div class="form gain-grid">
+          <label class="field">kp <input id="gain-kp" type="number"><span class="unit">N·m/rad</span></label>
+          <label class="field">kd <input id="gain-kd" type="number"><span class="unit">N·m·s/rad</span></label>
+          <label class="field">back-EMF <input id="gain-backemf" type="number"><span class="unit">0…1</span></label>
+        </div>
+        <div class="pills">
+          <button id="gains-set" class="pill primary">set gains</button>
+          <button id="gains-reset" class="pill">default</button>
+        </div>
       </div>
-      <div class="row wrap">
-        <button id="gains-set">Set gains</button>
-        <button id="gains-reset" class="small">default</button>
+      <div class="sub-panel" data-subpanel="record">
+        <div class="form">
+          <label class="field">max <input id="rec-seconds" type="number" min="5" max="3600" step="5" value="600"><span class="unit">s</span>
+            <button id="rec-toggle" class="pill rec">● start recording</button></label>
+        </div>
+        <p class="note" id="rec-state">not recording</p>
+        <p class="kicker">note</p>
+        <textarea id="test-note" rows="2" placeholder="e.g. shakes when walking backward"></textarea>
+        <div class="pills"><button id="note-save" class="pill">save note</button></div>
       </div>
-
-      <h3>Note</h3>
-      <textarea id="test-note" rows="2" placeholder="e.g. shakes when walking backward"></textarea>
-      <div class="row"><button id="note-save" class="small">Save note</button></div>
-
-      <h3>Test log</h3>
-      <p class="hint" id="log-path"></p>
-      <ol id="test-log"></ol>
+      <div class="sub-panel" data-subpanel="log">
+        <p class="note" id="log-path"></p>
+        <ol id="test-log"></ol>
+      </div>
     </section>
-  </aside>
+  </div>
 
   <div id="toast" hidden></div>
   <script src="/static/preview.js"></script>
@@ -266,5 +291,6 @@
   <script src="/static/app.js"></script>
   <script src="/static/gamepad.js"></script>
   <script src="/static/go.js"></script>
+  <script type="module" src="/static/robot3d.js"></script>
 </body>
 </html>

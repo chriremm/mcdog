@@ -1,8 +1,8 @@
-// 3D stick-figure preview of the robot: forward kinematics from /api/model, drawn on a canvas.
+// Fallback 3D stick figure (no WebGL, or no robot assets; normally robot3d.js draws the robot): forward kinematics from /api/model, drawn on a canvas.
 // Drag to orbit. No dependencies.
 "use strict";
 
-const LEG_COLORS = { LF: "#4fc3a1", LH: "#4fc3a1", RF: "#6aa9ff", RH: "#6aa9ff" };
+const LEG_COLORS = { LF: "#f2f2f2", LH: "#f2f2f2", RF: "#b8b8b8", RH: "#b8b8b8" };   // the app's white; the 3D view is robot3d.js
 
 function rpyMatrix([r, p, y]) {
   const [cr, sr, cp, sp, cy, sy] = [Math.cos(r), Math.sin(r), Math.cos(p), Math.sin(p), Math.cos(y), Math.sin(y)];
@@ -92,7 +92,7 @@ class Preview {
     const R0 = tilt(this.poses[0]);
     const gz = first ? Math.min(...Object.values(first).map((pts) => apply(R0, pts[pts.length - 1])[2])) - 0.01 : -0.17;
     this.R = I;
-    ctx.strokeStyle = "#2c333d";
+    ctx.strokeStyle = "#1c1c1c";
     ctx.lineWidth = dpr;
     for (let k = -3; k <= 3; k++) {
       this.line([k * 0.05, -0.15, gz], [k * 0.05, 0.15, gz]);
@@ -135,7 +135,7 @@ class Preview {
     const corners = [];
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1])
       corners.push([c[0] + dx * s[0] / 2, c[1] + dy * s[1] / 2, c[2] + dz * s[2] / 2]);
-    this.ctx.strokeStyle = color || "#8a96a6";
+    this.ctx.strokeStyle = color || "#8a8a8a";
     this.ctx.lineWidth = 2 * (window.devicePixelRatio || 1);
     const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
     for (const [a, b] of edges) this.line(corners[a], corners[b]);

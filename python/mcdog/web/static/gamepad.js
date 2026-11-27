@@ -160,3 +160,6 @@ if ("ongamepadconnected" in window || navigator.getGamepads) {
 } else if (!window.isSecureContext) {
   console.info("gamepad: this browser offers controllers only over https");
 }
+
+// the system page lists the buttons too, also without a controller
+if ($("#pad-help-open")) $("#pad-help-open").addEventListener("click", padHelpToggle);

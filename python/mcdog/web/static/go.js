@@ -20,7 +20,10 @@ function goStop() { driving = false; send({ t: "goal_stop" }); }
 function showGoalSpeeds() {
   $("#goal-speed-val").textContent = `${parseFloat($("#goal-speed").value).toFixed(2)} m/s`;
   $("#goal-turn-speed-val").textContent = `${$("#goal-turn-speed").value} °/s`;
+  $("#goal-speeds-sum").textContent = `· ${parseFloat($("#goal-speed").value).toFixed(2)} m/s · ${$("#goal-turn-speed").value} °/s` +
+    ($("#goal-stand-after").checked ? "" : " · keeps walking");
 }
+$("#goal-stand-after").addEventListener("change", showGoalSpeeds);
 $("#goal-speed").addEventListener("input", showGoalSpeeds);
 $("#goal-turn-speed").addEventListener("input", showGoalSpeeds);
 
@@ -79,10 +82,10 @@ function showTracks(list) {
   for (const t of list || []) {
     const li = document.createElement("li");
     const when = (t.start || "").slice(11, 19);
-    li.innerHTML = `<b>${esc(when)}</b> · ${t.duration.toFixed(0)} s · ${t.distance.toFixed(2)} m` +
-      (t.goals ? ` · ${t.goals} event${t.goals > 1 ? "s" : ""}` : "") + (t.recording ? ` · <span class="bad">recording</span>` : "") +
-      ` <a href="/api/tracks/${t.id}.csv">CSV</a><a href="/api/tracks/${t.id}.json?download=1">JSON</a>` +
-      `<a href="/static/track.html?id=${t.id}" target="_blank">play</a>`;
+    li.innerHTML = `<span class="grow"><b>${esc(when)}</b> <span class="muted">· ${t.duration.toFixed(0)} s · ${t.distance.toFixed(2)} m` +
+      (t.goals ? ` · ${t.goals} event${t.goals > 1 ? "s" : ""}` : "") + `</span>` + (t.recording ? ` <span class="bad">recording</span>` : "") + `</span>` +
+      `<a href="/static/track.html?id=${t.id}" target="_blank">play</a><a href="/api/tracks/${t.id}.csv">csv</a>` +
+      `<a href="/api/tracks/${t.id}.json?download=1">json</a>`;
     ol.appendChild(li);
   }
   if (!ol.children.length) ol.innerHTML = `<li class="desc">nothing walked yet</li>`;
@@ -95,7 +98,7 @@ function goStatus(s) {
     const last = trail[trail.length - 1];
     if (!last || Math.hypot(o.x - last[0], o.y - last[1]) > 0.01) trail.push([o.x, o.y]);
     if (trail.length > 3000) trail.splice(0, 1000);
-    $("#odom-line").textContent = `x ${f2(o.x)} m · y ${f2(o.y)} m · ${(o.yaw * R2D).toFixed(0)}°` +
+    $("#odom-line").textContent = `x ${f2(o.x)} m · y ${f2(o.y)} m · ${(o.yaw * R2D).toFixed(0)}°` +   // (hidden in the drive view)
       (o.age > 0.5 ? " · odometry STALE" : "");
   } else $("#odom-line").textContent = "";
   if (g && !g.free && !g.starting && driving && goStatus.wasFree) { driving = false; toast("free drive stopped", 3000); }
@@ -109,10 +112,10 @@ function goStatus(s) {
     if (!g.starting && !g.free && g.steps > 1) text += ` · step ${g.index + 1}/${g.steps}`;
     if (g.phase === "settle") text += " · settling";
     else if (typeof g.remaining === "number") text += ` · ${g.kind === "turn" ? g.remaining.toFixed(0) + "°" : g.remaining.toFixed(2) + " m"} to go`;
-    $("#goal-banner-text").textContent = `GO: ${text}`;
+    $("#goal-banner-text").textContent = `GO · ${text}`;
     $("#goal-run-text").textContent = text;
   }
-  if (!$("#drawer").hidden && currentTab === "go") { drawOdom(o); showOdomText(o); }
+  if (pageOpen("go")) { drawOdom(o); showOdomText(o); }
   // a goal just ended: fetch the results
   if (g && goStatus.lastState === "running" && g.state !== "running") {
     loadGo();
@@ -123,8 +126,8 @@ function goStatus(s) {
 
 function showOdomText(o) {
   if (!o) { $("#odom-state").textContent = "odometry: no data (odometry_node running?)"; return; }
-  $("#odom-state").textContent = `x ${f2(o.x)} m · y ${f2(o.y)} m · heading ${(o.yaw * R2D).toFixed(1)}° · ` +
-    `walked ${f2(o.distance)} m · ${o.active ? "stance " + ((o.stance || []).join(" ") || "–") : "not walking (not integrating)"}` +
+  $("#odom-state").textContent = `x ${f2(o.x)} m · y ${f2(o.y)} m · ${(o.yaw * R2D).toFixed(1)}° · ` +
+    `walked ${f2(o.distance)} m · ${o.active ? "stance " + ((o.stance || []).join(" ") || "–") : "not integrating"}` +
     ` · ${o.source}${o.age > 0.5 ? ` · STALE ${o.age.toFixed(1)} s` : ""}`;
 }
 
@@ -140,37 +143,47 @@ function drawOdom(o) {
   const pts = trail.concat(o ? [[o.x, o.y]] : []).concat([[0, 0]]);
   let x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0]));
   let y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1]));
-  const span = Math.max(1.5, (x1 - x0) * 1.3 + 0.4, ((y1 - y0) * 1.3 + 0.4) * h / w);
-  const k = h / span, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
-  const P = (x, y) => [w / 2 - (y - ym) * k, h / 2 - (x - xm) * k];
-  g.strokeStyle = "#2c333d";
+  const NOTE = 46, hv = h - NOTE;                   // the text at the bottom: the path stays above it
+  const span = Math.max(1.5, (x1 - x0) * 1.3 + 0.4, ((y1 - y0) * 1.3 + 0.4) * hv / w);
+  const k = hv / span, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  const P = (x, y) => [w / 2 - (y - ym) * k, hv / 2 - (x - xm) * k];
+  const MINOR = "rgba(255,255,255,0.05)", MAJOR = "rgba(255,255,255,0.11)";
   g.lineWidth = 1;
   const step = 0.5, half = span * Math.max(1, w / h) / 2 + step;
+  const near = (v) => Math.abs(v / 1 - Math.round(v / 1)) < 1e-6;   // whole metres a bit brighter
   for (let v = Math.floor((xm - half) / step) * step; v <= xm + half; v += step) {
-    const [, sy] = P(v, 0); g.beginPath(); g.moveTo(0, sy); g.lineTo(w, sy); g.stroke();
+    const [, sy] = P(v, 0); g.strokeStyle = near(v) ? MAJOR : MINOR; g.beginPath(); g.moveTo(0, sy); g.lineTo(w, sy); g.stroke();
   }
   for (let v = Math.floor((ym - half) / step) * step; v <= ym + half; v += step) {
-    const [sx] = P(0, v); g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, h); g.stroke();
+    const [sx] = P(0, v); g.strokeStyle = near(v) ? MAJOR : MINOR; g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, h); g.stroke();
   }
   const [ox, oy] = P(0, 0);
-  g.fillStyle = "#8a96a6";
-  g.beginPath(); g.arc(ox, oy, 4, 0, 2 * Math.PI); g.fill();
-  g.fillText("start", ox + 6, oy - 6);
+  g.font = "11px Helvetica Neue, Helvetica, Arial, sans-serif";
+  g.strokeStyle = "rgba(255,255,255,0.45)"; g.lineWidth = 1;
+  g.beginPath(); g.arc(ox, oy, 5, 0, 2 * Math.PI); g.stroke();
+  g.fillStyle = "rgba(255,255,255,0.45)";
+  g.textAlign = "right";
+  g.fillText("START", ox - 10, oy + 4);
+  g.textAlign = "left";
   if (trail.length > 1) {
-    g.strokeStyle = "#4fc3a1"; g.lineWidth = 2; g.beginPath();
+    g.save();
+    g.strokeStyle = "#4ccf7e"; g.lineWidth = 2; g.lineJoin = g.lineCap = "round";
+    g.shadowColor = "rgba(76,207,126,0.6)"; g.shadowBlur = 8;
+    g.beginPath();
     trail.forEach(([x, y], i) => { const [sx, sy] = P(x, y); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); });
     g.stroke();
+    g.restore();
   }
   if (o) {   // robot: arrow along its heading
     const [sx, sy] = P(o.x, o.y), a = o.yaw;
     const tip = P(o.x + 0.18 * Math.cos(a), o.y + 0.18 * Math.sin(a));
     const l = P(o.x + 0.1 * Math.cos(a + 2.5), o.y + 0.1 * Math.sin(a + 2.5));
     const r = P(o.x + 0.1 * Math.cos(a - 2.5), o.y + 0.1 * Math.sin(a - 2.5));
-    g.fillStyle = o.active ? "#4fc3a1" : "#e7ecf2";
+    g.fillStyle = o.active ? "#4ccf7e" : "#f2f2f2";
     g.beginPath(); g.moveTo(...tip); g.lineTo(...l); g.lineTo(sx, sy); g.lineTo(...r); g.closePath(); g.fill();
   }
-  g.fillStyle = "#8a96a6";
-  g.fillText("grid 0.5 m", 6, h - 6);
+  g.fillStyle = "rgba(255,255,255,0.35)";
+  g.fillText("grid 0.5 m", w - 70, 18);
 }
 
 // ------------------------------------------------------------------ the tab
@@ -178,7 +191,7 @@ async function loadGo(fill = false) {
   const r = await api("/api/goals");
   if (r && r.goal) showGo(r, fill);
 }
-setInterval(() => { if (!$("#drawer").hidden && currentTab === "go") loadGo(); }, 1000);
+setInterval(() => { if (pageOpen("go")) loadGo(); }, 1000);
 
 function showGo(s, fill) {
   const first = !go;
@@ -223,8 +236,8 @@ function showGo(s, fill) {
     let fac = "";
     if (typeof h.measured === "number" && h.estimated && used)
       fac = ` → factor ${(used * Math.abs(h.measured) / Math.abs(h.estimated)).toFixed(3)}`;
-    li.innerHTML = `<div><b>${esc(h.label)}</b>${res}</div>` +
-      `<div class="desc">${esc((h.time || "").slice(11, 19))} · odometry ${est}${extra} · ${esc(h.axis)} ${used ?? "?"}</div>`;
+    li.innerHTML = `<div class="grow"><b>${esc(h.label)}</b>${res}` +
+      `<div class="desc">${esc((h.time || "").slice(11, 19))} · odometry ${est}${extra} · ${esc(h.axis)} ${used ?? "?"}</div></div>`;
     const m = document.createElement("div");
     m.className = "meas";
     if (typeof h.measured === "number") m.innerHTML = `measured <b>${h.measured} ${unit}</b>${fac}`;
@@ -232,7 +245,7 @@ function showGo(s, fill) {
       const inp = document.createElement("input");
       inp.type = "number"; inp.step = turn ? "1" : "0.01"; inp.placeholder = turn ? "deg" : "m";
       const b = document.createElement("button");
-      b.className = "small";
+      b.className = "pill sm";
       b.textContent = typeof h.measured === "number" ? "change" : "save";
       b.onclick = async () => {
         const v = parseFloat(inp.value);
@@ -247,7 +260,7 @@ function showGo(s, fill) {
     li.appendChild(m);
     ul.appendChild(li);
   }
-  if (!s.history.length) ul.innerHTML = `<li class="desc">no goals yet</li>`;
+  if (!s.history.length) ul.innerHTML = `<li class="desc">no goals yet: walk one in goals</li>`;
 }
 
 function buildGoButtons(p) {
@@ -255,6 +268,7 @@ function buildGoButtons(p) {
   moves.innerHTML = turns.innerHTML = "";
   const add = (box, text, steps) => {
     const b = document.createElement("button");
+    b.className = "pill";
     b.textContent = text;
     b.onclick = () => goSend(steps);
     box.appendChild(b);
