@@ -172,14 +172,18 @@
         </div>
         <div class="aside">
         <div class="choices" role="tablist" aria-label="app screens">
-          <button type="button" role="tab" data-img="assets/app/drive.webp" data-alt="the drive view: two joysticks, the robot in 3D, Stand, Walk, Sit, Get up, speed"
-            data-text="Drive: left thumb moves, right thumb turns. In the middle the robot's real joint angles in 3D, its body tilted by the IMU, and the modes. STOP, in every view, cuts the torque from every connected device.">drive</button>
-          <button type="button" role="tab" data-img="assets/app/go.webp" data-alt="the Go tab: a map of where the robot walked"
-            data-text="Go: goals like &ldquo;1 m forward&rdquo;, &ldquo;turn 90°&rdquo; or the square, walked on the robot's own odometry, with the path drawn live.">go</button>
-          <button type="button" role="tab" data-img="assets/app/emotes.webp" data-alt="the emotes tab: bow, nod, sit, wave"
-            data-text="Emotes: play the built-in ones or your own, edit them, delete saved ones.">emotes</button>
+          <button type="button" role="tab" data-img="assets/app/drive.webp" data-alt="the drive view: two joysticks, the robot as a white 3D model, stand, walk, sit, get up, speed, STOP"
+            data-text="Drive: left thumb moves, right thumb turns. In the middle the robot as a white 3D model with its real joint angles, tilted by the IMU; walking, the floor slides away under it.">drive</button>
+          <button type="button" role="tab" data-img="assets/app/go.webp" data-alt="the Go tab: a map of where the robot walked and goals to pick"
+            data-text="Go: goals like &ldquo;1 m forward&rdquo; or &ldquo;turn 90°&rdquo;, walked on the robot's own odometry with the path drawn live. Sub-tabs for goals, driving, recorded tracks and calibration.">go</button>
+          <button type="button" role="tab" data-img="assets/app/emotes.webp" data-alt="the emotes tab: cards for bow, nod, sit and wave, each with its pose in 3D"
+            data-text="Emotes: one card each, with the pose as a 3D picture. Play the built-in ones or your own, edit them, delete saved ones.">emotes</button>
           <button type="button" role="tab" data-img="assets/app/pose.webp" data-alt="the pose editor: 3D preview and a slider per joint"
             data-text="Pose: a slider per joint and a 3D preview, left = right and front = hind mirrored if you like. Add keyframes and save them as a new emote.">pose</button>
+          <button type="button" role="tab" data-img="assets/app/system.webp" data-alt="the system tab: battery, servo temperatures, joint angles, IMU"
+            data-text="System: battery, the hottest servo, every joint's angle and temperature, and the IMU's tilt.">system</button>
+          <button type="button" role="tab" data-img="assets/app/estop.webp" data-alt="after STOP: the robot drawn red, a release button"
+            data-text="STOP, in every view, cuts the torque from every connected device. The robot turns red until it is released.">stop</button>
         </div>
         <p class="desc" aria-live="polite"></p>
         <p class="note">Screens from the app's test mode, without the robot.</p>

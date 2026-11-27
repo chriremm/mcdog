@@ -326,11 +326,11 @@ figcaption b { color: var(--fg); font-weight: 700; }
   aspect-ratio: 874 / 402;
   border-radius: 6.6cqw;
   overflow: hidden;
-  background: #111418;                                /* the app's own background in the safe area */
+  background: #000;                                   /* the app's own background in the safe area */
 }
 .phone-screen img {
   position: absolute; left: 7.09%; top: 0; width: 85.82%; height: 100%;
-  display: block; object-fit: cover; background: #111418;
+  display: block; object-fit: cover; background: #000;
 }
 .phone-screen::before {                               /* Dynamic Island */
   content: ""; position: absolute; z-index: 2;
