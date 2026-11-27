@@ -58,14 +58,14 @@ function setupPlayer(root) {
   // the line drawing is loaded only where a page still uses it (it needs three.js and the model)
   const sim = simCanvas ? import("./sim.js").then((m) => m.createSimView(simCanvas)) : null;
   const simVid = simFig && simFig.querySelector("video");
-  const P = { root, visible: false, video: null, update: null, seg: null, cur: null };
+  const P = { root, near: false, visible: false, video: null, update: null, seg: null, cur: null };
   videos.forEach(prep);
 
   function setSrc(v, name) {
     const src = VIDEO + name + ".mp4";
     v.poster = VIDEO + name + ".jpg";
     v.dataset.src = src;
-    if (P.visible && !v.src.endsWith(src)) { v.src = src; v.load(); }
+    if (P.isNear && !v.src.endsWith(src)) { v.src = src; v.load(); }
   }
 
   function select(b) {
@@ -118,7 +118,7 @@ function setupPlayer(root) {
         const src = b.dataset.simvideo + ".mp4";
         simVid.poster = b.dataset.simvideo + ".jpg";
         simVid.dataset.src = src;
-        if (P.visible && !simVid.src.endsWith(src)) { simVid.src = src; simVid.load(); }
+        if (P.isNear && !simVid.src.endsWith(src)) { simVid.src = src; simVid.load(); }
         P.side = simVid;
         if (P.visible) tryPlay(simVid);
       } else if (!simVid.paused) simVid.pause();
@@ -169,12 +169,21 @@ function setupPlayer(root) {
   new ResizeObserver(fitDesc).observe(desc);
   if (document.fonts) document.fonts.ready.then(() => { fitW = 0; fitDesc(); });
 
+  // near (400 px before the screen): the chosen clip loads; on screen: it plays, and coming
+  // back to it starts it from its beginning again (so one sees what the button says)
+  P.near = (on) => {
+    P.isNear = on;
+    if (!on) return;
+    for (const v of [P.video, P.side]) if (v && v.dataset.src && !v.src.endsWith(v.dataset.src)) { v.src = v.dataset.src; v.load(); }
+  };
   P.show = (on) => {
+    if (on === P.visible) return;
     P.visible = on;
+    if (on) P.near(true);
     for (const v of [P.video, P.side]) {
       if (!v) continue;
       if (on) {
-        if (v.dataset.src && !v.src.endsWith(v.dataset.src)) { v.src = v.dataset.src; v.load(); }
+        try { v.currentTime = P.seg && v === P.video ? P.seg[0] : 0; } catch (e) { /* not loaded yet */ }
         tryPlay(v);
       } else if (!v.paused) v.pause();
     }
@@ -184,15 +193,18 @@ function setupPlayer(root) {
 }
 
 // single videos (data-lazy: its file name without .mp4): load when near, play while visible
+const lazyLoad = (v) => { if (!v.src) { v.preload = "auto"; v.src = v.dataset.lazy + ".mp4"; v.load(); } };
+const lazyNearIo = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) lazyLoad(e.target);
+}, { rootMargin: "400px 0px" });
 const lazyIo = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const v = e.target;
-    if (e.isIntersecting) {
-      if (!v.src) { v.preload = "auto"; v.src = v.dataset.lazy + ".mp4"; v.load(); }
-      tryPlay(v);
-    } else if (!v.paused) v.pause();
+    v.dataset.onScreen = e.isIntersecting ? "1" : "";
+    if (e.isIntersecting) { lazyLoad(v); tryPlay(v); }
+    else if (!v.paused) v.pause();
   }
-}, { rootMargin: "400px 0px", threshold: 0.15 });
+}, { threshold: 0.15 });
 for (const v of document.querySelectorAll("video[data-lazy]")) {
   prep(v);
   v.poster = v.dataset.lazy + ".jpg";
@@ -200,14 +212,23 @@ for (const v of document.querySelectorAll("video[data-lazy]")) {
     if (v.paused) { delete v.dataset.userPaused; tryPlay(v); }
     else { v.dataset.userPaused = "1"; v.pause(); }
   });
-  v.addEventListener("loadeddata", () => tryPlay(v));
+  v.addEventListener("loadeddata", () => { if (v.dataset.onScreen) tryPlay(v); });
+  lazyNearIo.observe(v);
   lazyIo.observe(v);
 }
 
+const byRoot = (t) => players.find((p) => p.root === t);
+const nearIo = new IntersectionObserver((entries) => {
+  for (const e of entries) byRoot(e.target)?.near(e.isIntersecting);
+}, { rootMargin: "400px 0px" });
 const io = new IntersectionObserver((entries) => {
-  for (const e of entries) players.find((p) => p.root === e.target)?.show(e.isIntersecting);
-}, { rootMargin: "400px 0px", threshold: 0.15 });
-for (const root of document.querySelectorAll("[data-player]")) io.observe(setupPlayer(root).root);
+  for (const e of entries) byRoot(e.target)?.show(e.isIntersecting);
+}, { threshold: 0.15 });
+for (const root of document.querySelectorAll("[data-player]")) {
+  setupPlayer(root);
+  nearIo.observe(root);
+  io.observe(root);
+}
 
 // After the page has loaded, every video that is chosen right now is fetched in the background,
 // one after the other in page order, so it plays at once when scrolled to (the ones on screen
