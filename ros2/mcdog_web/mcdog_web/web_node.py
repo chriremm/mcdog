@@ -68,6 +68,7 @@ class RosBackend(Node, Backend):
         self.create_subscription(Bool, "/estop", self._on_estop, LATCHED)
         self.create_subscription(String, "policy_node/mode", self._on_mode, 10)
         self.walk_policy = None
+        self.cmd = (0.0, 0.0, 0.0)      # last velocity command sent (status "command": the tracks record it)
         self.create_subscription(String, "policy_node/policy", self._on_policy, 10)
         self.create_subscription(JointState, "joint_states", self._on_joints, qos_profile_sensor_data)
         self.create_subscription(DiagnosticArray, "/diagnostics", self._on_diag, 10)
@@ -145,6 +146,7 @@ class RosBackend(Node, Backend):
     def set_velocity(self, vx, vy, wz):
         msg = Twist()
         msg.linear.x, msg.linear.y, msg.angular.z = float(vx), float(vy), float(wz)
+        self.cmd = (float(vx), float(vy), float(wz))
         self.pub_cmd.publish(msg)
 
     @staticmethod
@@ -279,7 +281,7 @@ class RosBackend(Node, Backend):
 
     def status(self):
         return {"mode": self.mode, "voltage": self.voltage, "max_temperature": self.max_temp, "backend": "ros",
-                "policy": self.walk_policy}
+                "policy": self.walk_policy, "command": [round(c, 3) for c in self.cmd]}
 
     def joint_positions(self):
         return dict(self.q)
