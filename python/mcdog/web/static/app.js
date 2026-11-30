@@ -1,5 +1,6 @@
 // mcdog web remote: touch joysticks (gamepad: gamepad.js), modes, emotes, pose editor, telemetry, video.
-// No build step, no dependencies (preview.js draws the 3D view).
+// No build step. The robot in 3D: robot3d.js (three.js, the CAD parts in white), preview.js as fallback.
+// Views: drive (the sticks) and the pages go / emotes / pose / system / tests, full screen over it.
 "use strict";
 
 const $ = (s) => document.querySelector(s);
@@ -78,7 +79,7 @@ class Stick {
     el.addEventListener("pointerup", (e) => this.end(e));
     el.addEventListener("pointercancel", (e) => this.end(e));
   }
-  start(e) { this.id = e.pointerId; this.el.setPointerCapture(e.pointerId); this.move(e); }
+  start(e) { this.id = e.pointerId; this.el.setPointerCapture(e.pointerId); this.el.classList.add("held"); this.move(e); }
   move(e) {
     if (e.pointerId !== this.id) return;
     const r = this.el.getBoundingClientRect();
@@ -88,10 +89,11 @@ class Stick {
     if (n > 1) { dx /= n; dy /= n; }
     this.set(dx, dy);
   }
-  end(e) { if (e.pointerId === this.id) { this.id = null; this.set(0, 0); } }
+  end(e) { if (e.pointerId === this.id) { this.id = null; this.el.classList.remove("held"); this.set(0, 0); } }
   set(dx, dy) {
     this.x = dx; this.y = dy;
-    this.knob.style.transform = dx || dy ? `translate(${dx * 70}%, ${dy * 70}%)` : "";
+    this.knob.style.transform = dx || dy ? `translate(${dx * 115}%, ${dy * 115}%)` : "";
+    this.el.classList.toggle("pad", this.id === null && !!(dx || dy));   // the controller moves it
   }
 }
 
@@ -147,15 +149,20 @@ function connect() {
 
 function showStatus(s) {
   status = s;
-  $("#mode").textContent = (s.mode || "?") + (s.policy === "fallback" ? " · no IMU" : "");
+  $("#mode").textContent = (s.estop ? "e-stop" : s.mode || "?") + (s.policy === "fallback" ? " · no IMU" : "");
   $("#mode").title = s.policy === "fallback" ? "IMU lost: walking with the fallback policy without IMU" : "";
   for (const b of $$("#modes button")) b.classList.toggle("active", s.mode === b.dataset.mode);
-  $("#control").textContent = { you: "you drive", other: "another device drives", free: "" }[s.control] || "";
+  // who drives: only worth a word when it is another device (this one then cannot)
+  $("#control").textContent = s.control === "other" ? "another device drives" : "";
+  $("#control").hidden = s.control !== "other";
   $("#estop-banner").hidden = !s.estop;
+  document.body.classList.toggle("estop", !!s.estop);
   $("#stop").textContent = s.estop ? "E-STOP ACTIVE" : "STOP";
+  if (liveView && liveView.ground) liveView.ground(s.odometry);
+  if (liveView && liveView.tint) liveView.tint(s.estop ? "stop" : s.goal && (s.goal.state === "running" || s.goal.free) ? "go" : null);
   if (typeof s.voltage === "number") {
     const b = (config && config.battery) || { low: 11.1, stop: 10.0 };
-    $("#battery").textContent = `${s.voltage.toFixed(1)} V` + (typeof s.battery_pct === "number" ? ` · ${s.battery_pct} %` : "");
+    $("#battery").textContent = typeof s.battery_pct === "number" ? `${s.battery_pct} % · ${s.voltage.toFixed(1)} V` : `${s.voltage.toFixed(1)} V`;
     $("#battery").classList.toggle("warn", s.voltage < b.low && s.voltage >= b.stop);
     $("#battery").classList.toggle("low", s.voltage < b.stop);
     $("#battery").title = "3S LiPo, % estimated from the voltage at rest (reads lower under load)";
@@ -163,8 +170,8 @@ function showStatus(s) {
   if (typeof s.max_temperature === "number") $("#temp").textContent = `${s.max_temperature.toFixed(0)} °C`;
   if (liveView) drawLive();
   if (typeof goStatus === "function") goStatus(s);   // go.js
-  if (!$("#drawer").hidden && currentTab === "status") renderTelemetry();
-  if (!$("#drawer").hidden && currentTab === "pose") drawPose();
+  if (pageOpen("status")) renderTelemetry();
+  if (pageOpen("pose")) drawPose();
 }
 
 // ------------------------------------------------------------------ buttons, tabs
@@ -183,28 +190,42 @@ $("#estop-release").addEventListener("click", () => {
     send({ t: "estop", on: false });
 });
 $("#speed").addEventListener("input", () => ($("#speed-val").textContent = `${Math.round($("#speed").value * 100)}%`));
+// range sliders: the part left of the knob in green (style.css --fill), for every slider, also set from code
+function fillRange(el) {
+  const lo = parseFloat(el.min || 0), hi = parseFloat(el.max || 100), v = parseFloat(el.value);
+  el.style.setProperty("--fill", `${hi > lo ? ((v - lo) / (hi - lo)) * 100 : 0}%`);
+}
+document.addEventListener("input", (e) => e.target.type === "range" && fillRange(e.target));
+setInterval(() => $$("input[type=range]").forEach(fillRange), 500);
 document.addEventListener("keydown", (e) => {   // a space typed into a text field is not a STOP, Esc always is
   const typing = e.target.matches && e.target.matches("input:not([type=range]):not([type=checkbox]), textarea");
   if (e.key === "Escape" || (e.key === " " && !typing)) stop();
 });
 
+// tiles: [label, value, small text, warn | hot]
 function renderSystem() {
   const s = status.system || {}, rows = [];
   const b = (config && config.battery) || { low: 11.1, stop: 10.0 };
   if (typeof status.voltage === "number") {
     const cls = status.voltage < b.stop ? "hot" : status.voltage < b.low ? "warn" : "";
-    rows.push(["battery", `${status.voltage.toFixed(2)} V` + (typeof status.battery_pct === "number" ? ` (~${status.battery_pct} %)` : ""), cls]);
-  } else rows.push(["battery", "– (comes from the servos)", ""]);
-  if (s.cpu_temp != null) rows.push(["CPU temperature", `${s.cpu_temp.toFixed(1)} °C`, s.cpu_temp >= 80 ? "hot" : s.cpu_temp >= 70 ? "warn" : ""]);
-  if (s.load != null) rows.push(["CPU load (1 min)", `${s.load.toFixed(2)} / ${s.cpus} cores`, s.load > s.cpus ? "warn" : ""]);
+    rows.push(["battery", typeof status.battery_pct === "number" ? `${status.battery_pct} %` : `${status.voltage.toFixed(2)} V`,
+               typeof status.battery_pct === "number" ? `${status.voltage.toFixed(2)} V · 3S LiPo` : "3S LiPo", cls]);
+  } else rows.push(["battery", "–", "comes from the servos", ""]);
+  if (typeof status.max_temperature === "number")
+    rows.push(["servos", `${status.max_temperature.toFixed(0)} °C`, "hottest", status.max_temperature >= 55 ? "warn" : ""]);
+  if (s.cpu_temp != null) rows.push(["cpu", `${s.cpu_temp.toFixed(0)} °C`, s.load != null ? `load ${s.load.toFixed(2)} / ${s.cpus}` : "",
+                                     s.cpu_temp >= 80 ? "hot" : s.cpu_temp >= 70 || s.load > s.cpus ? "warn" : ""]);
   if (s.throttled) {
     const now = s.throttled.now, boot = s.throttled.since_boot;
-    rows.push(["power / throttling", now.length ? `NOW: ${now.join(", ")}` : boot.length ? `ok now, since boot: ${boot.join(", ")}` : "ok",
+    rows.push(["power", now.length ? "throttled" : "ok", now.length ? now.join(", ") : boot.length ? `since boot: ${boot.join(", ")}` : "no undervoltage",
                now.length ? "hot" : boot.length ? "warn" : ""]);
   }
-  if (s.wifi_dbm != null) rows.push(["Wi-Fi signal", `${s.wifi_dbm.toFixed(0)} dBm`, s.wifi_dbm < -75 ? "warn" : ""]);
-  if (s.uptime != null) rows.push(["uptime", `${Math.floor(s.uptime / 3600)} h ${Math.floor((s.uptime % 3600) / 60)} min`, ""]);
-  $("#system tbody").innerHTML = rows.map(([k, v, c]) => `<tr><td>${k}</td><td class="${c}">${v}</td></tr>`).join("");
+  if (s.wifi_dbm != null) rows.push(["wi-fi", `${s.wifi_dbm.toFixed(0)} dBm`, s.wifi_dbm < -75 ? "weak" : s.wifi_dbm < -65 ? "fair" : "good",
+                                     s.wifi_dbm < -75 ? "warn" : ""]);
+  if (s.uptime != null) rows.push(["uptime", `${Math.floor(s.uptime / 3600)} h ${Math.floor((s.uptime % 3600) / 60)} min`, "", ""]);
+  rows.push(["devices", `${status.clients || 0}`, `backend ${status.backend || "?"}`, ""]);
+  $("#system").innerHTML = rows.map(([k, v, sm, c]) =>
+    `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sm}</div></div>`).join("");
 }
 
 // ------------------------------------------------------------------ imu
@@ -215,67 +236,122 @@ function drawLive() {   // legs from the servos (zero pose if none answer), body
 function showImu(m) {
   lastImu = m;
   if (liveView) drawLive();
-  if ($("#drawer").hidden || currentTab !== "imu") return;
+  if (!pageOpen("status")) return;
   if (!imuView) imuView = new ImuView($("#imu-view"));
-  imuView.show(m.rpy);
+  imuView.show(m.rpy, m.age > 0.5);
   const deg = (r) => ((r * 180) / Math.PI).toFixed(1) + "°", f = (v) => v.toFixed(2);
   const rows = [
-    ["roll", deg(m.rpy[0])], ["pitch", deg(m.rpy[1])], ["yaw", deg(m.rpy[2])],
-    ["gyro x / y / z", m.gyro.map(f).join(" / ") + " rad/s"],
-    ["gravity x / y / z", m.gravity.map(f).join(" / ")],
-    ["age", m.age > 0.5 ? `STALE ${m.age.toFixed(1)} s` : `${(m.age * 1000).toFixed(0)} ms`],
+    ["roll", deg(m.rpy[0]), "big"], ["pitch", deg(m.rpy[1]), "big"], ["yaw", deg(m.rpy[2]), ""],
+    ["gyro", m.gyro.map(f).join("  ") + " rad/s", ""],
+    ["gravity", m.gravity.map(f).join("  "), ""],
+    ["age", m.age > 0.5 ? `STALE ${m.age.toFixed(1)} s` : `${(m.age * 1000).toFixed(0)} ms`, ""],
   ];
-  $("#imu-table tbody").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+  $("#imu-table tbody").innerHTML = rows.map(([k, v, c]) => `<tr class="${c}"><td>${k}</td><td>${v}</td></tr>`).join("");
 }
 
-let currentTab = "emotes";
+// a page opens full screen over the drive view; the header with the tabs and the STOP stays.
+// Inside a page the sub tabs (data-subs / data-sub / data-subpanel) show one part at a time.
+let currentTab = "drive";
+const pageOpen = (tab) => !$("#drawer").hidden && currentTab === tab;
 function openTab(tab) {
+  if (tab === "imu") tab = "status";                 // the IMU is part of system now
+  if (tab === "drive" || !$(`.panel[data-panel="${tab}"]`)) return closePage();
   currentTab = tab;
+  document.body.dataset.page = tab;
   $("#drawer").hidden = false;
+  $("#drawer").scrollTop = 0;
   for (const b of $$(".tab")) b.classList.toggle("active", b.dataset.tab === tab);
   for (const p of $$(".panel")) p.hidden = p.dataset.panel !== tab;
   if (tab === "emotes") loadEmotes();
-  if (tab === "pose") { if (!Object.keys(editPose).length) setEditPose(config ? standDeg() : {}); drawPose(); }
-  if (tab === "status") renderTelemetry();
-  if (tab === "imu") {
+  if (tab === "pose") {
+    if (!poseView && model && robotSettled) poseView = makeView($("#pose-view"), "pose");
+    if (!Object.keys(editPose).length) setEditPose(config ? standDeg() : {});
+    poseView && poseView.draw();
+    drawPose();
+  }
+  if (tab === "status") {
+    renderTelemetry();
     if (!imuView) imuView = new ImuView($("#imu-view"));
     if (lastImu) showImu(lastImu); else imuView.show(null);
   }
   if (tab === "tests") loadTests(true);
   if (tab === "go") loadGo(true);
 }
-for (const b of $$(".tab-open, .tab")) b.addEventListener("click", () => openTab(b.dataset.tab));
-$("#close-drawer").onclick = () => { $("#drawer").hidden = true; $("#live").checked = false; };
+function closePage() {
+  currentTab = "drive";
+  document.body.dataset.page = "drive";
+  $("#drawer").hidden = true;
+  $("#live").checked = false;
+  for (const b of $$(".tab")) b.classList.toggle("active", b.dataset.tab === "drive");
+  if (liveView) liveView.draw();
+}
+for (const b of $$(".tab")) b.addEventListener("click", () => openTab(b.dataset.tab));
+$("#close-drawer").onclick = closePage;
+
+function openSub(group, sub) {
+  const seg = $(`.seg[data-subs="${group}"]`);
+  if (!seg) return;
+  for (const b of seg.querySelectorAll("button")) b.classList.toggle("active", b.dataset.sub === sub);
+  for (const p of seg.parentElement.querySelectorAll(":scope > .sub-panel")) p.hidden = p.dataset.subpanel !== sub;
+  try { localStorage.setItem(`mcdog.sub.${group}`, sub); } catch (_) {}
+}
+for (const seg of $$(".seg[data-subs]")) {
+  const group = seg.dataset.subs;
+  for (const b of seg.querySelectorAll("button")) b.addEventListener("click", () => openSub(group, b.dataset.sub));
+  let last = null;
+  try { last = localStorage.getItem(`mcdog.sub.${group}`); } catch (_) {}
+  openSub(group, seg.querySelector(`[data-sub="${last}"]`) ? last : seg.querySelector("button").dataset.sub);
+}
 
 // ------------------------------------------------------------------ emotes
 async function loadEmotes() {
   const list = await api("/api/emotes");
   const ul = $("#emote-list");
   ul.innerHTML = "";
+  // a card per emote: tap plays it; edit opens it in the pose editor, delete only for saved ones
   for (const e of Array.isArray(list) ? list : []) {
     const li = document.createElement("li");
-    li.innerHTML = `<div class="info"><b></b> <span class="desc"></span><div class="desc"></div></div>`;
+    li.innerHTML = `<button class="play"><span class="thumb"></span><b></b><span class="len"></span><div class="desc"></div></button><div class="actions"></div>`;
+    emoteThumb(e).then((url) => url && (li.querySelector(".thumb").style.backgroundImage = `url(${url})`));
     li.querySelector("b").textContent = e.name;
-    li.querySelector("span").textContent = `${e.length}s${e.builtin ? "" : " · saved"}`;
-    li.querySelector("div.desc").textContent = e.description || "";
-    const play = document.createElement("button");
-    play.textContent = "Play";
-    play.onclick = () => send({ t: "emote", name: e.name });
-    li.appendChild(play);
+    li.querySelector(".len").textContent = `${e.length} s`;
+    if (!e.builtin) li.querySelector(".len").insertAdjacentHTML("afterend", `<span class="tag">saved</span>`);
+    li.querySelector(".desc").textContent = e.description || "";
+    li.querySelector(".play").onclick = () => send({ t: "emote", name: e.name });
+    const acts = li.querySelector(".actions");
     const edit = document.createElement("button");
-    edit.className = "small";
     edit.textContent = "edit";
     edit.onclick = () => editEmote(e);
-    li.appendChild(edit);
+    acts.appendChild(edit);
     if (!e.builtin) {
       const del = document.createElement("button");
-      del.className = "small";
-      del.textContent = "✕";
+      del.textContent = "delete";
       del.onclick = async () => { if (confirm(`Delete ${e.name}?`)) { await api(`/api/emotes/${e.name}`, { method: "DELETE" }); loadEmotes(); } };
-      li.appendChild(del);
+      acts.appendChild(del);
     }
     ul.appendChild(li);
   }
+}
+
+// the emote's most telling pose (the keyframe furthest from the stand) as a small 3D picture
+let thumbView = null;
+const thumbs = {};
+async function emoteThumb(e) {
+  if (!window.RobotView || !model || !e.keyframes || !e.keyframes.length) return null;
+  const key = JSON.stringify(e.keyframes);
+  if (thumbs[e.name] && thumbs[e.name].key === key) return thumbs[e.name].url;
+  if (!thumbView) {
+    const c = document.createElement("canvas");
+    c.className = "offscreen";
+    document.body.appendChild(c);
+    thumbView = new RobotView(c, { framing: "thumb", floor: false, background: 0x0b0b0b });
+  }
+  await thumbView.loaded;
+  const stand = standDeg(), dev = (p) => Math.max(0, ...Object.keys(stand).map((k) => Math.abs((p[k] ?? stand[k]) - stand[k])));
+  const peak = e.keyframes.map((f) => fullPose(f.pose_deg)).reduce((a, b) => (dev(b) > dev(a) ? b : a));
+  const url = thumbView.image([{ pose_deg: peak }], 340, 170);
+  thumbs[e.name] = { key, url };
+  return url;
 }
 
 function editEmote(e) {
@@ -284,6 +360,7 @@ function editEmote(e) {
   $("#emote-name").value = e.builtin ? `${e.name}-copy` : e.name;
   renderFrames();
   openTab("pose");
+  openSub("pose", "frames");
 }
 
 // ------------------------------------------------------------------ pose editor
@@ -305,7 +382,7 @@ function buildSliders() {
   for (const leg of LEGS) {
     const group = document.createElement("div");
     group.className = "leg";
-    group.innerHTML = `<b>${leg}</b>`;
+    group.innerHTML = `<b>${{ LF: "LEFT FRONT", RF: "RIGHT FRONT", LH: "LEFT HIND", RH: "RIGHT HIND" }[leg]}</b>`;
     for (const kind of KINDS) {
       const name = `${leg}_${kind}`;
       const [lo, hi] = config.limits_deg[name];
@@ -365,7 +442,7 @@ function drawPose() {
   if (!poseView) return;
   const layers = [];
   if (status.joints_deg && Object.keys(status.joints_deg).length)
-    layers.push({ pose_deg: status.joints_deg, color: "#8a96a6", alpha: 0.35 });   // the robot now (grey)
+    layers.push({ pose_deg: status.joints_deg, color: "#8a96a6", alpha: 0.35, ghost: true });   // the robot now (green / grey)
   layers.push({ pose_deg: editPose });                                            // the edited pose
   poseView.show(layers);
 }
@@ -399,13 +476,14 @@ $("#pose-robot").onclick = async () => {
 function renderFrames() {
   const ol = $("#frames");
   ol.innerHTML = "";
+  $("#frame-count").textContent = frames.length ? frames.length : "";
   frames.forEach((f, i) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span>${f.duration}s${f.hold ? ` + ${f.hold}s hold` : ""}</span>`;
+    li.innerHTML = `<span>${i + 1} · ${f.duration} s${f.hold ? ` + ${f.hold} s hold` : ""}</span>`;
     for (const [label, fn] of [
       ["load", () => setEditPose(f.pose_deg)],
       ["set", () => { frames[i] = { ...f, pose_deg: { ...editPose } }; renderFrames(); }],
-      ["✕", () => { frames.splice(i, 1); renderFrames(); }],
+      ["delete", () => { frames.splice(i, 1); renderFrames(); }],
     ]) {
       const b = document.createElement("button");
       b.className = "small";
@@ -452,24 +530,20 @@ $("#save-emote").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ telemetry
+// a card per leg: hip (HAA), thigh (HFE), knee (KFE) with angle and servo temperature
 function renderTelemetry() {
-  const tb = $("#telemetry tbody");
   const q = status.joints_deg || {}, temps = status.temperatures || {};
-  tb.innerHTML = "";
-  for (const name of config ? config.joints : []) {
-    const tr = document.createElement("tr");
-    const t = temps[name];
-    tr.innerHTML = `<td>${name}</td><td>${q[name] !== undefined ? q[name].toFixed(1) + "°" : "–"}</td>` +
-                   `<td class="${t >= 55 ? "hot" : ""}">${t !== undefined ? t.toFixed(0) + " °C" : "–"}</td>`;
-    tb.appendChild(tr);
-  }
-  $("#status-extra").textContent = `backend ${status.backend || "?"} · ${status.clients || 0} device(s) connected` +
-    (typeof status.voltage === "number" ? ` · battery ${status.voltage.toFixed(2)} V` : "");
+  const names = (config && config.joints) || [];
+  $("#telemetry").innerHTML = LEGS.map((leg) => {
+    const rows = KINDS.map((kind) => `${leg}_${kind}`).filter((n) => !names.length || names.includes(n)).map((n) => {
+      const t = temps[n];
+      return `<div class="j"><span class="muted">${n.split("_")[1]}</span><span class="a">${q[n] !== undefined ? q[n].toFixed(1) + "°" : "–"}</span>` +
+             `<span class="t ${t >= 55 ? "hot" : ""}">${t !== undefined ? t.toFixed(0) + " °C" : "–"}</span></div>`;
+    }).join("");
+    return `<div class="legc"><b>${leg}</b>${rows}</div>`;
+  }).join("");
   renderSystem();
-  const imu = status.imu, deg = (r) => ((r * 180) / Math.PI).toFixed(1) + "°", f = (v) => v.toFixed(2);
-  $("#imu").textContent = !imu ? "IMU: no data (imu/data)" :
-    `IMU${imu.age > 0.5 ? ` - STALE (${imu.age.toFixed(1)} s)` : ""} · roll ${deg(imu.rpy[0])} pitch ${deg(imu.rpy[1])} ` +
-    `yaw ${deg(imu.rpy[2])} · gyro [${imu.gyro.map(f).join(", ")}] rad/s · gravity [${imu.gravity.map(f).join(", ")}]`;
+  if (!status.imu && !lastImu) $("#imu-table tbody").innerHTML = `<tr><td>imu</td><td>no data (imu/data)</td></tr>`;
 }
 
 // ------------------------------------------------------------------ test settings
@@ -482,7 +556,7 @@ async function loadTests(fillInputs = false) {
   const r = await api("/api/tests");
   if (r && r.policies) showTests(r, fillInputs);
 }
-setInterval(() => { if (!$("#drawer").hidden && currentTab === "tests") loadTests(); }, 1000);
+setInterval(() => { if (pageOpen("tests")) loadTests(); }, 1000);
 
 // warn (yellow) outside the +-20 % the policy in use was trained with, hot (red) above kp_red:
 // kp 7 / kd 1.3 already oscillates (HAA 8-9 Hz limit cycle, gain sweep 2026-11-07)
@@ -508,7 +582,7 @@ function showTests(t, fillInputs) {
   const idle = t.mode === "idle";
   // recording
   const rec = t.recording;
-  $("#rec-toggle").textContent = rec ? "■ Stop recording" : "● Start recording";
+  $("#rec-toggle").textContent = rec ? "■ stop recording" : "● start recording";
   $("#rec-toggle").classList.toggle("recording", !!rec);
   $("#rec-state").textContent = rec ? `recording ${rec.file} · ${Math.round(rec.elapsed)} s of max ${rec.seconds} s` : "not recording";
   // policies
@@ -527,17 +601,17 @@ function showTests(t, fillInputs) {
       li.classList.toggle("current", p.name === t.current);
       const trained = p.stiffness != null ? ` · trained kp ${p.stiffness} kd ${p.damping}` : "";
       const vx = p.command_ranges && p.command_ranges.lin_vel_x ? ` · vx ${p.command_ranges.lin_vel_x.join("…")}` : "";
-      li.innerHTML = `<div class="info"><b>${esc(p.name)}</b>${p.name === t.current ? " · in use" : ""}` +
+      li.innerHTML = `<div class="info"><b>${esc(p.name)}</b>${p.name === t.current ? ` <span class="tag">in use</span>` : ""}` +
         `<div class="desc">${esc(p.task || p.error || "")}</div>` +
         `<div class="desc">${p.uses_imu === false ? "no IMU" : "IMU"}${trained}${vx}${p.modified ? " · " + esc(p.modified.slice(0, 16).replace("T", " ")) : ""}</div></div>`;
       const b = document.createElement("button");
-      b.className = "small";
+      b.className = "pill sm";
       b.textContent = p.name === t.current ? "reload" : "load";
       b.onclick = () => loadPolicy(p.name);
       li.appendChild(b);
       ul.appendChild(li);
     }
-    if (!t.policies.length) ul.innerHTML = `<li class="desc">no policies found</li>`;
+    if (!t.policies.length) ul.innerHTML = `<li class="desc">no policies found in ~/policies</li>`;
   }
   // gains
   $("#gains-state").textContent = `in use: ${fmtG(t.gains)}` + (t.gains ? ` · ${t.preset ? "preset " + t.preset : "set by hand"}` : "");
@@ -546,7 +620,7 @@ function showTests(t, fillInputs) {
     box.innerHTML = "";
     for (const pr of t.presets) {
       const b = document.createElement("button");
-      b.className = "small";
+      b.className = "pill sm";
       b.dataset.preset = pr.name;
       b.textContent = pr.name;
       b.title = `kp ${pr.kp} · kd ${pr.kd} · back-EMF ${pr.backemf}`;
@@ -567,7 +641,7 @@ function showTests(t, fillInputs) {
   markGainInputs();
   // log, newest first
   $("#log-path").textContent = t.log_path;
-  $("#test-log").innerHTML = t.log.slice().reverse().map((e) => {
+  $("#test-log").innerHTML = t.log.slice().reverse().map((e) => {   // newest first
     const time = (e.time || "").slice(11, 19);
     let what = e.event;
     if (e.event === "mode" || e.event === "policy") what += ` ${esc(typeof e.to === "string" ? e.to.split("/").slice(-2, -1)[0] || e.to : e.to)}`;
@@ -642,13 +716,28 @@ async function init() {
     if (v.kind !== "mjpeg") el.allow = "autoplay";
     $("#video").innerHTML = "";
     $("#video").appendChild(el);
-  } else if (model) {
-    liveView = new Preview($("#live-view"), model);
-    liveView.show([{ pose_deg: standDeg() }]);
   }
-  if (model) poseView = new Preview($("#pose-view"), model);
   if (config && config.limits_deg) buildSliders();
-  window.addEventListener("resize", () => { liveView && liveView.draw(); poseView && poseView.draw(); });
   connect();
+  // the 3D robot: robot3d.js loads three.js and the CAD model (~3 MB, cached); until then nothing,
+  // without WebGL or the files the stick figure of preview.js
+  await robotReady;
+  robotSettled = true;
+  if (model && !(v && v.url)) {
+    liveView = makeView($("#live-view"), "drive");
+    liveView.show([{ pose_deg: status.joints_deg || standDeg() }]);
+    if (status.mode) showStatus(status);
+  }
+  if (pageOpen("pose") && !poseView && model) { poseView = makeView($("#pose-view"), "pose"); drawPose(); }
+  window.addEventListener("resize", () => { liveView && liveView.draw(); poseView && poseView.draw(); });
+}
+let robotSettled = false;
+const robotReady = new Promise((done) => {
+  if (window.RobotView) return done();
+  window.addEventListener("robot3d-ready", done, { once: true });
+  setTimeout(done, 15000);   // a module that never answers: the stick figure
+});
+function makeView(canvas, framing) {
+  return window.RobotView ? new RobotView(canvas, { framing }) : new Preview(canvas, model);
 }
 init();

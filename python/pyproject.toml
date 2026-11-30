@@ -28,7 +28,7 @@ mcdog-web = "mcdog.web.server:main"
 include = ["mcdog*"]
 
 [tool.setuptools.package-data]
-"mcdog.web" = ["static/*"]
+"mcdog.web" = ["static/*", "static/vendor/*", "static/robot/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
