@@ -6,8 +6,48 @@ from typing import TYPE_CHECKING
 import torch
 from isaaclab.managers import SceneEntityCfg
 
+from .ground import contact_point_vel_xy, nearest_ground_z
+
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
+
+
+# ------------------------------------------------------------------ ground under the feet (v33, 2026-11-26)
+def foot_ground_z(env: ManagerBasedRLEnv, ground_cfg: SceneEntityCfg, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Floor height (world z) under each foot of ``asset_cfg``: the nearest hit of the ray-caster
+    ``ground_cfg`` (a grid under the base, gait_v33_env_cfg._foot_ground_scanner). Cached per env step and
+    set of feet, several reward terms ask for it."""
+    ids = asset_cfg.body_ids
+    key = (int(env.common_step_counter), "all" if isinstance(ids, slice) else tuple(int(i) for i in ids))
+    cache = getattr(env, "_mcdog_ground_cache", None)
+    if cache is not None and key in cache:
+        return cache[key]
+    if cache is None or any(k[0] != key[0] for k in cache):
+        cache = {}
+    hits = env.scene.sensors[ground_cfg.name].data.ray_hits_w
+    feet_xy = env.scene[asset_cfg.name].data.body_pos_w[:, asset_cfg.body_ids, :2]
+    z = nearest_ground_z(hits, feet_xy, default=0.0)
+    cache[key] = z
+    env._mcdog_ground_cache = cache
+    return z
+
+
+def _foot_gap(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, foot_radius: float,
+              ground_cfg: SceneEntityCfg | None) -> torch.Tensor:
+    """Gap between the foot ball and the floor (m): against the plane z = 0 (``ground_cfg`` None, every
+    round up to v32) or against the floor under the foot (v33)."""
+    z = env.scene[asset_cfg.name].data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    if ground_cfg is None:
+        return z
+    return z - foot_ground_z(env, ground_cfg, asset_cfg)
+
+
+def _foot_slip_vel_xy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, contact_radius: float) -> torch.Tensor:
+    """Horizontal foot velocity: of the ball centre (``contact_radius`` 0, up to v32) or of its contact point
+    (v33: rolling over the contact point is not slip)."""
+    data = env.scene[asset_cfg.name].data
+    return contact_point_vel_xy(data.body_lin_vel_w[:, asset_cfg.body_ids, :],
+                                data.body_ang_vel_w[:, asset_cfg.body_ids, :], contact_radius)
 
 
 def joint_power(env: ManagerBasedRLEnv,
@@ -36,7 +76,8 @@ def joint_vel_over_limit(env: ManagerBasedRLEnv, limit: float, soft_ratio: float
 def foot_clearance(env: ManagerBasedRLEnv, target_height: float, foot_radius: float = 0.01,
                    tanh_mult: float = 2.0, two_sided: bool = False,
                    sensor_cfg: SceneEntityCfg | None = None,
-                   asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008 (Isaac Lab idiom)
+                   asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),  # noqa: B008 (Isaac Lab idiom)
+                   ground_cfg: SceneEntityCfg | None = None) -> torch.Tensor:
     """Sum over the feet of how far a SWINGING foot stays below ``target_height`` (m, gap
     between the foot ball and the ground), weighted by tanh(tanh_mult * horizontal foot speed)
     so feet on the ground do not count. Flat ground only: the ground is the plane z = 0.
@@ -48,7 +89,7 @@ def foot_clearance(env: ManagerBasedRLEnv, target_height: float, foot_radius: fl
     counts while it has no ground contact instead: g1 (2026-11-06) dodged the speed weighting
     by moving the feet slowly and shuffled with ~1 cm apex."""
     asset = env.scene[asset_cfg.name]
-    gap = asset.data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    gap = _foot_gap(env, asset_cfg, foot_radius, ground_cfg)
     speed = torch.norm(asset.data.body_lin_vel_w[:, asset_cfg.body_ids, :2], dim=2)
     err = torch.abs(gap - target_height) if two_sided else torch.clamp(target_height - gap, min=0.0)
     if sensor_cfg is not None:
@@ -148,7 +189,7 @@ def feet_stumble(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, ratio: floa
 
 def swing_apex(env: ManagerBasedRLEnv, target_height: float, sensor_cfg: SceneEntityCfg,
                asset_cfg: SceneEntityCfg, foot_radius: float = 0.01, threshold: float = 1.0,
-               positive: bool = False) -> torch.Tensor:
+               positive: bool = False, ground_cfg: SceneEntityCfg | None = None) -> torch.Tensor:
     """Per touchdown: how far the highest point of the swing that just ended stayed below
     ``target_height`` (m, foot ball gap above the plane z = 0). Sum over the feet that land.
 
@@ -159,9 +200,8 @@ def swing_apex(env: ManagerBasedRLEnv, target_height: float, sensor_cfg: SceneEn
     ``positive``: instead reward min(apex, target) / target per touchdown (use a positive weight).
     g5 (penalty -100) stopped stepping as well: any penalty per step makes not stepping cheapest,
     a reward per step makes stepping pay and high steps pay more."""
-    asset = env.scene[asset_cfg.name]
     sensor = env.scene.sensors[sensor_cfg.name]
-    gap = asset.data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    gap = _foot_gap(env, asset_cfg, foot_radius, ground_cfg)
     contact = torch.norm(sensor.data.net_forces_w[:, sensor_cfg.body_ids, :], dim=-1) > threshold
     key = f"_mcdog_swing_apex_{'_'.join(map(str, asset_cfg.body_ids))}"  # one state per set of feet
     state = getattr(env, key, None)
@@ -223,7 +263,8 @@ def joint_short_reversals(env: ManagerBasedRLEnv, min_interval: float = 0.15, ve
 
 
 def swing_low_drag(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg: SceneEntityCfg,
-                   low_height: float = 0.015, foot_radius: float = 0.01, threshold: float = 1.0) -> torch.Tensor:
+                   low_height: float = 0.015, foot_radius: float = 0.01, threshold: float = 1.0,
+                   ground_cfg: SceneEntityCfg | None = None) -> torch.Tensor:
     """Feet in the air that move horizontally while still low: sum over the feet of
     |v_xy| * (low_height - gap) / low_height for gap < low_height (gap = foot ball above z = 0).
 
@@ -233,7 +274,7 @@ def swing_low_drag(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg
     ``asset_cfg`` list the same feet in the same order."""
     asset = env.scene[asset_cfg.name]
     sensor = env.scene.sensors[sensor_cfg.name]
-    gap = asset.data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    gap = _foot_gap(env, asset_cfg, foot_radius, ground_cfg)
     air = torch.norm(sensor.data.net_forces_w[:, sensor_cfg.body_ids, :], dim=-1) < threshold
     v = torch.norm(asset.data.body_lin_vel_w[:, asset_cfg.body_ids, :2], dim=-1)
     low = torch.clamp((low_height - gap) / low_height, min=0.0, max=1.0)
@@ -241,7 +282,8 @@ def swing_low_drag(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg
 
 
 def feet_landing_velocity(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg: SceneEntityCfg,
-                          low_height: float = 0.02, foot_radius: float = 0.01, threshold: float = 1.0) -> torch.Tensor:
+                          low_height: float = 0.02, foot_radius: float = 0.01, threshold: float = 1.0,
+                          ground_cfg: SceneEntityCfg | None = None) -> torch.Tensor:
     """Hard landings: sum over the feet in the air below ``low_height`` of their downward speed
     squared, weighted by how close they are to the floor ((low_height - gap) / low_height).
 
@@ -250,7 +292,7 @@ def feet_landing_velocity(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, as
     ``sensor_cfg`` and ``asset_cfg`` list the same feet in the same order."""
     asset = env.scene[asset_cfg.name]
     sensor = env.scene.sensors[sensor_cfg.name]
-    gap = asset.data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    gap = _foot_gap(env, asset_cfg, foot_radius, ground_cfg)
     air = torch.norm(sensor.data.net_forces_w[:, sensor_cfg.body_ids, :], dim=-1) < threshold
     vz_down = torch.clamp(-asset.data.body_lin_vel_w[:, asset_cfg.body_ids, 2], min=0.0)
     near = torch.clamp((low_height - gap) / low_height, min=0.0, max=1.0)
@@ -261,7 +303,8 @@ def diagonal_hind_lift(env: ManagerBasedRLEnv, target_height: float, sensor_cfg:
                        asset_cfg: SceneEntityCfg, command_name: str = "base_velocity", foot_radius: float = 0.01,
                        threshold: float = 1.0, min_command: float = 0.05,
                        max_air_time: float | None = None, front: bool = False,
-                       track_std: float | None = None, vx_sign: float | None = None) -> torch.Tensor:
+                       track_std: float | None = None, vx_sign: float | None = None,
+                       ground_cfg: SceneEntityCfg | None = None) -> torch.Tensor:
     """Dense shaping for the hind feet (``front``: for the front feet instead), per step: height of
     each hind foot (capped at ``target_height``,
     0..1) while its DIAGONAL front foot is in the air, only while a motion is commanded.
@@ -280,7 +323,7 @@ def diagonal_hind_lift(env: ManagerBasedRLEnv, target_height: float, sensor_cfg:
     ``sensor_cfg`` and ``asset_cfg`` list the feet in the order LF, RF, LH, RH (preserve_order)."""
     asset = env.scene[asset_cfg.name]
     sensor = env.scene.sensors[sensor_cfg.name]
-    gap = asset.data.body_pos_w[:, asset_cfg.body_ids, 2] - foot_radius
+    gap = _foot_gap(env, asset_cfg, foot_radius, ground_cfg)
     air = torch.norm(sensor.data.net_forces_w[:, sensor_cfg.body_ids, :], dim=-1) < threshold
     lift = torch.clamp(gap, min=0.0, max=target_height) / target_height
     if max_air_time is not None:
@@ -312,7 +355,7 @@ def knee_fold(env: ManagerBasedRLEnv, max_fold: float,
 
 
 def touchdown_slip(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg: SceneEntityCfg,
-                   window: float = 0.08, threshold: float = 1.0) -> torch.Tensor:
+                   window: float = 0.08, threshold: float = 1.0, contact_radius: float = 0.0) -> torch.Tensor:
     """Feet that still slide right after touchdown: sum over the feet in contact for less than
     ``window`` s of their horizontal speed |v_xy|.
 
@@ -324,8 +367,20 @@ def touchdown_slip(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, asset_cfg
     sensor = env.scene.sensors[sensor_cfg.name]
     contact = torch.norm(sensor.data.net_forces_w[:, sensor_cfg.body_ids, :], dim=-1) > threshold
     fresh = contact & (sensor.data.current_contact_time[:, sensor_cfg.body_ids] < window)
-    v = torch.norm(asset.data.body_lin_vel_w[:, asset_cfg.body_ids, :2], dim=-1)
+    v = torch.norm(_foot_slip_vel_xy(env, asset_cfg, contact_radius), dim=-1)
     return torch.sum(v * fresh, dim=1)
+
+
+def feet_slide_contact(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg,
+                       asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),  # noqa: B008 (Isaac Lab idiom)
+                       contact_radius: float = 0.0, threshold: float = 1.0) -> torch.Tensor:
+    """Isaac Lab's ``feet_slide`` (sum of |v_xy| of the feet in contact, contact = force above ``threshold``
+    in the sensor history), with the velocity of the contact point instead of the foot centre when
+    ``contact_radius`` > 0 (v33). With ``contact_radius`` 0 it is exactly ``feet_slide``."""
+    sensor = env.scene.sensors[sensor_cfg.name]
+    contacts = sensor.data.net_forces_w_history[:, :, sensor_cfg.body_ids, :].norm(dim=-1).max(dim=1)[0] > threshold
+    v = torch.norm(_foot_slip_vel_xy(env, asset_cfg, contact_radius), dim=-1)
+    return torch.sum(v * contacts, dim=1)
 
 
 def base_lin_acc_xy(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:  # noqa: B008

@@ -352,3 +352,44 @@ for name, env_cfg, ppo_cfg in (
             "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:{ppo_cfg}",
         },
     )
+
+# round v33 (2026-11-26): v7.7 (v30_smooth) + training fixes (ground-referenced heights, contact-point slip,
+# PD on the servo's measured state); gait_v33_env_cfg.py
+for name, env_cfg in (
+    ("Mcdog-Velocity-Flat-Gait-PwmV33Fix-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33FixEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV33Fix-Play-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33FixEnvCfg_PLAY"),
+    # the same fixes on v31_airvar = v7.8_1118_airvar (newest policy on the robot)
+    ("Mcdog-Velocity-Flat-Gait-PwmV33AirVarFix-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33AirVarFixEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV33AirVarFix-Play-v0", "gait_v33_env_cfg:McdogFlatGaitPwmV33AirVarFixEnvCfg_PLAY"),
+):
+    gym.register(
+        id=name,
+        entry_point=_ENTRY,
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.{env_cfg}",
+            "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:McdogGaitMirrorPPORunnerCfg",
+        },
+    )
+
+# round v34 (2026-11-27): v33 variants, fine-tuned from v7.7 (calm body, nav commands, arm payload, wider DR);
+# gait_v34_env_cfg.py
+for name, env_cfg in (
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Calm-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34CalmEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Calm-Play-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34CalmEnvCfg_PLAY"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Nav-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34NavEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Nav-Play-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34NavEnvCfg_PLAY"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Arm-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34ArmEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Arm-Play-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34ArmEnvCfg_PLAY"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Robust-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34RobustEnvCfg"),
+    ("Mcdog-Velocity-Flat-Gait-PwmV34Robust-Play-v0", "gait_v34_env_cfg:McdogFlatGaitPwmV34RobustEnvCfg_PLAY"),
+):
+    gym.register(
+        id=name,
+        entry_point=_ENTRY,
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.{env_cfg}",
+            "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:McdogGaitMirrorPPORunnerCfg",
+        },
+    )
