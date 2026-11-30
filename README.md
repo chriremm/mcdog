@@ -89,9 +89,9 @@ python sim/isaaclab/scripts/play.py  --task Mcdog-Velocity-Flat-Play-v0
    → [docs/servo-setup.md](docs/servo-setup.md)
 3. Assemble ([docs/assembly.md](docs/assembly.md)), wire up ([hardware/wiring.md](hardware/wiring.md)),
    then `mcdog-servo calibrate` (joint by joint, also per leg: `calibrate LF`), `verify-signs` and `range-test`.
-   > **Do not skip `verify-signs`.** The servo directions (`sign`) in `config/robot.yaml` come
-   > from the horn orientation of an earlier design and are not yet confirmed on the current
-   > CAD model. A wrong sign makes a joint move the opposite way of what the policy commands.
+   > **Do not skip `verify-signs`.** The servo directions (`sign`) in `config/robot.yaml` are
+   > confirmed on the reference robot, but they depend on how each horn is mounted. Check them on
+   > your own build: a wrong sign makes a joint move the opposite way of what the policy commands.
 4. Install ROS 2 Jazzy on the Pi and launch:
 
 ```bash
@@ -145,6 +145,11 @@ servo tools and ROS 2 all read these, so the robot is described once.
 
 ## Roadmap
 
+The goal: mcdog walks through the flat on its own and, with an arm on its back, picks things up
+from the floor (socks first) and sorts them.
+
+### Done
+
 - [x] CAD model (SolidWorks) with URDF export, import recipe, MuJoCo model
 - [x] Servo toolchain (IDs, calibration, tests, sysid) with virtual servos
 - [x] Isaac Lab flat / rough velocity tasks + ONNX export
@@ -153,7 +158,46 @@ servo tools and ROS 2 all read these, so the robot is described once.
 - [x] Servo directions (`sign`) confirmed on the built robot and written back to `config/robot.yaml`
 - [x] First hardware build (2026-11-01) and measured actuator model ([`sysid/`](sysid/))
 - [x] First sim-to-real walking policy (videos in [docs/media](docs/media/README.md))
+- [x] Recovery policy: getting up from lying on its side
 - [x] Phone web remote with emotes and pose editor, gamepad in the browser (e.g. PS5 controller)
+- [x] Leg odometry (feet + IMU) and closed-loop moves ([docs/odometry.md](docs/odometry.md))
+
+### 1. Walk better
+
+- [ ] Test the newer policies (v33 fine-tune, v34 calm / nav / arm / robust) on the real robot
+- [ ] Calmer body while walking and turning (a stable camera / LiDAR mount needs it)
+- [ ] Fix the gait asymmetry (drift to the left when walking backwards)
+- [ ] Faster servo bridge and higher position gain (`kp`), free and the first step
+- [ ] Test leg with 3 × DAMIAO DM-J4310 brushless actuators; if it pays off, all 12 joints
+      brushless = mcdog v2
+
+### 2. See and navigate (SLAM)
+
+Cheapest first, so the concepts can be learned before buying hardware:
+
+- [ ] Calibrate the fisheye camera (~130°, main camera) together with the BNO055 IMU (Kalibr, AprilGrid)
+- [ ] Record bags on the robot and run visual-inertial odometry / SLAM offline (OpenVINS, ORB-SLAM3)
+- [ ] Same test with the RealSense D405 as a global-shutter stereo comparison
+- [ ] Fuse visual odometry with the leg odometry
+- [ ] If the IMU limits it: a fast SPI IMU (ICM-42688) just for SLAM, the BNO055 stays for the policy
+- [ ] Only then a better camera if needed (e.g. OAK-D Lite) with RTAB-Map
+- [ ] Map the flat and drive to goals in it (ROS 2 Nav2), avoiding obstacles
+
+### 3. Arm and gripper
+
+- [ ] Small arm with gripper on the back (servo based, printed)
+- [ ] Walking policy trained with the arm's mass and motion
+- [ ] RealSense D405 on the arm for the close range (depth ~7-50 cm) to see and grab
+
+### 4. Pick up and sort
+
+- [ ] Detect objects on the floor (socks first) in the camera image
+- [ ] Walk to the object, position the body, grab it with the arm
+- [ ] Carry it to a drop place and sort it there (e.g. socks to the laundry)
+- [ ] Do a whole tidy-up round through the flat on its own
+
+### Open source release (V1)
+
 - [ ] Printed calibration jig (`model/cad/jigs/`)
 - [ ] ros2_control hardware interface (C++) as an alternative to the Python bridge
 - [ ] Assembly guide with photos
