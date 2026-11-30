@@ -35,8 +35,10 @@ long enough for the widest screen.
 - **GitHub Pages** (once the repo is public): Settings → Pages → *GitHub Actions*, upload `site/` as the
   artifact, or deploy from a `gh-pages` branch. `.nojekyll` is already there.
 
-Not indexed yet: `robots.txt` (Disallow: /), `<meta name="robots" content="noindex, nofollow">` in
-`index.html` and the `X-Robots-Tag` header in `vercel.json`. Remove all three to let search engines in.
+Live at https://mcdog-robot.vercel.app, open to search engines: `robots.txt` with the sitemap
+(`sitemap.xml`), a canonical link, Open Graph / Twitter tags (`assets/og.jpg`, 1200 × 630) and JSON-LD
+in every page. `vercel.json` sends the old `mcdog-puce.vercel.app` there with a 301 and marks every
+other host (preview deployments) `noindex`. A new page goes into `sitemap.xml` too.
 
 ## Notes
 
