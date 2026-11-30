@@ -14,12 +14,13 @@ setup(
     zip_safe=True,
     maintainer="Christian Remmelberger",
     maintainer_email="cremmelberge@student.ethz.ch",
-    description="RL policy runner and gamepad mode switching for mcdog",
+    description="RL policy runner, leg odometry and gamepad mode switching for mcdog",
     license="Apache-2.0",
     entry_points={
         "console_scripts": [
             "policy_node = mcdog_control.policy_node:main",
             "joy_modes = mcdog_control.joy_modes:main",
+            "odometry_node = mcdog_control.odometry_node:main",
         ],
     },
 )

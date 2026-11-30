@@ -1,4 +1,4 @@
-// mcdog web remote: touch joysticks / gamepad, modes, emotes, pose editor, telemetry, video.
+// mcdog web remote: touch joysticks (gamepad: gamepad.js), modes, emotes, pose editor, telemetry, video.
 // No build step, no dependencies (preview.js draws the 3D view).
 "use strict";
 
@@ -99,32 +99,16 @@ const dead = (v) => (Math.abs(v) < 0.08 ? 0 : v);
 const moveStick = new Stick($("#stick-move"));
 const turnStick = new Stick($("#stick-turn"));
 
-// ------------------------------------------------------------------ gamepad
-// Standard mapping: left stick move, right stick turn, A stand, B walk, X sit, Y / start = STOP (E-STOP).
-const padButtons = { 0: "stand", 1: "walk", 2: "sit", 3: "stop", 9: "stop" };
-let padPrev = [];
-function readGamepad() {
-  const pad = (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).find((p) => p && p.connected);
-  $("#pad").hidden = !pad;
-  if (!pad) return null;
-  pad.buttons.forEach((b, i) => {
-    if (b.pressed && !padPrev[i] && padButtons[i]) (padButtons[i] === "stop" ? stop() : send({ t: "mode", mode: padButtons[i] }));
-  });
-  padPrev = pad.buttons.map((b) => b.pressed);
-  const ax = pad.axes;
-  return { mx: dead(ax[0] || 0), my: dead(ax[1] || 0), tx: dead(ax[2] || 0) };
-}
-
+// ------------------------------------------------------------------ send loop (gamepad: gamepad.js)
 setInterval(() => {
-  const pad = readGamepad();
+  const pad = typeof readPad === "function" ? readPad() : null;   // gamepad.js
   let mx = moveStick.x, my = moveStick.y, tx = turnStick.x;
-  if (pad && !moveStick.id && !turnStick.id && (pad.mx || pad.my || pad.tx)) {
-    ({ mx, my, tx } = pad);
+  if (moveStick.id === null && turnStick.id === null) {
+    // no finger on a stick: the controller drives. Without one (disconnected) everything is zero:
+    // the on-screen knobs still showed its last deflection and kept sending it
+    ({ mx, my, tx } = pad || { mx: 0, my: 0, tx: 0 });
     moveStick.set(mx, my);
     turnStick.set(tx, 0);
-  } else if (pad && !moveStick.id && !turnStick.id) {
-    moveStick.set(0, 0);
-    turnStick.set(0, 0);
   }
   // screen up = forward (+x), screen left = robot left (+y), turn left = +yaw
   send({ t: "joy", x: dead(-my), y: dead(-mx), r: dead(-tx), speed: parseFloat($("#speed").value) });
@@ -156,6 +140,7 @@ function connect() {
     else if (m.t === "reply" && m.kind === "estop") estopReply(m);
     // a server from before "kind" answers a STOP with a plain reply: count it while a STOP is pending
     else if (m.t === "reply" && m.kind === undefined && estopPending) estopReply({ ...m, on: true });
+    else if (m.t === "reply" && m.kind === "drive") driveReply(m);
     else if (m.t === "reply") toast(m.msg);
   };
 }
@@ -177,6 +162,7 @@ function showStatus(s) {
   }
   if (typeof s.max_temperature === "number") $("#temp").textContent = `${s.max_temperature.toFixed(0)} °C`;
   if (liveView) drawLive();
+  if (typeof goStatus === "function") goStatus(s);   // go.js
   if (!$("#drawer").hidden && currentTab === "status") renderTelemetry();
   if (!$("#drawer").hidden && currentTab === "pose") drawPose();
 }
@@ -256,6 +242,7 @@ function openTab(tab) {
     if (lastImu) showImu(lastImu); else imuView.show(null);
   }
   if (tab === "tests") loadTests(true);
+  if (tab === "go") loadGo(true);
 }
 for (const b of $$(".tab-open, .tab")) b.addEventListener("click", () => openTab(b.dataset.tab));
 $("#close-drawer").onclick = () => { $("#drawer").hidden = true; $("#live").checked = false; };

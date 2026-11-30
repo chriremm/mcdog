@@ -15,6 +15,7 @@ import numpy as np
 from ..config import RobotConfig
 from ..controller import Controller
 from ..emotes import Emote
+from ..odometry import Calibration
 from ..policy import RobotObservation
 from .testing import gain_defaults
 
@@ -82,15 +83,32 @@ class Backend(ABC):
         {"rpy": [roll, pitch, yaw] rad, "gyro": [x, y, z] rad/s, "gravity": [x, y, z], "age": s}."""
         return None
 
+    # odometry (Go tab), optional
+    def odometry(self) -> dict | None:
+        """Estimated pose (mcdog.odometry.LegOdometry.state()): {"x", "y" m, "yaw" rad (unwrapped),
+        "active", "source", "calibration": {"forward", "lateral", "yaw"}, "cmd": {...}, ...,
+        "age": s since the last update}. None without odometry."""
+        return None
+
+    def reset_odometry(self) -> tuple[bool, str]:
+        return False, "no odometry on this backend"
+
+    def set_odometry_calibration(self, factors: dict[str, float]) -> tuple[bool, str]:
+        return False, "no odometry on this backend"
+
     def close(self) -> None:  # noqa: B027 - optional hook, not abstract
         """Release resources (optional)."""
 
 
 class DummyBackend(Backend):
     """Runs the real mode state machine against a perfect, simulated robot: the joints
-    follow the targets instantly. For developing the web app without hardware."""
+    follow the targets instantly. For developing the web app without hardware.
 
-    def __init__(self, cfg: RobotConfig, rate: float = 50.0):
+    Walk is pretended (there is no policy): from Stand the body follows the velocity command with
+    a lag of ``walk_lag`` s (``turn_lag`` for the turn rate; measured on mcdog 2026-11-26: it stops
+    turning almost at once), the odometry reports that motion (times the calibration factors)."""
+
+    def __init__(self, cfg: RobotConfig, rate: float = 50.0, walk_lag: float = 0.1, turn_lag: float = 0.03):
         self.cfg = cfg
         self.ctrl = Controller(cfg, spec=None, policy=None)
         self.q = dict(cfg.pose("crouch"))
@@ -102,6 +120,12 @@ class DummyBackend(Backend):
         self._estop = False
         self._deploy = ""
         self._gains = gain_defaults(cfg.raw)
+        self._walking = False
+        self.walk_lag = walk_lag
+        self.turn_lag = turn_lag
+        self._v = np.zeros(3)
+        self._odo = {"x": 0.0, "y": 0.0, "yaw": 0.0, "cmd_x": 0.0, "cmd_y": 0.0, "distance": 0.0}
+        self._cal = Calibration()
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
@@ -112,7 +136,27 @@ class DummyBackend(Backend):
                 out = self.ctrl.step(time.monotonic() - self.t0, obs)
                 if out.targets:
                     self.q.update(out.targets)
+                if self._walking and self.ctrl.mode.value != "stand":
+                    self._walking = False
+                self._simulate_walk(self.dt)
             time.sleep(self.dt)
+
+    def _simulate_walk(self, dt):
+        cmd = self.cmd if self._walking else np.zeros(3)
+        k = np.array([min(1.0, dt / self.walk_lag)] * 2 + [min(1.0, dt / self.turn_lag)])
+        self._v += k * (cmd - self._v)
+        if not self._walking:
+            self._v[:] = 0.0
+            return
+        o, c = self._odo, self._cal
+        d = np.array([self._v[0] * c.forward, self._v[1] * c.lateral]) * dt
+        cy, sy = math.cos(o["yaw"]), math.sin(o["yaw"])
+        o["x"] += cy * d[0] - sy * d[1]
+        o["y"] += sy * d[0] + cy * d[1]
+        o["cmd_x"] += (cy * cmd[0] - sy * cmd[1]) * dt
+        o["cmd_y"] += (sy * cmd[0] + cy * cmd[1]) * dt
+        o["distance"] += float(np.hypot(*d))
+        o["yaw"] += self._v[2] * c.yaw * dt
 
     def set_velocity(self, vx, vy, wz):
         with self.lock:
@@ -122,14 +166,19 @@ class DummyBackend(Backend):
         with self.lock:
             if self._estop and mode != "stop":
                 return False, "E-STOP active - release it first"
-            if mode == "walk":  # no policy in the dummy: pretend walking is standing with a command
-                return False, "dummy backend has no policy (walk not available)"
+            if mode == "walk":  # no policy in the dummy: walking is pretended from Stand
+                if self.ctrl.mode.value != "stand":
+                    return False, f"cannot walk while {self.ctrl.mode.value}"
+                self._walking = True
+                return True, "walk (dummy: simulated, no legs move)"
+            self._walking = False
             return self.ctrl.request(mode)
 
     def estop(self, on):
         with self.lock:
             if on:
                 self._estop = True
+                self._walking = False
                 self.ctrl.request("stop")
                 return True, "E-STOP: torque off"
             was, self._estop = self._estop, False
@@ -163,6 +212,7 @@ class DummyBackend(Backend):
         with self.lock:
             if self._estop:
                 return False, "E-STOP active - release it first"
+            self._walking = False
             return self.ctrl.request_pose(targets)
 
     def joint_temperatures(self):
@@ -173,6 +223,7 @@ class DummyBackend(Backend):
         with self.lock:
             if self._estop:
                 return False, "E-STOP active - release it first"
+            self._walking = False
             return self.ctrl.request_emote(emote.name, poses, [f.duration for f in emote.keyframes],
                                            [f.hold for f in emote.keyframes])
 
@@ -181,12 +232,38 @@ class DummyBackend(Backend):
             mode = self.ctrl.mode.value
             if self.ctrl.emote_name:
                 mode = f"emote:{self.ctrl.emote_name}"
+            elif self._walking:
+                mode = "walk"
             return {"mode": mode, "voltage": 12.1, "max_temperature": 31.0, "backend": "dummy",
                     "command": [round(float(c), 3) for c in self.cmd]}
 
     def joint_positions(self):
         with self.lock:
             return dict(self.q)
+
+    def odometry(self):
+        with self.lock:
+            o = self._odo
+            v = self._v
+            return {"x": round(o["x"], 4), "y": round(o["y"], 4), "yaw": round(o["yaw"], 5),
+                    "distance": round(o["distance"], 3), "vx": round(float(v[0]), 3), "vy": round(float(v[1]), 3),
+                    "wz": round(float(v[2]), 3), "cmd": {"x": round(o["cmd_x"], 4), "y": round(o["cmd_y"], 4)},
+                    "active": self._walking, "imu": True, "stance": ["LF", "RH"] if self._walking else [],
+                    "clearance": 0.0, "source": "dummy", "yaw_source": "dummy",
+                    "calibration": self._cal.to_dict(), "age": 0.0}
+
+    def reset_odometry(self):
+        with self.lock:
+            self._odo = dict.fromkeys(self._odo, 0.0)
+        return True, "odometry reset: the robot is at x 0, y 0, heading 0"
+
+    def set_odometry_calibration(self, factors):
+        try:
+            with self.lock:
+                self._cal = self._cal.updated(factors)
+        except ValueError as e:
+            return False, str(e)
+        return True, "calibration " + ", ".join(f"{k} {v:g}" for k, v in self._cal.to_dict().items())
 
     def close(self):
         self._stop.set()

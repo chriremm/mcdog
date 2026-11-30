@@ -12,6 +12,11 @@ WebSocket /ws (JSON, client -> server):
     {"t": "emote", "name": "bow"}
     {"t": "pose", "pose_deg": {"LF_HFE": 60, ...}}                     pose mode (from stand), ~10 Hz
     {"t": "power_off"}                                                 torque off, shut the computer down
+    {"t": "goal", "steps": [{"move": [x, y]} | {"turn": deg}, ...], "speed": m/s, "turn_speed": deg/s,
+     "stand_after": bool}                                              closed-loop moves on the odometry (goals.py)
+    {"t": "goal_stop"}                                                 (also stops the free drive)
+    {"t": "drive", "vx": m/s, "vy": m/s, "wz": deg/s, "start": bool}   free drive from the Go tab's sliders,
+                                                                       sent again at ~5 Hz while it drives
 server -> client:
     {"t": "status", "mode": ..., "voltage": ..., "control": "you" | "other" | "free", "estop": bool, ...}
                                                                                           (status_rate)
@@ -29,6 +34,10 @@ Test settings (Tests tab, see testing.py): GET /api/tests, POST /api/tests/polic
       /api/tests/gains {"kp", "kd", "backemf"} | {"reset": true}, /api/tests/record {"action": "start" |
       "stop", "seconds", "note"}, /api/tests/note {"text"}. Every change and mode change goes to the
       JSONL test log.
+Go tab (goals.py): GET /api/goals, POST /api/goals/start {"steps", ...}, /api/goals/stop,
+      /api/goals/measure {"id", "measured"}, /api/odometry/reset, /api/odometry/calibration
+      {"forward", "lateral", "yaw"}. Status carries "odometry" and "goal".
+Tracks (tracks.py): GET /api/tracks, /api/tracks/{id}.json, /api/tracks/{id}.csv; player static/track.html.
 E-STOP: latched at the servo driver (servo_bridge/estop), works from every device like stop;
 only an explicit release (estop off) lets the robot stand again.
 """
@@ -48,6 +57,7 @@ from ..config import RobotConfig, load_config
 from ..emotes import Emote, EmoteError, EmoteLibrary
 from ..servo.supply import lipo_percent
 from .backend import Backend, DummyBackend, deg
+from .goals import GoalSession
 from .model import skeleton
 from .system import SystemInfo
 from .testing import GAINS, KP_OSCILLATES, TRAINED_SPREAD, TestBench, gain_defaults, trained_gains
@@ -97,6 +107,7 @@ class RemoteControl:
         self.driver: web.WebSocketResponse | None = None
         self.last_joy = 0.0
         self.moving = False
+        self.goals: GoalSession | None = None
 
     def control_of(self, ws) -> str:
         if self.driver is None or time.monotonic() - self.last_joy > self.w["lease"]:
@@ -112,6 +123,11 @@ class RemoteControl:
         vx = scale(msg.get("x", 0), *r["lin_vel_x"]) * speed
         vy = scale(msg.get("y", 0), *r["lin_vel_y"]) * speed
         wz = scale(msg.get("r", 0), *r["ang_vel_z"]) * speed
+        if self.goals is not None and self.goals.active:
+            if not any(abs(v) > 1e-4 for v in (vx, vy, wz)):
+                self.moving = False   # idle sticks do not fight the goal, nor does the deadman
+                return
+            self.goals.cancel("joystick moved")
         if any(abs(v) > 1e-4 for v in (vx, vy, wz)) or ws is self.driver:
             self.driver = ws
             self.last_joy = now
@@ -174,6 +190,11 @@ class RemoteControl:
             base["imu"] = self.backend.imu()
             base["system"] = self.system.get()
             base["estop"] = self.backend.estop_active()
+            if self.goals is not None:
+                odo = self.backend.odometry()
+                base["odometry"] = odo and {k: odo.get(k) for k in ("x", "y", "yaw", "active", "stance", "age",
+                                                                    "source", "distance")}
+                base["goal"] = self.goals.status()
             if isinstance(base.get("voltage"), (int, float)):
                 base["battery_pct"] = round(lipo_percent(float(base["voltage"])))
             for ws in list(self.clients):
@@ -190,6 +211,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     bench = bench or TestBench(wcfg["tests"]["policies_dir"], wcfg["tests"]["log_dir"],
                                presets=((cfg.raw.get("control") or {}).get("pwm") or {}).get("presets"))
     rc = RemoteControl(backend, wcfg, bench)
+    goals = rc.goals = GoalSession(backend, bench, wcfg)
     lib = library or EmoteLibrary(cfg)
     static = Path(static_dir or resources.files("mcdog.web") / "static")
     token = wcfg.get("token")
@@ -277,6 +299,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         mode = request.match_info["mode"]
         if mode not in MODES:
             return web.json_response({"ok": False, "msg": f"unknown mode {mode}"}, status=400)
+        goals.cancel(f"mode {mode}")
         ok, msg = backend.request(mode)
         return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
 
@@ -284,6 +307,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         state = request.match_info["state"]
         if state not in ("on", "off"):
             return web.json_response({"ok": False, "msg": "use /api/estop/on or /api/estop/off"}, status=400)
+        goals.cancel("E-STOP")
         ok, msg = await asyncio.get_running_loop().run_in_executor(None, estop, state == "on")
         return web.json_response({"ok": ok, "msg": msg}, status=200 if ok else 409)
 
@@ -386,6 +410,63 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         bench.log("note", text=text[:2000])
         return answer(True, "note saved", state=tests_state())
 
+    # ------------------------------------------------------------ odometry, goals (Go tab)
+    async def api_goals(_):
+        return web.json_response(goals.state())
+
+    async def api_goals_start(request):
+        ok, msg = await goals.start(await body(request))
+        return answer(ok, msg, state=goals.state())
+
+    async def api_tracks(_):
+        return web.json_response({"tracks": goals.tracks.list(100)})
+
+    async def api_track(request):
+        tid, ext = request.match_info["id"], request.match_info["ext"]
+        if ext == "csv":
+            path = goals.tracks.csv_path(tid)
+            if path is None:
+                raise web.HTTPNotFound(text=f"no track {tid}")
+            return web.FileResponse(path, headers={"Content-Type": "text/csv",
+                                                   "Content-Disposition": f'attachment; filename="mcdog-{tid}.csv"'})
+        d = goals.tracks.get(tid)
+        if d is None:
+            raise web.HTTPNotFound(text=f"no track {tid}")
+        headers = {"Content-Disposition": f'attachment; filename="mcdog-{tid}.json"'} if "download" in request.query else None
+        return web.json_response(d, headers=headers)
+
+    async def api_goals_stop(_):
+        ok = goals.cancel("stopped")
+        return answer(True, "goal stopped" if ok else "no goal running", state=goals.state())
+
+    async def api_goals_measure(request):
+        data = await body(request)
+        ok, msg = goals.measure(str(data.get("id", "")), data.get("measured"))
+        return answer(ok, msg, state=goals.state())
+
+    def odom_reset() -> tuple[bool, str]:
+        ok, msg = backend.reset_odometry()
+        bench.log("odom_reset", ok=ok, msg=msg)
+        return ok, msg
+
+    async def api_odom_reset(_):
+        goals.cancel("odometry reset")
+        ok, msg = await asyncio.get_running_loop().run_in_executor(None, odom_reset)
+        return answer(ok, msg, state=goals.state())
+
+    async def api_odom_calibration(request):
+        data = await body(request)
+        try:
+            want = {k: float(data[k]) for k in ("forward", "lateral", "yaw") if data.get(k) is not None}
+        except (TypeError, ValueError):
+            return answer(False, "factors must be numbers")
+        if not want:
+            return answer(False, "nothing to set (forward, lateral, yaw)")
+        before = (backend.odometry() or {}).get("calibration")
+        ok, msg = await asyncio.get_running_loop().run_in_executor(None, backend.set_odometry_calibration, want)
+        bench.log("odom_calibration", requested=want, before=before, ok=ok, msg=msg)
+        return answer(ok, msg, state=goals.state())
+
     async def ws_handler(request):
         ws = web.WebSocketResponse(heartbeat=5.0)
         await ws.prepare(request)
@@ -399,6 +480,9 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                 except json.JSONDecodeError:
                     continue
                 kind = msg.get("t")
+                goals.seen(ws)
+                if kind in ("mode", "estop", "power_off", "emote", "pose"):   # anything else stops a goal
+                    goals.cancel(f"{kind} {msg.get('mode') or msg.get('name') or ''}".strip())
                 if kind == "joy":
                     rc.joy(ws, msg)
                 elif kind == "mode" and msg.get("mode") in MODES:
@@ -412,6 +496,17 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                     on = bool(msg.get("on", True))
                     ok, text = await asyncio.get_running_loop().run_in_executor(None, estop, on)
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text, "kind": "estop", "on": on})
+                elif kind == "goal":
+                    ok, text = await goals.start(msg, owner=ws)
+                    await ws.send_json({"t": "reply", "ok": ok, "msg": text, "kind": "goal"})
+                elif kind == "drive":
+                    ok, text = await goals.drive(msg, owner=ws)
+                    if not ok or text:   # changes while it drives are silent
+                        await ws.send_json({"t": "reply", "ok": ok, "msg": text, "kind": "drive"})
+                elif kind == "goal_stop":
+                    ok = goals.cancel("stopped")
+                    await ws.send_json({"t": "reply", "ok": True, "msg": "goal stopped" if ok else "no goal running",
+                                        "kind": "goal"})
                 elif kind == "emote":
                     ok, text = play(str(msg.get("name", "")))
                     await ws.send_json({"t": "reply", "ok": ok, "msg": text})
@@ -429,6 +524,8 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
                         await ws.send_json({"t": "reply", "ok": ok, "msg": text})
         finally:
             rc.clients.discard(ws)
+            if goals.owner is ws or (goals.free is not None and goals.free["owner"] is ws):
+                goals.cancel("the device that started it disconnected")
             if rc.driver is ws:   # the driving phone left: stop moving at once
                 rc.driver = None
                 backend.set_velocity(0.0, 0.0, 0.0)
@@ -436,9 +533,12 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
 
     async def start_tasks(app_):
         app_[TASKS_KEY] = [asyncio.create_task(rc.watchdog()), asyncio.create_task(rc.broadcast_status()),
-                            asyncio.create_task(rc.broadcast_imu()), asyncio.create_task(rc.watch_tests())]
+                            asyncio.create_task(rc.broadcast_imu()), asyncio.create_task(rc.watch_tests()),
+                            asyncio.create_task(goals.run())]
 
     async def stop_tasks(app_):
+        goals.cancel("web app stopped")
+        goals.tracks.close()
         for t in app_[TASKS_KEY]:
             t.cancel()
         backend.set_velocity(0.0, 0.0, 0.0)
@@ -463,6 +563,14 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_post("/api/tests/gains", api_tests_gains)
     app.router.add_post("/api/tests/record", api_tests_record)
     app.router.add_post("/api/tests/note", api_tests_note)
+    app.router.add_get("/api/goals", api_goals)
+    app.router.add_get("/api/tracks", api_tracks)
+    app.router.add_get(r"/api/tracks/{id}.{ext:json|csv}", api_track)
+    app.router.add_post("/api/goals/start", api_goals_start)
+    app.router.add_post("/api/goals/stop", api_goals_stop)
+    app.router.add_post("/api/goals/measure", api_goals_measure)
+    app.router.add_post("/api/odometry/reset", api_odom_reset)
+    app.router.add_post("/api/odometry/calibration", api_odom_calibration)
     app.router.add_static("/static", static)
     app[REMOTE_KEY] = rc
     return app

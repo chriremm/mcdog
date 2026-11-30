@@ -3,7 +3,7 @@
 <package format="3">
   <name>mcdog_control</name>
   <version>0.1.0</version>
-  <description>Locomotion control of the mcdog quadruped: RL policy runner and gamepad mode switching.</description>
+  <description>Locomotion control of the mcdog quadruped: RL policy runner, leg odometry and gamepad mode switching.</description>
   <maintainer email="cremmelberge@student.ethz.ch">Christian Remmelberger</maintainer>
   <license>Apache-2.0</license>
 
@@ -16,6 +16,9 @@
   <!-- onnxruntime: pip install onnxruntime (no rosdep key) -->
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
   <!-- the `mcdog` python package (python/ in this repo) must be installed: pip install -e python -->
 
   <test_depend>ament_flake8</test_depend>

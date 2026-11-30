@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - LiDAR shake test (`tools/lidar_shake_record.py`, `mcdog.lidar_shake`, docs/lidar-shake-test.md): records the IMU
   while walking and judges tilt, floor hits and per-scan yaw wobble for a 2D LiDAR (traffic light).
+- Leg odometry without a camera (`mcdog.odometry`, `odometry_node`: `/odom`, TF `odom -> base_link`):
+  stance feet from the joint encoders and leg kinematics, tilt and heading from the IMU, calibration
+  factors kept on the robot. Web app **Go** tab: closed-loop moves (1 m forward, sideways, turn
+  90/180/360°, square), Stop goal, path view, measured values -> suggested factors (docs/odometry.md).
+  `sim/mujoco/odometry_test.py` checks it against MuJoCo's ground truth.
 - SolidWorks CAD model (`model/cad/`), exporter output (`model/export/`) and import recipe (`model/import.yaml`).
 - Repository layout for an open source release: config, Python package, ROS 2, Isaac Lab, docs, BOM.
 - `config/robot.yaml` as single source of truth for servo IDs, signs, safety limits, poses and actuator model.

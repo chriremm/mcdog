@@ -7,7 +7,7 @@ The robot serves the app itself, so there is no app store, no cloud, no internet
 <sub>Left: the four emotes (bow, wiggle, sit, wave), 2x. Right: the Go tab's "1 m square" goal next to the robot's odometry log, 4x.</sub>
 
 ```
-phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses)──▶  web_node (on the Pi)
+phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses, goals)──▶  web_node (on the Pi)
                ◀──status 5 Hz (mode, battery, joints, temperatures)──        │
                ──HTTP: app, /api/emotes, /api/model ─────────▶      │ /cmd_vel, policy_node/{stand,walk,sit,stop}
                ◀──video (MediaMTX WebRTC / MJPEG, later)────        ▼ policy_node/{emote,pose}
@@ -48,9 +48,26 @@ mcdog-web --dummy            # http://localhost:8080
 | center view | live video if configured, otherwise a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
-**Gamepad:** any controller the browser sees (Bluetooth to the phone, USB to a laptop). Left stick
-move, right stick turn, **A** stand, **B** walk, **X** sit, **Y** / **Start** STOP. A 🎮 in the header
-shows that it is connected. Touching a stick on screen overrides it.
+**Gamepad** (`static/gamepad.js`): a PS5 DualSense or any controller the browser sees with the
+standard mapping (Bluetooth to the phone, USB to a laptop; Chrome shows it only after the first
+button press). Nothing changes on the robot: the sticks send the same joystick messages as the
+touch sticks, so deadman, lease and STOP work the same.
+
+| DualSense | |
+|---|---|
+| left stick | move (radial dead zone 0.12) |
+| right stick | turn |
+| ✕ / ○ / □ | Stand / Walk / Sit |
+| △, Options or L1 + R1 | **E-STOP** (as the STOP button, the controller rumbles) |
+| Create | Stop goal (Go tab); moving a stick stops a goal too |
+| D-pad ↑ / ↓ | speed slider +/- 10 % |
+| L2 / R2 | emote bow / wave (from Stand, back to Stand) |
+| D-pad ← / → | emote nod / sit |
+
+A 🎮 in the header shows that it is connected. Tap it for this list: pressed buttons light up, and
+while it is open the robot ignores the controller (only E-STOP works). A message pops up when it
+connects or disconnects. The controller drives only while the page is visible; when it
+disconnects the sticks are zero at once. Touching a stick on screen overrides it.
 
 The screen is kept on while the app is open (Wake Lock), so the screen lock does not trigger
 the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
@@ -59,6 +76,7 @@ the deadman in the middle of a walk. STOP vibrates the phone as a confirmation.
 
 | Tab | |
 |---|---|
+| Go | closed-loop moves on the leg odometry: 0.5 / 1 / 2 m forward, back, sideways, turn 90° / 180° / 360°, test patterns, Stop goal, path view, measured values and calibration factors ([odometry.md](odometry.md)) |
 | Emotes | play, edit (opens it in the pose editor), delete saved ones |
 | Pose | 3D preview + a slider per joint, mirror left = right / front = hind, keyframes, save as emote |
 | Status | System (battery V and ~%, CPU temperature and load, undervoltage / throttling, Wi-Fi signal, uptime, **Power off robot**), joint angles and servo temperatures, connected devices |
@@ -198,11 +216,15 @@ browser. MJPEG (e.g. `ustreamer`) is simpler but has more latency and needs more
 | `POST /api/tests/gains` `{"kp", "kd", "backemf"}` \| `{"preset"}` \| `{"reset": true}` | PWM gains |
 | `POST /api/tests/record` `{"action": "start", "seconds", "note"}` \| `{"action": "stop"}` | recording |
 | `POST /api/tests/note` `{"text"}` | note into the test log |
+| `GET /api/goals` | Go tab: odometry, goal status, results, calibration, suggestions |
+| `POST /api/goals/start` `{"steps": [{"move": [x, y]} \| {"turn": deg}], "speed", "turn_speed", "stand_after"}` | closed-loop moves (from Stand or Walk), [odometry.md](odometry.md) |
+| `POST /api/goals/stop`, `POST /api/goals/measure` `{"id", "measured"}` | stop a goal; what the tape measure said for a step |
+| `POST /api/odometry/reset`, `POST /api/odometry/calibration` `{"forward", "lateral", "yaw"}` | pose to 0; calibration factors |
 | `GET /api/emotes`, `GET/PUT/DELETE /api/emotes/{name}`, `POST /api/emotes/{name}/play` | emotes |
 | `GET /api/pose` | current joint angles (deg) |
-| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`; status (mode, battery, joint angles, temperatures) pushed back |
+| `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`, `{"t":"goal","steps":[..]}`, `{"t":"goal_stop"}`; status (mode, battery, joint angles, temperatures) pushed back |
 
-Code: `python/mcdog/web/` (server and protocol, test settings in `testing.py`, app in `static/`), `python/mcdog/emotes.py`,
+Code: `python/mcdog/web/` (server and protocol, test settings in `testing.py`, Go tab in `goals.py` + `static/go.js`, app in `static/`), `python/mcdog/emotes.py`,
 `ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`.
 
 ## Ideas for later
