@@ -164,12 +164,10 @@ from the floor (socks first) and sorts them.
 
 ### 1. Walk better
 
-- [ ] Test the newer policies (v33 fine-tune, v34 calm / nav / arm / robust) on the real robot
+- [ ] Test newer walking policies on the real robot
 - [ ] Calmer body while walking and turning (a stable camera / LiDAR mount needs it)
 - [ ] Fix the gait asymmetry (drift to the left when walking backwards)
 - [ ] Faster servo bridge and higher position gain (`kp`), free and the first step
-- [ ] Test leg with 3 × DAMIAO DM-J4310 brushless actuators; if it pays off, all 12 joints
-      brushless = mcdog v2
 
 ### 2. See and navigate (SLAM)
 
