@@ -41,13 +41,14 @@
       <a href="#control">control</a>
       <a href="#build">build</a>
       <a href="#open">open source</a>
+      <a href="#next">next</a>
     </nav>
   </header>
 
   <main>
     <section id="hero" aria-label="mcdog">
       <div class="hero-text">
-        <p class="eyebrow">open-source</p>
+        <p class="eyebrow"><a class="release" href="https://github.com/chriremm/mcdog"><i></i>V0.1 is live</a> open-source</p>
         <h1>mcdog</h1>
         <p class="tagline">a 3D-printed quadruped that learned to walk in simulation</p>
         <div class="actions">
@@ -261,20 +262,45 @@
 
     <section id="open" class="panel">
       <p class="kicker">06 · open source</p>
-      <h2>V1 is coming soon</h2>
-      <p class="lead">With V1 the repository goes public: everything to build your own and to train it.</p>
+      <h2>V0.1 is live</h2>
+      <p class="lead">The whole repository is public: everything to build your own and to train it.</p>
       <ul class="open-list">
-        <li><b>Parts</b><span>print-ready plates (3MF), the CAD sources and a bill of materials with the shops</span></li>
-        <li><b>Electronics</b><span>wiring, servo IDs and calibration</span></li>
-        <li><b>Robot software</b><span>servo tools, ROS 2 driver and controller, the phone app</span></li>
-        <li><b>Simulation</b><span>Isaac Lab tasks for walking and getting up, MuJoCo model, the trained policies</span></li>
+        <li><a href="https://github.com/chriremm/mcdog/tree/main/model"><b>Parts</b><span>print-ready plates (3MF), the CAD sources and a bill of materials with the shops</span></a></li>
+        <li><a href="https://github.com/chriremm/mcdog/tree/main/hardware"><b>Electronics</b><span>wiring, servo IDs and calibration</span></a></li>
+        <li><a href="https://github.com/chriremm/mcdog/tree/main/python"><b>Robot software</b><span>servo tools, ROS 2 driver and controller, the phone app</span></a></li>
+        <li><a href="https://github.com/chriremm/mcdog/tree/main/sim"><b>Simulation</b><span>Isaac Lab tasks for walking and getting up, MuJoCo model, the trained policies</span></a></li>
       </ul>
+      <p class="more"><a href="https://github.com/chriremm/mcdog">github.com/chriremm/mcdog →</a></p>
       <p class="muted">Software Apache-2.0, hardware CERN-OHL-P-2.0.</p>
+    </section>
+
+    <section id="next" class="panel">
+      <p class="kicker">07 · next</p>
+      <h2>From walking to tidying up</h2>
+      <p class="lead">The goal: mcdog walks through the flat on its own and, with an arm on its back, picks things up
+        from the floor (socks first) and sorts them.</p>
+      <ol class="road">
+        <li><b>Walk better</b><span>newer policies on the real robot, a calmer body for a camera, no drift when walking backwards</span></li>
+        <li><b>See and navigate</b><span>the fisheye camera and the IMU for visual odometry and SLAM, a map of the flat, walking to goals in it</span></li>
+        <li><b>Arm and gripper</b><span>a small printed arm on the back, a walking policy trained with its mass, a depth camera on the arm</span></li>
+        <li><b>Pick up and sort</b><span>find socks on the floor, walk there, grab them and bring them to the laundry, a whole tidy-up round on its own</span></li>
+      </ol>
+      <p class="more"><a href="https://github.com/chriremm/mcdog#roadmap">The roadmap on GitHub →</a></p>
+    </section>
+
+    <section id="people" class="panel">
+      <p class="kicker">08 · people</p>
+      <h2>Made by</h2>
+      <ul class="people">
+        <li><a href="https://remmelberger.com"><b>Christian Remmelberger</b><span>remmelberger.com</span></a></li>
+        <li><a href="https://moritz.kirchleitner.de"><b>Moritz Kirchleitner</b><span>moritz.kirchleitner.de</span></a></li>
+      </ul>
     </section>
   </main>
 
   <footer>
-    <span>mcdog</span>
+    <span>mcdog · <a href="https://github.com/chriremm/mcdog">GitHub</a></span>
+    <span class="muted">by <a href="https://remmelberger.com">Christian Remmelberger</a> and <a href="https://moritz.kirchleitner.de">Moritz Kirchleitner</a></span>
     <span class="muted">software Apache-2.0 · hardware CERN-OHL-P-2.0</span>
   </footer>
 

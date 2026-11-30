@@ -105,7 +105,7 @@ Safety built in:
 ## Test settings
 
 The **Tests** tab is for trying policies and joint gains on the robot. Every test gets logged,
-so it can be evaluated later (by you or another Claude session) with nothing else at hand.
+so it can be evaluated later with nothing else at hand.
 
 > Use **kp ≤ 5.5**: kp 7 / kd 1.3 already starts an 8-9 Hz limit cycle on the HAA joints (gain
 > sweep 2026-11-07, robot held in the air, docs/sim2real.md); raise kd together with kp. Each policy was trained with kp / kd ±20 % around the `stiffness` /
