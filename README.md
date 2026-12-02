@@ -137,6 +137,7 @@ servo tools and ROS 2 all read these, so the robot is described once.
 | [Sim-to-real](docs/sim2real.md) | actuator identification, latency, gains, deployment checklist |
 | [Deployment](docs/deployment.md) | Raspberry Pi 5, ROS 2 Jazzy, launch, services |
 | [Web remote control](docs/web-control.md) | phone joysticks, modes, emotes, video stream |
+| [Camera and SLAM recording](docs/camera.md) | camera on the phone, SLAM datasets (camera + IMU + leg odometry) |
 | [Odometry and closed-loop moves](docs/odometry.md) | leg odometry (feet + IMU, no camera), "1 m forward" / "turn 90°" in the web app, calibration test |
 | [Safety](docs/safety.md) | LiPo, stands, e-stop, first power-up |
 | [IMU dropouts](docs/imu-issue.md) | BNO055 on I2C stalled (~0.3 s); fixed: UART2 + burst reads in a reader thread. Walk test still to do |

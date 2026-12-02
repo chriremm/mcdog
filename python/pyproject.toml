@@ -23,6 +23,7 @@ dev = ["pytest>=7", "ruff>=0.5"]
 mcdog-servo = "mcdog.servo.cli:main"
 mcdog-sysid = "mcdog.sysid.cli:main"
 mcdog-web = "mcdog.web.server:main"
+mcdog-camera = "mcdog.camera.server:main"
 
 [tool.setuptools.packages.find]
 include = ["mcdog*"]

@@ -10,7 +10,7 @@ The robot serves the app itself, so there is no app store, no cloud, no internet
 phone browser  ──WebSocket (joystick 20 Hz, modes, emotes, poses, goals)──▶  web_node (on the Pi)
                ◀──status 5 Hz (mode, battery, joints, temperatures)──        │
                ──HTTP: app, /api/emotes, /api/model ─────────▶      │ /cmd_vel, policy_node/{stand,walk,sit,stop}
-               ◀──video (MediaMTX WebRTC / MJPEG, later)────        ▼ policy_node/{emote,pose}
+               ◀──video (MJPEG from mcdog-camera :8081)───        ▼ policy_node/{emote,pose}
                                                               policy_node → servo_bridge
 ```
 
@@ -45,7 +45,7 @@ mcdog-web --dummy            # http://localhost:8080
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
 | Get up | getting-up policy (`recovery_deploy`, Mcdog-Recovery-v0) from idle or fallen; Stand while lying tilted does the same |
 | **STOP** | **E-STOP**: torque off at the servo driver (`servo_bridge/estop`), from every connected device (also in the side panel, space / Esc on a keyboard). Latched: a red banner stays until **Release**; after that the torque is still off until Stand. If the STOP does not get through (no connection, no answer within 4 s, refused) a dark red **E-STOP FAILED** banner says to hold the robot and pull the battery, with *STOP again* |
-| center view | live video if configured, otherwise a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
+| center view | camera ([camera.md](camera.md)) or, with the **3d / cam** button / without camera, a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
 **Gamepad** (`static/gamepad.js`): a PS5 DualSense or any controller the browser sees with the
@@ -187,21 +187,20 @@ python sim/mujoco/emote_test.py wave --view
 Rules of thumb: keep the peak torque under ~70 % of stall, shift the body away from a leg
 before lifting it, and move slowly (≥ 0.3 s per keyframe).
 
-## Video (prepared)
+## Video
 
-The app shows the stream configured in `config/robot.yaml`:
+The drive view shows the camera of the camera service ([camera.md](camera.md)): MJPEG from
+`mcdog-camera` on port 8081, configured in `config/robot.yaml`:
 
 ```yaml
 web:
   video:
-    url: http://<robot-ip>:8889/cam     # MediaMTX WebRTC page
-    kind: webrtc                         # or mjpeg for an MJPEG URL (<img>)
+    url: ":8081/stream.mjpg"   # ":port/path" = the same host as the app; or a full URL
+    kind: mjpeg                # or webrtc for an embedded page (e.g. MediaMTX)
 ```
 
-Recommendation: Raspberry Pi Camera Module 3 (or a USB camera) with
-[MediaMTX](https://github.com/bluenviron/mediamtx). It reads the Pi camera directly
-(`source: rpiCamera`) and serves WebRTC with ~200 ms latency, which works in every phone
-browser. MJPEG (e.g. `ustreamer`) is simpler but has more latency and needs more bandwidth.
+The **3d / cam** button switches between camera and 3D robot. Without the camera service the 3D
+robot shows.
 
 ## API (for scripts or a future native app)
 
