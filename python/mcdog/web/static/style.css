@@ -82,6 +82,7 @@ body[data-page="go"] #goal-banner { display: none; }
   display: block; object-fit: cover; touch-action: none; }
 body:not([data-page="drive"]) #video { visibility: hidden; }
 #video #cam { object-fit: contain; background: #000; }
+#video #cam.rot180 { transform: rotate(180deg); }
 #view-toggle { position: absolute; top: calc(var(--head) + var(--t) + 6px); right: var(--r); background: rgba(0, 0, 0, .45); }
 #drive { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 #drive > * { pointer-events: auto; }

@@ -57,6 +57,7 @@ Settings: `camera:` in `config/robot.yaml`.
 | `stream_fps` | max. to the phone (30). `http://mcdog.local:8081/stream.mjpg?fps=10` for less |
 | `exposure_us` | `null` = auto. For SLAM a short fixed exposure (e.g. `4000`) gives less motion blur, if the room is bright enough |
 | `port` | 8081 |
+| `rotate` | `180` = mounted upside down (mcdog since 2026-12-08). The web app turns the picture; frames, snapshots and recordings stay as the sensor sends them (so the calibration stays valid), and `camera.json` of a recording says `rotate`. For SLAM the camera-to-body transform then includes 180° about the optical axis |
 
 Try it without camera / robot: `pip install pillow && mcdog-camera --fake` and
 `mcdog-web --dummy`, then `http://localhost:8080`.

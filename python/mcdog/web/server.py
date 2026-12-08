@@ -244,7 +244,8 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         return web.FileResponse(static / "index.html")
 
     async def api_config(_):
-        return web.json_response({"ranges": wcfg["ranges"], "video": wcfg["video"], "deadman": wcfg["deadman"],
+        video = {**wcfg["video"], "rotate": int((cfg.raw.get("camera") or {}).get("rotate", 0))}  # camera mount
+        return web.json_response({"ranges": wcfg["ranges"], "video": video, "deadman": wcfg["deadman"],
                                   "battery": {"low": float(cfg.safety.get("low_voltage", 11.1)),
                                               "stop": float(cfg.safety["min_voltage"])},
                                   "joints": cfg.joint_names, "modes": list(MODES),

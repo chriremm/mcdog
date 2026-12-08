@@ -45,6 +45,7 @@ DEFAULTS = {
     "exposure_us": None,       # null = auto; e.g. 4000 = 4 ms fixed: less motion blur, darker
     "port": 8081,
     "record_dir": "~/slam_data",
+    "rotate": 0,               # 0 | 180: how the camera is mounted (frames stay as the sensor sends them)
 }
 BOUNDARY = "mcdogframe"
 
@@ -222,7 +223,7 @@ class CameraService:
         (root / "mav0" / "cam0").mkdir(parents=True, exist_ok=True)
         (root / "mav0" / "cam0" / "camera.json").write_text(json.dumps(
             {"device": self.cam.device, "width": self.cam.width, "height": self.cam.height,
-             "fps": self.cam.fps, "exposure_us": self.cfg["exposure_us"],
+             "fps": self.cam.fps, "exposure_us": self.cfg["exposure_us"], "rotate": self.cfg["rotate"],
              "timestamps": "kernel capture time (CLOCK_MONOTONIC) shifted to wall clock, ns"}, indent=1))
         log.info("recording to %s", root)
         return {"ok": True, "msg": f"recording to {root}", "dir": str(root)}
@@ -239,7 +240,7 @@ class CameraService:
         return {"device": self.cam.device, "width": self.cam.width, "height": self.cam.height,
                 "fps_set": self.cam.fps, "fps": round(self.fps_meas, 1), "frames": self.count,
                 "camera_dropped": self.gaps, "clients": self.clients, "error": self.error,
-                "notes": self.cam.notes, "stream_fps": self.cfg["stream_fps"],
+                "notes": self.cam.notes, "stream_fps": self.cfg["stream_fps"], "rotate": self.cfg["rotate"],
                 "recording": self.recorder.info() if self.recorder else None, "last_record": self.last_record}
 
     def stop(self) -> None:

@@ -222,3 +222,5 @@ camera:
                            # Fixed exposure made the fisheye stall on the Pi 5 (docs/camera.md)
   port: 8081
   record_dir: ~/slam_data
+  rotate: 180              # the camera is mounted upside down: the web app shows it turned; frames are
+                           # stored as the sensor sends them (SLAM: 180 deg about the optical axis, docs/camera.md)

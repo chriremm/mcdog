@@ -770,6 +770,7 @@ function setupCamera(v) {
     ok = true;
   }
   el.id = "cam";
+  if (v.rotate === 180) el.classList.add("rot180");   // camera mounted upside down (camera.rotate)
   $("#video").appendChild(el);
   const active = () => want && document.visibilityState === "visible" && document.body.dataset.page === "drive";
   function show() {
