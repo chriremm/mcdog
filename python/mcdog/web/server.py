@@ -190,6 +190,8 @@ class RemoteControl:
             base["imu"] = self.backend.imu()
             base["system"] = self.system.get()
             base["estop"] = self.backend.estop_active()
+            if self.bench is not None:   # the REC button in the header (joint data for tools/walk_analysis.py)
+                base["recording"] = self.bench.recording()
             if self.goals is not None:
                 odo = self.backend.odometry()
                 base["odometry"] = odo and {k: odo.get(k) for k in ("x", "y", "yaw", "active", "stance", "age",
@@ -242,7 +244,8 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         return web.FileResponse(static / "index.html")
 
     async def api_config(_):
-        return web.json_response({"ranges": wcfg["ranges"], "video": wcfg["video"], "deadman": wcfg["deadman"],
+        video = {**wcfg["video"], "rotate": int((cfg.raw.get("camera") or {}).get("rotate", 0))}  # camera mount
+        return web.json_response({"ranges": wcfg["ranges"], "video": video, "deadman": wcfg["deadman"],
                                   "battery": {"low": float(cfg.safety.get("low_voltage", 11.1)),
                                               "stop": float(cfg.safety["min_voltage"])},
                                   "joints": cfg.joint_names, "modes": list(MODES),

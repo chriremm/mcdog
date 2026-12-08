@@ -1,0 +1,46 @@
+name: circle
+description: >-
+  Circles the whole body twice over the standing feet, leaning into the circle
+  like a hula hoop (counter-clockwise seen from above).
+# Generated with leg inverse kinematics: the body (base_link) moves on a horizontal circle of
+# 3.5 cm radius, 8 mm above the stand height, and tilts 7 deg towards where it is (forward ->
+# nose down, left -> left side down) while the feet stay where they stand. 16 keyframes per
+# turn, 2.4 s per turn: the cosine ramp between keyframes slows down at every keyframe, the
+# servos smooth that out (sim: the body keeps moving at 5-10 cm/s).
+# Sim (sim/mujoco/emote_test.py --robust): tilt 8 deg, support margin >= 4 cm, peak torque 42 %.
+keyframes:
+  # to the start of the circle: body forward, nose down
+  - &c0 {duration: 1.0, pose_deg: {LF_HFE: 46, RF_HFE: 46, LH_HFE: 32, LH_KFE: -53, RH_HFE: 32, RH_KFE: -53}}
+  - &c1 {duration: 0.15, pose_deg: {HAA: -2, LF_HFE: 48, LF_KFE: -85, RF_HFE: 43, RF_KFE: -74, LH_HFE: 35, LH_KFE: -61, RH_HFE: 28, RH_KFE: -47}}
+  - &c2 {duration: 0.15, pose_deg: {LF_HAA: -4, LF_HFE: 48, LF_KFE: -87, RF_HAA: -4, RF_HFE: 38, RF_KFE: -67, LH_HAA: -3, LH_HFE: 39, LH_KFE: -69, RH_HAA: -3, RH_HFE: 26, RH_KFE: -45}}
+  - &c3 {duration: 0.15, pose_deg: {LF_HAA: -5, LF_HFE: 45, LF_KFE: -86, RF_HAA: -4, RF_HFE: 32, RF_KFE: -59, LH_HAA: -5, LH_HFE: 41, LH_KFE: -77, RH_HAA: -4, RH_HFE: 26, RH_KFE: -47}}
+  - &c4 {duration: 0.15, pose_deg: {LF_HAA: -6, LF_HFE: 41, LF_KFE: -83, RF_HAA: -4, RF_HFE: 26, RF_KFE: -52, LH_HAA: -6, LH_HFE: 41, LH_KFE: -83, RH_HAA: -4, RH_HFE: 26, RH_KFE: -52}}
+  - &c5 {duration: 0.15, pose_deg: {LF_HAA: -5, LF_HFE: 37, LF_KFE: -78, RF_HAA: -4, RF_HFE: 22, RF_KFE: -48, LH_HAA: -5, LH_HFE: 41, LH_KFE: -87, RH_HAA: -4, RH_HFE: 28, RH_KFE: -60}}
+  - &c6 {duration: 0.15, pose_deg: {LF_HAA: -3, LF_HFE: 32, LF_KFE: -70, RF_HAA: -3, RF_HFE: 20, RF_KFE: -46, LH_HAA: -4, LH_HFE: 39, LH_KFE: -88, RH_HAA: -4, RH_HFE: 30, RH_KFE: -68}}
+  - &c7 {duration: 0.15, pose_deg: {HAA: -2, LF_HFE: 27, LF_KFE: -62, RF_HFE: 20, RF_KFE: -49, LH_HFE: 37, LH_KFE: -86, RH_HFE: 32, RH_KFE: -76}}
+  - &c8 {duration: 0.15, pose_deg: {LF_HFE: 23, LF_KFE: -55, RF_HFE: 23, RF_KFE: -55, LH_HFE: 35, LH_KFE: -82, RH_HFE: 35, RH_KFE: -82}}
+  - &c9 {duration: 0.15, pose_deg: {HAA: 2, LF_HFE: 20, LF_KFE: -49, RF_HFE: 27, RF_KFE: -62, LH_HFE: 32, LH_KFE: -76, RH_HFE: 37, RH_KFE: -86}}
+  - &c10 {duration: 0.15, pose_deg: {LF_HAA: 3, LF_HFE: 20, LF_KFE: -46, RF_HAA: 3, RF_HFE: 32, RF_KFE: -70, LH_HAA: 4, LH_HFE: 30, LH_KFE: -68, RH_HAA: 4, RH_HFE: 39, RH_KFE: -88}}
+  - &c11 {duration: 0.15, pose_deg: {LF_HAA: 4, LF_HFE: 22, LF_KFE: -48, RF_HAA: 5, RF_HFE: 37, RF_KFE: -78, LH_HAA: 4, LH_HFE: 28, LH_KFE: -60, RH_HAA: 5, RH_HFE: 41, RH_KFE: -87}}
+  - &c12 {duration: 0.15, pose_deg: {LF_HAA: 4, LF_HFE: 26, LF_KFE: -52, RF_HAA: 6, RF_HFE: 41, RF_KFE: -83, LH_HAA: 4, LH_HFE: 26, LH_KFE: -52, RH_HAA: 6, RH_HFE: 41, RH_KFE: -83}}
+  - &c13 {duration: 0.15, pose_deg: {LF_HAA: 4, LF_HFE: 32, LF_KFE: -59, RF_HAA: 5, RF_HFE: 45, RF_KFE: -86, LH_HAA: 4, LH_HFE: 26, LH_KFE: -47, RH_HAA: 5, RH_HFE: 41, RH_KFE: -77}}
+  - &c14 {duration: 0.15, pose_deg: {LF_HAA: 4, LF_HFE: 38, LF_KFE: -67, RF_HAA: 4, RF_HFE: 48, RF_KFE: -87, LH_HAA: 3, LH_HFE: 26, LH_KFE: -45, RH_HAA: 3, RH_HFE: 39, RH_KFE: -69}}
+  - &c15 {duration: 0.15, pose_deg: {HAA: 2, LF_HFE: 43, LF_KFE: -74, RF_HFE: 48, RF_KFE: -85, LH_HFE: 28, LH_KFE: -47, RH_HFE: 35, RH_KFE: -61}}
+  - &c16 {duration: 0.15, pose_deg: {LF_HFE: 46, RF_HFE: 46, LH_HFE: 32, LH_KFE: -53, RH_HFE: 32, RH_KFE: -53}}
+  # second turn
+  - *c1
+  - *c2
+  - *c3
+  - *c4
+  - *c5
+  - *c6
+  - *c7
+  - *c8
+  - *c9
+  - *c10
+  - *c11
+  - *c12
+  - *c13
+  - *c14
+  - *c15
+  - {duration: 0.15, hold: 0.2, pose_deg: {LF_HFE: 46, RF_HFE: 46, LH_HFE: 32, LH_KFE: -53, RH_HFE: 32, RH_KFE: -53}}

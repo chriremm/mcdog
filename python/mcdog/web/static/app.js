@@ -169,6 +169,7 @@ function showStatus(s) {
     $("#battery").title = "3S LiPo, % estimated from the voltage at rest (reads lower under load)";
   }
   if (typeof s.max_temperature === "number") $("#temp").textContent = `${s.max_temperature.toFixed(0)} °C`;
+  showRecTop(s);
   if (liveView) drawLive();
   if (typeof goStatus === "function") goStatus(s);   // go.js
   if (typeof mapStatus === "function") mapStatus(s); // map.js
@@ -698,6 +699,31 @@ $("#rec-toggle").onclick = async () => {
   toast(r.msg || "?");
   if (r.ok && !stopping) $("#test-note").value = "";
   if (r.state) showTests(r.state);
+};
+// REC in the header: records the joint data while walking normally (the same recorder as tests → record)
+const REC_TOP_SECONDS = 1800;
+function showRecTop(s) {
+  const b = $("#rec-top");
+  b.hidden = !("recording" in s);   // a server without the test bench
+  const rec = s.recording;
+  if (b.disabled) return;
+  const t = rec ? Math.round(rec.elapsed) : 0;
+  b.textContent = rec ? `■ REC ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : "● REC";
+  b.classList.toggle("recording", !!rec);
+  b.title = rec ? `recording ${rec.file} (max ${Math.round(rec.seconds / 60)} min): tap to stop and save`
+                : "record the joint data: target and actual angle, velocity, duty, current, commands, IMU";
+}
+$("#rec-top").onclick = async () => {
+  const b = $("#rec-top");
+  const stopping = status && status.recording;
+  b.disabled = true;
+  if (stopping) b.textContent = "saving…";
+  const r = await api("/api/tests/record", { method: "POST", body: JSON.stringify(
+    stopping ? { action: "stop" } : { action: "start", seconds: REC_TOP_SECONDS, note: "REC in the header" }) });
+  b.disabled = false;
+  toast((r && r.msg) || "?");
+  if (r && r.state) { if (status) status.recording = r.state.recording; if (pageOpen("tests")) showTests(r.state); }
+  if (status) showRecTop(status);
 };
 $("#note-save").onclick = async () => {
   const text = $("#test-note").value.trim();

@@ -152,6 +152,13 @@ real-time thread (SCHED_FIFO 50 on CPU 3, the unit grants `CAP_SYS_NICE` and `Li
 a missing control cycle first brakes (duty 0 after 50 ms) before the torque goes off (0.5 s).
 `tools/actuator_test.py run|record|compare` measures the joints on the robot.
 
+**Joint data while walking:** **● REC** in the web app's header (every view) records every control
+cycle (target, angle, velocity, duty, current per joint), the policy's joint commands, the velocity
+command, the IMU and the mode changes into `~/act_tests/web_<time>.npz` (about 7 MB per minute, at
+most 30 min; tap again to stop and save). `tools/walk_analysis.py <file>.npz` then shows per joint and
+phase (stand, walk, turn) how well the joints follow the policy: error RMS / p95, delay, duty at the
+limit, stick-slip, as a table and an HTML report next to the file.
+
 ## Power off
 
 Web app → Status → **Power off robot** (torque off, then `systemctl poweroff`), or

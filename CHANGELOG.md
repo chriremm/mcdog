@@ -9,6 +9,9 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - LiDAR shake test (`tools/lidar_shake_record.py`, `mcdog.lidar_shake`, docs/lidar-shake-test.md): records the IMU
   while walking and judges tilt, floor hits and per-scan yaw wobble for a 2D LiDAR (traffic light).
+- Web app: **● REC** in the header records the joint data while walking normally (the recorder of
+  tests → record, now also with the IMU and the policy's joint commands in joint order, written in
+  30 s parts). `tools/walk_analysis.py`: how well the joints follow the policy, per joint and phase.
 - Leg odometry without a camera (`mcdog.odometry`, `odometry_node`: `/odom`, TF `odom -> base_link`):
   stance feet from the joint encoders and leg kinematics, tilt and heading from the IMU, calibration
   factors kept on the robot. Web app **Go** tab: closed-loop moves (1 m forward, sideways, turn

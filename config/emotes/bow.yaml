@@ -1,6 +1,17 @@
 name: bow
-description: Play bow - front down, hind up, back to the stand.
+description: Play bow - front down low, hind up, wiggles the hind end, back to the stand.
+# Front legs folded further than the crouch (HFE 63 / KFE -126 until 2026-11): the body pitches
+# ~30 deg instead of ~17 deg, the front knees stay ~2 cm above the floor. The hind legs
+# stretch a little so the rear comes up. Sim (sim/mujoco/emote_test.py --robust): support margin
+# >= 5.8 cm on every variant, tilt 30 deg, peak torque 68-76 % (front legs, while folding).
 keyframes:
-  - duration: 1.0
-    hold: 1.0
-    pose_deg: {LF_HFE: 63, LF_KFE: -126, RF_HFE: 63, RF_KFE: -126}
+  - duration: 1.2
+    hold: 0.5
+    pose_deg: &bow {LF_HFE: 70, LF_KFE: -145, RF_HFE: 70, RF_KFE: -145,
+                    LH_HFE: 25, LH_KFE: -50, RH_HFE: 25, RH_KFE: -50}
+  # wiggle the hind end: both hind feet left / right
+  - {duration: 0.25, pose_deg: &left {<<: *bow, LH_HAA: 8, RH_HAA: 8}}
+  - {duration: 0.3, pose_deg: &right {<<: *bow, LH_HAA: -8, RH_HAA: -8}}
+  - {duration: 0.3, pose_deg: *left}
+  - {duration: 0.3, pose_deg: *right}
+  - {duration: 0.25, hold: 0.4, pose_deg: *bow}

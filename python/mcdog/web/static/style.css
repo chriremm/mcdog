@@ -46,6 +46,10 @@ body:not([data-page="drive"]) #top { background: var(--bg); border-bottom: 1px s
 .icon:hover { color: var(--fg); border-color: #666; }
 #top .power-off { color: var(--stop); border-color: rgba(255, 69, 58, .45); width: 32px; height: 32px; }
 #pad { border: 0; color: var(--accent); width: 30px; }
+.rec-top { background: none; border: 1px solid var(--line2); border-radius: 99px; padding: 5px 11px; color: var(--muted);
+  font-size: 12px; font-weight: 700; letter-spacing: .08em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-top:hover { color: var(--fg); }
+.rec-top.recording { background: var(--stop); border-color: var(--stop); color: #fff; }
 .stop-pill { background: var(--stop); color: #fff; border: 0; border-radius: 99px; padding: 8px 16px;
   font-weight: 700; font-size: 13px; letter-spacing: .14em; }
 body[data-page="drive"] #close-drawer, body[data-page="drive"] .stop-pill { display: none; }
@@ -128,6 +132,7 @@ body[data-layout="cam"] #map-hud, body[data-layout="cam"] #map-center { display:
 .seg.icons svg .f { fill: currentColor; stroke: none; }
 .seg.icons button.active { background: var(--fg); color: #000; }
 body:not([data-page="drive"]) #layouts { display: none; }
+#video #cam.rot180 { transform: rotate(180deg); }
 #drive { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 #drive > * { pointer-events: auto; }
 body:not([data-page="drive"]) #drive { display: none; }
