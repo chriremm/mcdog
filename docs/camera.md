@@ -30,10 +30,11 @@ curl -s localhost:8081/status            # fps measured, dropped frames, clients
 sudo systemctl restart mcdog             # only so the web app reads the new web.video (lie the robot down first)
 ```
 
-Then the drive view shows the camera; the **3d / cam** button (top right) switches to the 3D
-robot and back (remembered per phone). Without the camera service the 3D robot shows and the
-button reads `cam …` until the stream is back. The stream is closed while the phone is locked
-or another view is open.
+Then the drive view shows the camera; the layout switch in the header picks camera + small map,
+split, map + small camera or the 3D robot ([web-control.md](web-control.md#map-staticmapjs-staticlayoutjs),
+remembered per phone). Without the camera service the 3D robot stands in for the picture with
+`camera …` on it until the stream is back. The stream is closed while the phone is locked,
+another view is open or the layout is 3d.
 
 Settings: `camera:` in `config/robot.yaml`.
 

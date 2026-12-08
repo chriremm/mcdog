@@ -45,7 +45,8 @@ mcdog-web --dummy            # http://localhost:8080
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
 | Get up | getting-up policy (`recovery_deploy`, Mcdog-Recovery-v0) from idle or fallen; Stand while lying tilted does the same |
 | **STOP** | **E-STOP**: torque off at the servo driver (`servo_bridge/estop`), from every connected device (also in the side panel, space / Esc on a keyboard). Latched: a red banner stays until **Release**; after that the torque is still off until Stand. If the STOP does not get through (no connection, no answer within 4 s, refused) a dark red **E-STOP FAILED** banner says to hold the robot and pull the battery, with *STOP again* |
-| center view | camera ([camera.md](camera.md)) or, with the **3d / cam** button / without camera, a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate) |
+| behind the sticks | camera ([camera.md](camera.md)), map, or a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate), arranged by the layout (below) |
+| layout switch (header) | **camera** full + small map · **split** map and camera side by side · **map** full + small camera · **3d** the robot (kinematics). A tap on the small corner view makes it the big one; `V` / `Shift+V` on a keyboard, R3 or the touchpad on the controller. Remembered per phone, `?layout=map` in the URL |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
 **Gamepad** (`static/gamepad.js`): a PS5 DualSense or any controller the browser sees with the
@@ -63,6 +64,7 @@ touch sticks, so deadman, lease and STOP work the same.
 | D-pad ↑ / ↓ | speed slider +/- 10 % |
 | L2 / R2 | emote bow / wave (from Stand, back to Stand) |
 | D-pad ← / → | emote nod / sit |
+| R3 / touchpad | next layout (camera, split, map, 3d) |
 
 A 🎮 in the header shows that it is connected. Tap it for this list: pressed buttons light up, and
 while it is open the robot ignores the controller (only E-STOP works). A message pops up when it
@@ -199,8 +201,23 @@ web:
     kind: mjpeg                # or webrtc for an embedded page (e.g. MediaMTX)
 ```
 
-The **3d / cam** button switches between camera and 3D robot. Without the camera service the 3D
-robot shows.
+The layout switch in the header picks camera, split, map or 3D robot. Without the camera service
+the 3D robot stands in for the camera picture.
+
+## Map (`static/map.js`, `static/layout.js`)
+
+The robot from above: its path (green, older parts fainter), the camera's field of view, grid and
+scale. North up = x forward at the last odometry reset, like the Go tab. Following the robot by
+default; drag pans, pinch / wheel zooms, double tap or **center** follows again. After a reload
+the path so far comes back from the newest track.
+
+Where the pose comes from, the first that is there (the badge top left says which):
+
+| | |
+|---|---|
+| `status.slam` `{x, y, yaw, state, age}` | SLAM pose in the odometry frame, `state` tracking / lost / init (yellow when not tracking); map points from `GET /api/map` → `{"points": [[x, y], ...]}`, polled every 2 s while a map is visible. Neither exists yet: the SLAM node fills them in |
+| `status.odometry` | the leg odometry |
+| `?demo=1` | a made-up 7 × 5 m room: walls and furniture appear where the camera looks, to try the map without SLAM (`mcdog-web --dummy`, then `http://localhost:8080/?demo=1`) |
 
 ## API (for scripts or a future native app)
 
