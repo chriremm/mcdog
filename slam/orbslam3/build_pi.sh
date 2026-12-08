@@ -8,6 +8,7 @@ set -ex
 J=${J:-2}                          # 4 GB RAM: more jobs run out of memory on the big files
 ROOT=${SLAM_ROOT:-$HOME/slam}
 SRC=$(cd "$(dirname "$0")" && pwd)
+CXXFLAGS_FIX="-include cstdint"     # GCC 13 no longer pulls <cstdint> in by itself (Pangolin, ORB-SLAM3)
 mkdir -p "$ROOT" && cd "$ROOT"
 
 sudo -n apt-get install -y -qq build-essential cmake git pkg-config libeigen3-dev libopencv-dev libglew-dev \
@@ -17,13 +18,15 @@ sudo -n apt-get install -y -qq build-essential cmake git pkg-config libeigen3-de
 if [ ! -f local/lib/cmake/Pangolin/PangolinConfig.cmake ]; then
   [ -d Pangolin ] || git clone --depth 1 -b v0.8 https://github.com/stevenlovegrove/Pangolin.git
   cmake -S Pangolin -B Pangolin/build -DCMAKE_BUILD_TYPE=Release -DBUILD_EXAMPLES=OFF -DBUILD_TOOLS=OFF \
-    -DBUILD_PANGOLIN_PYTHON=OFF -DBUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$ROOT/local"
-  cmake --build Pangolin/build -j"$J" && cmake --install Pangolin/build
+    -DBUILD_PANGOLIN_PYTHON=OFF -DBUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$ROOT/local" -DCMAKE_CXX_FLAGS="$CXXFLAGS_FIX"
+  cmake --build Pangolin/build -j"$J"
+  cmake --install Pangolin/build
 fi
 
 if [ ! -d ORB_SLAM3 ]; then
   git clone https://github.com/UZ-SLAMLab/ORB_SLAM3.git
-  cd ORB_SLAM3 && git checkout 4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4
+  cd ORB_SLAM3
+  git checkout 4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4
   # newer GCC: two fixes in LoopClosing.h (allocator type, a counter declared as bool)
   sed -i "s/std::pair<const KeyFrame\*, g2o::Sim3>/std::pair<KeyFrame* const, g2o::Sim3>/" include/LoopClosing.h
   sed -i "s/bool mnFullBAIdx;/int mnFullBAIdx;/" include/LoopClosing.h
@@ -47,10 +50,11 @@ target_link_libraries(mcdog_slam ${{PROJECT_NAME}})
 open(p, "w").write(s)
 PY
 for d in DBoW2 g2o Sophus; do
-  [ -d Thirdparty/$d/build ] || cmake -S Thirdparty/$d -B Thirdparty/$d/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
+  [ -d Thirdparty/$d/build ] || cmake -S Thirdparty/$d -B Thirdparty/$d/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF \
+    -DCMAKE_CXX_FLAGS="$CXXFLAGS_FIX"
   cmake --build Thirdparty/$d/build -j"$J"
 done
 [ -f Vocabulary/ORBvoc.txt ] || (cd Vocabulary && tar -xf ORBvoc.txt.tar.gz)
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$ROOT/local"
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$ROOT/local" -DCMAKE_CXX_FLAGS="$CXXFLAGS_FIX"
 cmake --build build -j"$J"
 echo "BUILD_DONE: $ROOT/ORB_SLAM3/bin/mcdog_slam"
