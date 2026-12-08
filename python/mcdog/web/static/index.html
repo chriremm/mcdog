@@ -14,8 +14,26 @@
   <script type="importmap">{ "imports": { "three": "/static/vendor/three.module.min.js" } }</script>
 </head>
 <body data-page="drive">
-  <!-- the robot in 3D, full screen behind the drive view (robot3d.js, fallback preview.js) -->
-  <div id="video"><canvas id="live-view" aria-label="the robot: joint angles from the servos, tilt from the IMU (drag to turn)"></canvas></div>
+  <!-- behind the drive view: the camera (or the robot in 3D: robot3d.js, fallback preview.js) and the
+       map (map.js), arranged by the layout (layout.js): camera + small map, split, map + small camera, 3d -->
+  <div id="video">
+    <div id="pane-view" class="pane">
+      <canvas id="live-view" aria-label="the robot: joint angles from the servos, tilt from the IMU (drag to turn)"></canvas>
+      <span class="pane-note" id="cam-note" hidden>camera …</span>
+      <button class="pane-hit" data-to="cam" aria-label="camera large"></button>
+    </div>
+    <div id="pane-map" class="pane">
+      <canvas id="map-view" aria-label="map: the robot from above, its path and what it has seen (drag, pinch)"></canvas>
+      <div id="map-hud">
+        <span id="map-src" class="map-src"><i></i><b>map</b></span>
+        <span id="map-pos"></span>
+        <span id="map-scale"><i></i><span></span></span>
+      </div>
+      <button id="map-center" class="pill sm" hidden title="follow the robot again (double tap)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg>center</button>
+      <button class="pane-hit" data-to="map" aria-label="map large"></button>
+    </div>
+  </div>
 
   <header id="top">
     <button class="wordmark tab" data-tab="drive" title="drive">mcdog</button>
@@ -29,6 +47,16 @@
       <button class="tab" data-tab="tests">tests</button>
     </nav>
     <span class="spacer"></span>
+    <div id="layouts" class="seg icons" role="group" aria-label="layout (V, controller R3)">
+      <button data-layout="cam" title="camera, small map">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect class="f" x="13.5" y="7.5" width="5.5" height="4.5" rx="1"/></svg></button>
+      <button data-layout="split" title="map and camera side by side">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M12 5v14"/><path d="M5 15.5l2.2-3 1.8 1.4 1.5-3"/></svg></button>
+      <button data-layout="map" title="map, small camera">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.5l4.5-6 3.5 3 3.5-6.5 6.5 9.5"/><circle class="f" cx="14.5" cy="8" r="1.6"/></svg></button>
+      <button data-layout="3d" title="the robot in 3D (kinematics)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
+    </div>
     <button id="pad" class="icon" title="controller (tap: what the buttons do)" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4l.6 4.2a2 2 0 0 1-3.5 1.6L15.5 15h-7l-2.6 2.8a2 2 0 0 1-3.5-1.6L3 12a4 4 0 0 1 4-4z"/><path d="M7.5 10.5v3M6 12h3"/><circle cx="16" cy="11" r=".6"/><circle cx="17.6" cy="12.8" r=".6"/></svg>
     </button>
@@ -62,21 +90,21 @@
   </div>
 
   <!-- drive: a stick under each thumb, the robot between them ------------------------------------>
+  <!-- drive: the controls in a column left and right of the stage (portrait: below it), never on the picture.
+       left: modes, move stick · right: STOP, speed, turn (one axis: a slider that springs back) -->
   <main id="drive">
+    <div id="modes" class="seg">
+      <button data-mode="stand">stand</button>
+      <button data-mode="walk">walk</button>
+      <button data-mode="sit">sit</button>
+      <button data-mode="recover" title="get up with the recovery policy (after a fall)">get up</button>
+    </div>
     <div class="stick" id="stick-move"><div class="knob"></div><span class="label">move</span></div>
-    <div class="stick" id="stick-turn"><div class="knob"></div><span class="label">turn</span></div>
-    <section id="center">
-      <label id="speed-label"><span>speed</span><input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"><output id="speed-val">50%</output></label>
-      <div id="modes" class="seg">
-        <button data-mode="stand">stand</button>
-        <button data-mode="walk">walk</button>
-        <button data-mode="sit">sit</button>
-        <button data-mode="recover" title="get up with the recovery policy (after a fall)">get up</button>
-      </div>
-      <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, controller △ / Options / L1+R1)">STOP</button>
-    </section>
+    <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, controller △ / Options / L1+R1)">STOP</button>
+    <label id="speed-label"><span>speed</span><input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"><output id="speed-val">50%</output></label>
+    <div class="turn" id="stick-turn"><div class="knob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></div>
+      <span class="label l">◀</span><span class="label r">▶</span><span class="label c">turn</span></div>
     <div id="odom-line" hidden></div>
-    <button id="view-toggle" class="pill sm" hidden>3d</button>
   </main>
 
   <!-- the other views open full screen over it (the header stays: one tap to the next) ------------->
@@ -291,6 +319,8 @@
   <script src="/static/preview.js"></script>
   <script src="/static/imu.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/map.js"></script>
+  <script src="/static/layout.js"></script>
   <script src="/static/gamepad.js"></script>
   <script src="/static/go.js"></script>
   <script type="module" src="/static/robot3d.js"></script>

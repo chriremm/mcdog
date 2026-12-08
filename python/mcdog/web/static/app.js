@@ -1,4 +1,5 @@
-// mcdog web remote: touch joysticks (gamepad: gamepad.js), modes, emotes, pose editor, telemetry, video.
+// mcdog web remote: touch joysticks (gamepad: gamepad.js), modes, emotes, pose editor, telemetry.
+// Camera, map and 3D behind the sticks: layout.js, map.js.
 // No build step. The robot in 3D: robot3d.js (three.js, the CAD parts in white), preview.js as fallback.
 // Views: drive (the sticks) and the pages go / emotes / pose / system / tests, full screen over it.
 "use strict";
@@ -69,9 +70,11 @@ function estopReply(m) {
 }
 
 // ------------------------------------------------------------------ touch joysticks
+// axis "x": the turn slider, one degree of freedom (left / right), springs back to the middle
 class Stick {
-  constructor(el) {
+  constructor(el, axis = null) {
     this.el = el;
+    this.axis = axis;
     this.knob = el.querySelector(".knob");
     this.x = 0; this.y = 0; this.id = null;
     el.addEventListener("pointerdown", (e) => this.start(e));
@@ -83,8 +86,9 @@ class Stick {
   move(e) {
     if (e.pointerId !== this.id) return;
     const r = this.el.getBoundingClientRect();
-    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const travel = this.axis === "x" ? (r.width - this.knob.offsetWidth) / 2 - 4 : r.width / 2;
+    let dx = (e.clientX - (r.left + r.width / 2)) / travel;
+    let dy = this.axis === "x" ? 0 : (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
     const n = Math.hypot(dx, dy);
     if (n > 1) { dx /= n; dy /= n; }
     this.set(dx, dy);
@@ -92,14 +96,18 @@ class Stick {
   end(e) { if (e.pointerId === this.id) { this.id = null; this.el.classList.remove("held"); this.set(0, 0); } }
   set(dx, dy) {
     this.x = dx; this.y = dy;
-    this.knob.style.transform = dx || dy ? `translate(${dx * 115}%, ${dy * 115}%)` : "";
+    if (this.axis === "x") {
+      const travel = (this.el.clientWidth - this.knob.offsetWidth) / 2 - 4;
+      this.knob.style.transform = dx ? `translateX(${dx * travel}px)` : "";
+      this.el.style.setProperty("--turn", dx.toFixed(3));
+    } else this.knob.style.transform = dx || dy ? `translate(${dx * 115}%, ${dy * 115}%)` : "";
     this.el.classList.toggle("pad", this.id === null && !!(dx || dy));   // the controller moves it
   }
 }
 
 const dead = (v) => (Math.abs(v) < 0.08 ? 0 : v);
 const moveStick = new Stick($("#stick-move"));
-const turnStick = new Stick($("#stick-turn"));
+const turnStick = new Stick($("#stick-turn"), "x");
 
 // ------------------------------------------------------------------ send loop (gamepad: gamepad.js)
 setInterval(() => {
@@ -171,6 +179,7 @@ function showStatus(s) {
   showRecTop(s);
   if (liveView) drawLive();
   if (typeof goStatus === "function") goStatus(s);   // go.js
+  if (typeof mapStatus === "function") mapStatus(s); // map.js
   if (pageOpen("status")) renderTelemetry();
   if (pageOpen("pose")) drawPose();
 }
@@ -201,6 +210,7 @@ setInterval(() => $$("input[type=range]").forEach(fillRange), 500);
 document.addEventListener("keydown", (e) => {   // a space typed into a text field is not a STOP, Esc always is
   const typing = e.target.matches && e.target.matches("input:not([type=range]):not([type=checkbox]), textarea");
   if (e.key === "Escape" || (e.key === " " && !typing)) stop();
+  else if ((e.key === "v" || e.key === "V") && !typing && currentTab === "drive" && typeof nextLayout === "function") nextLayout(e.shiftKey ? -1 : 1);
 });
 
 // tiles: [label, value, small text, warn | hot]
@@ -735,8 +745,7 @@ async function init() {
   config = await api("/api/config");
   model = await api("/api/model");
   if (!model.legs) model = null;
-  const v = config && config.video;
-  if (v && v.url) setupCamera(v);
+  setupLayout(config && config.video);   // layout.js: camera, map, 3D
   if (config && config.limits_deg) buildSliders();
   connect();
   // the 3D robot: robot3d.js loads three.js and the CAD model (~3 MB, cached); until then nothing,
@@ -750,51 +759,6 @@ async function init() {
   }
   if (pageOpen("pose") && !poseView && model) { poseView = makeView($("#pose-view"), "pose"); drawPose(); }
   window.addEventListener("resize", () => { liveView && liveView.draw(); poseView && poseView.draw(); });
-}
-// camera (docs/camera.md): an MJPEG <img> from mcdog-camera over the 3D view, the button switches.
-// A URL that starts with ":" means this host, other port (":8081/stream.mjpg"). The stream stops
-// while the phone is locked or another view is open, and comes back by itself when the camera
-// service restarts; without a picture the 3D robot shows.
-function setupCamera(v) {
-  const url = v.url.startsWith(":") ? `${location.protocol}//${location.hostname}${v.url}` : v.url;
-  const btn = $("#view-toggle");
-  let el, want = localStorage.getItem("mcdog.view") !== "3d", ok = false, retry = null;
-  if (v.kind === "mjpeg") {
-    el = document.createElement("img");
-    el.alt = "camera";
-    el.onload = () => { ok = true; show(); };
-    el.onerror = () => { ok = false; show(); clearTimeout(retry); retry = setTimeout(update, 3000); };
-  } else {
-    el = document.createElement("iframe");
-    el.allow = "autoplay";
-    ok = true;
-  }
-  el.id = "cam";
-  if (v.rotate === 180) el.classList.add("rot180");   // camera mounted upside down (camera.rotate)
-  $("#video").appendChild(el);
-  const active = () => want && document.visibilityState === "visible" && document.body.dataset.page === "drive";
-  function show() {
-    const on = want && ok;
-    el.hidden = !on;
-    $("#live-view").style.visibility = on ? "hidden" : "";
-    btn.textContent = want ? (ok ? "3d" : "cam …") : "cam";
-    btn.title = want ? "show the 3D robot" : "show the camera";
-  }
-  function update() {
-    clearTimeout(retry);
-    if (active()) {
-      if (!el.src || el.dataset.off) { delete el.dataset.off; el.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(); }
-    } else if (el.src && !el.dataset.off) {
-      el.dataset.off = "1";
-      if (v.kind === "mjpeg") el.removeAttribute("src"); else el.src = "about:blank";   // closes the stream
-    }
-    show();
-  }
-  btn.hidden = false;
-  btn.onclick = () => { want = !want; try { localStorage.setItem("mcdog.view", want ? "cam" : "3d"); } catch (e) {} update(); };
-  document.addEventListener("visibilitychange", update);
-  new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ["data-page"] });
-  update();
 }
 let robotSettled = false;
 const robotReady = new Promise((done) => {

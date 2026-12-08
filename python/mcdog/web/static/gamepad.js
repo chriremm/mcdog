@@ -13,6 +13,7 @@
 //   D-pad ↑ / ↓     speed slider +/- 10 %
 //   L2 / R2         emote bow / wave       (emotes play from Stand and return to it)
 //   D-pad ← / →     emote nod / sit
+//   R3 / touchpad   next layout (camera, split, map, 3d: layout.js)
 //
 // Tap the 🎮 in the header: this list, the buttons light up while pressed (to try them out). While
 // it is open the robot ignores the controller (sticks zero, buttons inert), only E-STOP still works.
@@ -26,6 +27,7 @@ const PAD_ACTIONS = {
   0: "stand", 1: "walk", 2: "sit", 3: "estop", 9: "estop",
   8: "goal_stop", 12: "faster", 13: "slower",
   6: "emote:bow", 7: "emote:wave", 14: "emote:nod", 15: "emote:sit",
+  11: "layout", 17: "layout",
 };
 const PAD_L1 = 4, PAD_R1 = 5;
 
@@ -46,6 +48,8 @@ const PAD_HELP = [
   [[7], "R2", "emote wave"],
   [[14], "D-pad ←", "emote nod"],
   [[15], "D-pad →", "emote sit (and up again)"],
+  [[11], "R3 (press right stick)", "next layout: camera, split, map, 3d"],
+  [[17], "touchpad", "next layout"],
 ];
 let padHelp = null;
 
@@ -98,6 +102,7 @@ function padFind() {
 function padAction(pad, action) {
   if (action === "estop") { padRumble(pad, 400, 1); return stop(); }
   if (action.startsWith("emote:")) { padRumble(pad); return send({ t: "emote", name: action.slice(6) }); }
+  if (action === "layout") { padRumble(pad, 60, 0.3); return typeof nextLayout === "function" && nextLayout(); }
   if (action === "goal_stop") { padRumble(pad); return send({ t: "goal_stop" }); }
   if (action === "faster" || action === "slower") {
     const el = $("#speed");
