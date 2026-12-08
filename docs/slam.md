@@ -41,6 +41,12 @@ UDP line per frame: `{"t", "state", "tracked", "kf", "mp", "map", "big", "ms", "
 the SLAM world: the first keyframe's camera frame, x right, y down, z forward, unknown scale.
 `big` = 1 after a loop closure or map merge (the map jumped).
 
+**In the web app** (`python/mcdog/web/slam.py`): the web app listens on that UDP port and puts
+`slam` into its status: state, tracked points, keyframes, fps, and once aligned `x`, `y` (m) and `yaw`
+on the leg odometry's floor. The alignment is a 2D similarity (scale, rotation, shift, mirrored or not)
+fitted to pairs of SLAM and odometry positions, after ~0.6 m of walking; `scale` and `fit_rms` (m)
+show how well both agree. `GET /api/slam/points`: the map points on that floor plan, `[x, y, height]`.
+
 **Camera upside down:** the frames go to SLAM as the sensor sends them (the calibration is for those),
 so the camera-to-body transform includes 180° about the optical axis (`camera.rotate: 180`).
 

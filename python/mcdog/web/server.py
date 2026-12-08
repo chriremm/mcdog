@@ -37,6 +37,7 @@ Test settings (Tests tab, see testing.py): GET /api/tests, POST /api/tests/polic
 Go tab (goals.py): GET /api/goals, POST /api/goals/start {"steps", ...}, /api/goals/stop,
       /api/goals/measure {"id", "measured"}, /api/odometry/reset, /api/odometry/calibration
       {"forward", "lateral", "yaw"}. Status carries "odometry" and "goal".
+    /api/slam/points: SLAM map points on the floor plan (slam.py). Status carries "slam" (docs/slam.md).
 Tracks (tracks.py): GET /api/tracks, /api/tracks/{id}.json, /api/tracks/{id}.csv; player static/track.html.
 E-STOP: latched at the servo driver (servo_bridge/estop), works from every device like stop;
 only an explicit release (estop off) lets the robot stand again.
@@ -58,12 +59,14 @@ from ..emotes import Emote, EmoteError, EmoteLibrary
 from ..servo.supply import lipo_percent
 from .backend import Backend, DummyBackend, deg
 from .goals import GoalSession
+from . import slam as slam_feed
 from .model import skeleton
 from .system import SystemInfo
 from .testing import GAINS, KP_OSCILLATES, TRAINED_SPREAD, TestBench, gain_defaults, trained_gains
 
 MODES = ("stand", "walk", "sit", "recover", "stop")
 TASKS_KEY = web.AppKey("tasks", list)
+SLAM_KEY = web.AppKey("slam", object)
 REMOTE_KEY: web.AppKey = web.AppKey("remote")
 DEFAULTS = {
     "host": "0.0.0.0",
@@ -108,6 +111,7 @@ class RemoteControl:
         self.last_joy = 0.0
         self.moving = False
         self.goals: GoalSession | None = None
+        self.slam: slam_feed.SlamFeed | None = None   # live poses of mcdog_slam (docs/slam.md)
 
     def control_of(self, ws) -> str:
         if self.driver is None or time.monotonic() - self.last_joy > self.w["lease"]:
@@ -197,6 +201,8 @@ class RemoteControl:
                 base["odometry"] = odo and {k: odo.get(k) for k in ("x", "y", "yaw", "active", "stance", "age",
                                                                     "source", "distance")}
                 base["goal"] = self.goals.status()
+            if self.slam is not None:
+                base["slam"] = self.slam.status()
             if isinstance(base.get("voltage"), (int, float)):
                 base["battery_pct"] = round(lipo_percent(float(base["voltage"])))
             for ws in list(self.clients):
@@ -413,6 +419,14 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         bench.log("note", text=text[:2000])
         return answer(True, "note saved", state=tests_state())
 
+    # ------------------------------------------------------------ SLAM (docs/slam.md)
+    async def api_slam_points(_):
+        """The SLAM map points on the floor plan: {"aligned", "count", "points": [[x, y, height], ...]} (m,
+        odometry frame), empty until the SLAM is aligned to the odometry (after ~0.6 m of walking)."""
+        if rc.slam is None:
+            return web.json_response({"aligned": False, "points": [], "count": 0})
+        return web.json_response(rc.slam.points_floor())
+
     # ------------------------------------------------------------ odometry, goals (Go tab)
     async def api_goals(_):
         return web.json_response(goals.state())
@@ -538,12 +552,18 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         app_[TASKS_KEY] = [asyncio.create_task(rc.watchdog()), asyncio.create_task(rc.broadcast_status()),
                             asyncio.create_task(rc.broadcast_imu()), asyncio.create_task(rc.watch_tests()),
                             asyncio.create_task(goals.run())]
+        try:   # SLAM poses over UDP from mcdog_slam; a second web app on the same host just goes without
+            app_[SLAM_KEY], rc.slam = await slam_feed.start(backend.odometry, int(wcfg.get("slam_port", 9870)))
+        except OSError:
+            app_[SLAM_KEY] = None
 
     async def stop_tasks(app_):
         goals.cancel("web app stopped")
         goals.tracks.close()
         for t in app_[TASKS_KEY]:
             t.cancel()
+        if app_.get(SLAM_KEY) is not None:
+            app_[SLAM_KEY].close()
         backend.set_velocity(0.0, 0.0, 0.0)
         bench.close()   # a running recording keeps its data
 
@@ -573,6 +593,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_post("/api/goals/stop", api_goals_stop)
     app.router.add_post("/api/goals/measure", api_goals_measure)
     app.router.add_post("/api/odometry/reset", api_odom_reset)
+    app.router.add_get("/api/slam/points", api_slam_points)
     app.router.add_post("/api/odometry/calibration", api_odom_calibration)
     app.router.add_static("/static", static)
     app[REMOTE_KEY] = rc
