@@ -27,6 +27,8 @@ tail -f ~/slam/build.log                              # ... BUILD_DONE
 
 # run (camera service running, docs/camera.md); Ctrl-C saves the run
 ~/mcdog/slam/orbslam3/run_pi.sh                       # 20 fps from the stream; run_pi.sh 15 for less CPU
+# or as a service (tools/systemd/mcdog-slam.service, not started at boot):
+sudo systemctl start mcdog-slam                       # stop: sudo systemctl stop mcdog-slam (saves the run)
 ```
 
 | | |

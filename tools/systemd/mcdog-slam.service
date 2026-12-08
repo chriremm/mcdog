@@ -1,0 +1,23 @@
+# Live SLAM (docs/slam.md): ORB-SLAM3 mono on the camera service's stream, poses to the web app.
+# Started on demand, not at boot (it takes ~1 core):
+#   sudo cp ~/mcdog/tools/systemd/mcdog-slam.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl start mcdog-slam        stop: sudo systemctl stop mcdog-slam (saves the run)
+# Logs: journalctl -u mcdog-slam -f      Runs: ~/slam_runs/<time>/
+[Unit]
+Description=mcdog SLAM (ORB-SLAM3 mono on the camera stream)
+After=mcdog-camera.service
+Wants=mcdog-camera.service
+
+[Service]
+User=mcdog
+Environment=HOME=/home/mcdog
+ExecStart=/home/mcdog/mcdog/slam/orbslam3/run_pi.sh 20
+# Ctrl-C: mcdog_slam saves the trajectory and the map points before it ends
+KillSignal=SIGINT
+TimeoutStopSec=30
+# never in the way of the robot: not on CPU 3 (servo bridge control thread), lower priority
+CPUAffinity=0 1 2
+Nice=5
+MemoryMax=1500M
+Restart=on-failure
+RestartSec=5
