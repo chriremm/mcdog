@@ -70,9 +70,11 @@ function estopReply(m) {
 }
 
 // ------------------------------------------------------------------ touch joysticks
+// axis "x": the turn slider, one degree of freedom (left / right), springs back to the middle
 class Stick {
-  constructor(el) {
+  constructor(el, axis = null) {
     this.el = el;
+    this.axis = axis;
     this.knob = el.querySelector(".knob");
     this.x = 0; this.y = 0; this.id = null;
     el.addEventListener("pointerdown", (e) => this.start(e));
@@ -84,8 +86,9 @@ class Stick {
   move(e) {
     if (e.pointerId !== this.id) return;
     const r = this.el.getBoundingClientRect();
-    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const travel = this.axis === "x" ? (r.width - this.knob.offsetWidth) / 2 - 4 : r.width / 2;
+    let dx = (e.clientX - (r.left + r.width / 2)) / travel;
+    let dy = this.axis === "x" ? 0 : (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
     const n = Math.hypot(dx, dy);
     if (n > 1) { dx /= n; dy /= n; }
     this.set(dx, dy);
@@ -93,14 +96,18 @@ class Stick {
   end(e) { if (e.pointerId === this.id) { this.id = null; this.el.classList.remove("held"); this.set(0, 0); } }
   set(dx, dy) {
     this.x = dx; this.y = dy;
-    this.knob.style.transform = dx || dy ? `translate(${dx * 115}%, ${dy * 115}%)` : "";
+    if (this.axis === "x") {
+      const travel = (this.el.clientWidth - this.knob.offsetWidth) / 2 - 4;
+      this.knob.style.transform = dx ? `translateX(${dx * travel}px)` : "";
+      this.el.style.setProperty("--turn", dx.toFixed(3));
+    } else this.knob.style.transform = dx || dy ? `translate(${dx * 115}%, ${dy * 115}%)` : "";
     this.el.classList.toggle("pad", this.id === null && !!(dx || dy));   // the controller moves it
   }
 }
 
 const dead = (v) => (Math.abs(v) < 0.08 ? 0 : v);
 const moveStick = new Stick($("#stick-move"));
-const turnStick = new Stick($("#stick-turn"));
+const turnStick = new Stick($("#stick-turn"), "x");
 
 // ------------------------------------------------------------------ send loop (gamepad: gamepad.js)
 setInterval(() => {

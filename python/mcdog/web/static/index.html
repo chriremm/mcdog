@@ -90,19 +90,20 @@
   </div>
 
   <!-- drive: a stick under each thumb, the robot between them ------------------------------------>
+  <!-- drive: the controls in a column left and right of the stage (portrait: below it), never on the picture.
+       left: modes, move stick · right: STOP, speed, turn (one axis: a slider that springs back) -->
   <main id="drive">
+    <div id="modes" class="seg">
+      <button data-mode="stand">stand</button>
+      <button data-mode="walk">walk</button>
+      <button data-mode="sit">sit</button>
+      <button data-mode="recover" title="get up with the recovery policy (after a fall)">get up</button>
+    </div>
     <div class="stick" id="stick-move"><div class="knob"></div><span class="label">move</span></div>
-    <div class="stick" id="stick-turn"><div class="knob"></div><span class="label">turn</span></div>
-    <section id="center">
-      <label id="speed-label"><span>speed</span><input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"><output id="speed-val">50%</output></label>
-      <div id="modes" class="seg">
-        <button data-mode="stand">stand</button>
-        <button data-mode="walk">walk</button>
-        <button data-mode="sit">sit</button>
-        <button data-mode="recover" title="get up with the recovery policy (after a fall)">get up</button>
-      </div>
-      <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, controller △ / Options / L1+R1)">STOP</button>
-    </section>
+    <button id="stop" title="E-STOP: torque off, latched until released (Space / Esc, controller △ / Options / L1+R1)">STOP</button>
+    <label id="speed-label"><span>speed</span><input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.5"><output id="speed-val">50%</output></label>
+    <div class="turn" id="stick-turn"><div class="knob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></div>
+      <span class="label l">◀</span><span class="label r">▶</span><span class="label c">turn</span></div>
     <div id="odom-line" hidden></div>
   </main>
 

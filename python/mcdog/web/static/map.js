@@ -2,8 +2,9 @@
 // Uses $, api, status from app.js; layout.js decides where it sits (full, split, small corner).
 //
 // Where the pose comes from, the first that is there:
-//   status.slam      {x, y, yaw, state, age}  the SLAM pose (in the odometry's frame), with the map
-//                    points from GET /api/map -> {"points": [[x, y], ...]} (polled every 2 s)
+//   status.slam      SLAM (docs/slam.md, web/slam.py): once aligned to the leg odometry and tracking,
+//                    {x, y, yaw} in the odometry's frame; the map points from GET /api/slam/points
+//                    -> {"aligned", "points": [[x, y, height], ...]} (every 2 s)
 //   status.odometry  {x, y, yaw, distance, active, age}  the leg odometry (odometry_node)
 //   ?demo=1          a made-up room around the odometry: walls and furniture show up where the
 //                    camera looks, to see the map without SLAM
@@ -29,7 +30,9 @@ const mapDemo = new URLSearchParams(location.search).has("demo");
 
 // called by app.js with every status (5 Hz)
 function mapStatus(s) {
-  const slam = s.slam && typeof s.slam.x === "number" ? s.slam : null, o = s.odometry;
+  mapData.slam = s.slam || null;
+  const slam = s.slam && s.slam.aligned && typeof s.slam.x === "number" && s.slam.state === "tracking" ? s.slam : null;
+  const o = s.odometry;
   const src = slam || o;
   if (!src) { mapData.pose = null; mapData.source = ""; return mapRedraw(); }
   const p = { x: src.x, y: src.y, yaw: src.yaw, t: performance.now() };
@@ -44,23 +47,23 @@ function mapStatus(s) {
   if (mapData.trail.length > MAP_TRAIL_MAX) mapData.trail.splice(0, MAP_TRAIL_MAX / 4);
   mapData.pose = p;
   mapData.source = slam ? "slam" : mapDemo ? "demo" : "odometry";
-  mapData.state = slam ? slam.state || "tracking" : "";
+  mapData.state = s.slam ? (s.slam.aligned ? s.slam.state : "aligning") : "";
   mapData.stale = (src.age || 0) > 0.5;
   mapData.active = !!(o && o.active);
   mapData.distance = o && typeof o.distance === "number" ? o.distance : mapData.distance;
-  if (mapDemo && !slam) demoSee(p);
+  if (mapDemo && !s.slam) demoSee(p);
   mapRedraw();
 }
 function mapRedraw() { for (const v of mapData.views) v.draw(); }
 
-// SLAM map points: only while a map is on screen and SLAM runs (a server without /api/map: quiet)
+// SLAM map points: only while a map is on screen and SLAM runs
 setInterval(async () => {
-  if (mapData.source !== "slam" || ![...mapData.views].some((v) => v.visible())) return;
+  if (!mapData.slam || ![...mapData.views].some((v) => v.visible())) return;
   try {
-    const r = await fetch(withToken("/api/map"));
+    const r = await fetch(withToken("/api/slam/points"));
     if (!r.ok) return;
     const m = await r.json();
-    if (Array.isArray(m.points)) { mapData.points = m.points; mapRedraw(); }
+    if (m.aligned && Array.isArray(m.points)) { mapData.points = m.points; mapRedraw(); }
   } catch (_) {}
 }, 2000);
 
@@ -241,7 +244,7 @@ class MapView {
     const P = this.P, k = this.k;
     const [sx, sy] = P(r.x, r.y);
     const a = -r.yaw - Math.PI / 2;               // world yaw -> screen angle (x up, y left)
-    const stale = mapData.stale || (mapData.state && mapData.state !== "tracking");
+    const stale = mapData.stale;
     const col = stale ? "#f0b429" : MAP_GREEN;
     const L = this.mini ? 46 : Math.max(70, Math.min(1.4 * k, 220));
     const cone = g.createRadialGradient(sx, sy, 0, sx, sy, L);

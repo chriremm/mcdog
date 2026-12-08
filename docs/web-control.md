@@ -40,13 +40,14 @@ mcdog-web --dummy            # http://localhost:8080
 | Control | Does |
 |---|---|
 | left stick | move: up = forward, sideways = sideways |
-| right stick | turn (left/right) |
+| turn slider | turn left / right: one axis, so a slider that springs back to the middle instead of a stick |
 | speed slider | scales both sticks (full deflection = `web.ranges` in `config/robot.yaml`) |
 | Stand / Walk / Sit | modes of the policy node (walk needs a policy, see deployment) |
 | Get up | getting-up policy (`recovery_deploy`, Mcdog-Recovery-v0) from idle or fallen; Stand while lying tilted does the same |
 | **STOP** | **E-STOP**: torque off at the servo driver (`servo_bridge/estop`), from every connected device (also in the side panel, space / Esc on a keyboard). Latched: a red banner stays until **Release**; after that the torque is still off until Stand. If the STOP does not get through (no connection, no answer within 4 s, refused) a dark red **E-STOP FAILED** banner says to hold the robot and pull the battery, with *STOP again* |
 | behind the sticks | camera ([camera.md](camera.md)), map, or a 3D view of the robot's current pose, body tilted by the IMU (drag to rotate), arranged by the layout (below) |
-| layout switch (header) | **camera** full + small map · **split** map and camera side by side · **map** full + small camera · **3d** the robot (kinematics). A tap on the small corner view makes it the big one; `V` / `Shift+V` on a keyboard, R3 or the touchpad on the controller. Remembered per phone, `?layout=map` in the URL |
+| screen | the controls sit in a column left (modes, move stick) and right (STOP, speed, turn slider) of the stage, in portrait below it; nothing lies on the picture. The stage shows cards: |
+| layout switch (header) | **camera** as large as the stage allows at its own aspect (at most 1.25 × its pixels: a 640 × 480 stream gets blurry when blown up) + small map · **split** camera and map side by side or one above the other · **map** over the stage + small camera · **3d** the robot (kinematics). A tap on the small corner view makes it the big one; `V` / `Shift+V` on a keyboard, R3 or the touchpad on the controller. Remembered per phone, `?layout=map` in the URL |
 | header | mode, battery (V and ~% of a 3S LiPo at rest, yellow below `safety.low_voltage`, red below `min_voltage`), max servo temperature |
 
 **Gamepad** (`static/gamepad.js`): a PS5 DualSense or any controller the browser sees with the
@@ -237,7 +238,7 @@ Where the pose comes from, the first that is there (the badge top left says whic
 
 | | |
 |---|---|
-| `status.slam` `{x, y, yaw, state, age}` | SLAM pose in the odometry frame, `state` tracking / lost / init (yellow when not tracking); map points from `GET /api/map` → `{"points": [[x, y], ...]}`, polled every 2 s while a map is visible. Neither exists yet: the SLAM node fills them in |
+| `status.slam` | SLAM ([slam.md](slam.md)): once `aligned` to the leg odometry and `tracking`, its `x, y, yaw` in the odometry frame; until then the badge says `odometry · slam <state>`. Map points from `GET /api/slam/points` (`[[x, y, height], ...]`), every 2 s while a map is visible |
 | `status.odometry` | the leg odometry |
 | `?demo=1` | a made-up 7 × 5 m room: walls and furniture appear where the camera looks, to try the map without SLAM (`mcdog-web --dummy`, then `http://localhost:8080/?demo=1`) |
 

@@ -21,7 +21,7 @@ button { cursor: pointer; }
 /* ------------------------------------------------------------------ header */
 #top { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: calc(var(--head) + var(--t));
   display: flex; align-items: center; gap: 14px; padding: var(--t) var(--r) 0 var(--l);
-  background: linear-gradient(to bottom, rgba(0, 0, 0, .92) 60%, rgba(0, 0, 0, 0)); }
+  background: var(--bg); }
 body:not([data-page="drive"]) #top { background: var(--bg); border-bottom: 1px solid var(--line); }
 .wordmark { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 700; font-size: 19px;
   letter-spacing: -.02em; }
@@ -55,7 +55,7 @@ body:not([data-page="drive"]) #top { background: var(--bg); border-bottom: 1px s
 body[data-page="drive"] #close-drawer, body[data-page="drive"] .stop-pill { display: none; }
 
 /* ------------------------------------------------------------------ banners */
-#banners { position: fixed; z-index: 9; top: calc(var(--head) + var(--t) + 6px); left: 0; right: 0;
+#banners { position: fixed; z-index: 9; top: calc(var(--head) + var(--t) + 12px); left: 0; right: 0;
   display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .banner { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 14px; max-width: calc(100vw - 2 * var(--l));
   border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: .06em; box-shadow: 0 6px 24px rgba(0, 0, 0, .6); white-space: nowrap; }
@@ -76,42 +76,42 @@ body[data-page="go"] #goal-banner { display: none; }
   padding: 10px; font-weight: 700; }
 #estop-fail button:first-child { background: #fff; color: var(--stop-deep); border-color: #fff; }
 
-/* ------------------------------------------------------------------ drive */
-#video { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
+/* ------------------------------------------------------------------ drive
+   A solid header; the controls in a column left and right (portrait: a dock below); between them
+   the stage with the camera, map and 3D robot as rounded cards. layout.js places the cards: the
+   camera at the size of its picture (no stretching of a 640 x 480 stream), nothing lies on it but
+   the small map. */
+:root { --pad: 12px; --stick: min(46vh, 30vw, 210px);
+  --sl: max(8px, env(safe-area-inset-left)); --sr: max(8px, env(safe-area-inset-right));
+  --sb: max(10px, env(safe-area-inset-bottom)); --stage-top: calc(var(--head) + var(--t) + 4px);
+  --glass: rgba(14, 14, 14, .5); --glass-line: rgba(255, 255, 255, .14); --ctl: rgba(255, 255, 255, .035); }
+#video { position: fixed; z-index: 0; inset: 0; }
 #video canvas, #video img, #video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
   display: block; object-fit: cover; touch-action: none; }
 body:not([data-page="drive"]) #video { visibility: hidden; }
-#video #cam { object-fit: contain; background: #000; }
+#video #cam { background: #000; }
+#video #cam.rot180 { transform: rotate(180deg); }
 
-/* layouts (layout.js): the view pane (camera, or the robot in 3D) and the map pane (map.js).
-   cam: camera full, map small · split: side by side · map: map full, camera small · 3d: the robot */
-:root { --stick: min(46vh, 30vw, 210px); --mini-w: min(30vw, 300px);
-  --mini-h: max(96px, min(calc(var(--mini-w) * .72), calc(100vh - var(--head) - var(--t) - var(--stick) - var(--b) - 34px))); }
-.pane { position: absolute; inset: 0; overflow: hidden; background: #000; --map-focus: .4; }
-body[data-layout="cam"] #pane-map { --map-focus: .62; }
-#pane-map { display: none; }
+/* the cards (layout.js sets left / top / width / height) */
+.pane { position: absolute; overflow: hidden; background: #050505; border-radius: 18px; --map-focus: .5;
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; }
+.pane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+#pane-map { display: none; background: #030303; }
 body[data-layout="cam"] #pane-map, body[data-layout="split"] #pane-map, body[data-layout="map"] #pane-map { display: block; }
-body[data-layout="split"] #pane-map { right: 50%; }
-body[data-layout="split"] #pane-view { left: 50%; border-left: 1px solid var(--line2); }
-body[data-layout="split"] #video #cam { object-fit: cover; }
-/* the small one: top right under the header, above the turn stick; a tap makes it the big one */
-body[data-layout="cam"] #pane-map, body[data-layout="map"] #pane-view {
-  inset: auto; z-index: 2; top: calc(var(--head) + var(--t) + 8px); right: var(--r); width: var(--mini-w); height: var(--mini-h);
-  border-radius: 16px; border: 1px solid rgba(255, 255, 255, .18); box-shadow: 0 10px 34px rgba(0, 0, 0, .7);
-  animation: pop .25s ease; }
-body[data-layout="map"] #video #cam { object-fit: cover; }
-@keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
-.pane-hit { display: none; position: absolute; inset: 0; z-index: 3; border: 0; padding: 0; background: none; }
-body[data-layout="cam"] #pane-map .pane-hit, body[data-layout="map"] #pane-view .pane-hit { display: block; }
+.pane.mini { z-index: 2; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .65); --map-focus: .6; }
+.pane.mini::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.pane-hit { display: none; position: absolute; inset: 0; z-index: 3; border: 0; padding: 0; background: none; border-radius: inherit; }
+.pane.mini .pane-hit { display: block; }
 .pane-note { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; padding: 6px 14px;
   border-radius: 99px; background: rgba(0, 0, 0, .6); color: var(--muted); font-size: 12px; letter-spacing: .08em; pointer-events: none; }
 
 /* the map's corner: pose source, position, scale; "center" while panned away */
-#map-hud { position: absolute; z-index: 1; top: calc(var(--head) + var(--t) + 8px); left: max(14px, var(--l));
+#map-hud { position: absolute; z-index: 1; top: var(--pad); left: var(--pad);
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none;
   font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.map-src { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border-radius: 99px;
-  background: rgba(0, 0, 0, .6); border: 1px solid var(--line2); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.map-src { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 10px; border-radius: 99px;
+  background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .map-src i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .map-src.on i { background: var(--accent); box-shadow: 0 0 0 3px rgba(76, 207, 126, .16); }
 .map-src.warn i { background: var(--warn); }
@@ -119,55 +119,70 @@ body[data-layout="cam"] #pane-map .pane-hit, body[data-layout="map"] #pane-view 
 #map-pos { padding-left: 4px; text-shadow: 0 1px 4px #000; }
 #map-scale { display: inline-flex; align-items: center; gap: 8px; padding-left: 4px; color: var(--fg); font-size: 11px; }
 #map-scale i { height: 5px; border: 1.5px solid rgba(255, 255, 255, .75); border-top: 0; }
-#map-center { position: absolute; z-index: 1; top: calc(var(--head) + var(--t) + 8px); right: 12px; background: rgba(0, 0, 0, .6);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#map-center { position: absolute; z-index: 1; top: var(--pad); right: var(--pad); background: var(--glass); border-color: var(--glass-line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 #map-center svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-body[data-layout="map"] #map-center { right: calc(var(--r) + var(--mini-w) + 10px); }
-body[data-layout="cam"] #map-hud, body[data-layout="cam"] #map-center { display: none; }
+body[data-layout="map"] #map-center { right: calc(2 * var(--pad) + var(--mini-w, 0px)); }
+.pane.mini #map-hud, .pane.mini #map-center { display: none; }
 
 /* the layout switch in the header (drive view only) */
-.seg.icons { grid-auto-columns: auto; padding: 2px; background: rgba(0, 0, 0, .35); }
+.seg.icons { grid-auto-columns: auto; padding: 2px; background: none; }
 .seg.icons button { display: grid; place-items: center; padding: 5px 9px; }
 .seg.icons svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .seg.icons svg .f { fill: currentColor; stroke: none; }
 .seg.icons button.active { background: var(--fg); color: #000; }
 body:not([data-page="drive"]) #layouts { display: none; }
-#video #cam.rot180 { transform: rotate(180deg); }
 #drive { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 #drive > * { pointer-events: auto; }
 body:not([data-page="drive"]) #drive { display: none; }
 
-.stick { position: absolute; bottom: var(--b); width: var(--stick); aspect-ratio: 1; border-radius: 50%;
-  border: 1px solid var(--line2); background: radial-gradient(circle, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0) 70%);
-  touch-action: none; }
-#stick-move { left: var(--l); }
-#stick-turn { right: var(--r); }
-.stick::before { content: ""; position: absolute; inset: 18%; border-radius: 50%; border: 1px dashed #1d1d1d; }
+/* landscape columns: left modes over the move stick, right STOP, speed and the turn slider */
+#modes { position: absolute; top: var(--stage-top); left: calc(var(--sl) + var(--pad)); width: var(--stick);
+  grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 22px; padding: 4px; }
+#modes button { border-radius: 18px; padding: 11px 4px; }
+#stick-move { position: absolute; left: calc(var(--sl) + var(--pad)); bottom: calc(var(--sb) + var(--pad)); }
+#stop { position: absolute; top: var(--stage-top); right: calc(var(--sr) + var(--pad)); width: var(--stick); height: 58px; }
+#speed-label { position: absolute; top: calc(var(--stage-top) + 58px + 14px); right: calc(var(--sr) + var(--pad)); width: var(--stick); }
+#stick-turn { position: absolute; right: calc(var(--sr) + var(--pad)); width: var(--stick);
+  bottom: calc(var(--sb) + var(--pad) + (var(--stick) - 76px) / 2); }
+
+.stick { width: var(--stick); aspect-ratio: 1; border-radius: 50%; background: var(--ctl); border: 1px solid var(--line2); touch-action: none; }
+.stick::before { content: ""; position: absolute; inset: 18%; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, .1); }
 .stick .knob { position: absolute; z-index: 1; left: 50%; top: 50%; width: 26%; height: 26%; margin: -13% 0 0 -13%; border-radius: 50%;
   background: #f2f2f2; box-shadow: 0 0 0 6px rgba(242, 242, 242, .06); transition: background .15s, box-shadow .15s; }
-.stick.held .knob, .stick.pad .knob { background: var(--accent); box-shadow: 0 0 0 8px rgba(76, 207, 126, .14), 0 0 30px rgba(76, 207, 126, .35); }
+.stick.held .knob, .stick.pad .knob, .turn.held .knob, .turn.pad .knob {
+  background: var(--accent); box-shadow: 0 0 0 8px rgba(76, 207, 126, .14), 0 0 30px rgba(76, 207, 126, .35); }
 .stick .label { position: absolute; top: 9%; width: 100%; text-align: center; color: var(--faint); font-size: 10px;
   letter-spacing: .22em; text-transform: uppercase; pointer-events: none; }
-#stick-turn::after { content: ""; position: absolute; left: 14%; right: 14%; top: 50%; height: 1px; background: #1a1a1a; }
 
-#center { position: absolute; left: 50%; bottom: var(--b); transform: translateX(-50%);
-  width: min(380px, calc(100vw - 2 * var(--stick) - var(--l) - var(--r) - 24px));
-  display: flex; flex-direction: column; gap: 8px; }
+/* turn: one axis, a slider that springs back to the middle */
+.turn { height: 76px; border-radius: 99px; background: var(--ctl); border: 1px solid var(--line2); touch-action: none; }
+.turn::before { content: ""; position: absolute; left: 22px; right: 22px; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .03) 40%, rgba(255, 255, 255, .03) 60%, rgba(255, 255, 255, .14)); }
+.turn .knob { position: absolute; z-index: 1; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+  display: grid; place-items: center; background: #f2f2f2; color: #000; box-shadow: 0 0 0 6px rgba(242, 242, 242, .06);
+  transition: background .15s, box-shadow .15s, transform .18s cubic-bezier(.3, 1.6, .5, 1); }
+.turn.held .knob { transition: background .15s, box-shadow .15s; }
+.turn .knob svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.turn.held .knob svg, .turn.pad .knob svg { color: var(--accent-ink); }
+.turn .label { position: absolute; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 11px; pointer-events: none; }
+.turn .label.l { left: 18px; } .turn .label.r { right: 18px; } .turn .label.c { display: none; }
+
 #speed-label { display: grid; grid-template-columns: auto 1fr 3em; align-items: center; gap: 10px;
-  color: var(--muted); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; padding: 0 6px; }
+  color: var(--muted); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; padding: 0 4px; }
 #speed-label output { text-align: right; color: var(--fg); letter-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 99px;
-  border: 1px solid var(--line2); background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  border: 1px solid var(--line2); background: rgba(0, 0, 0, .55); }
 .seg button { border: 0; background: none; color: var(--muted); border-radius: 99px; padding: 9px 6px; font-size: 14px;
   white-space: nowrap; transition: background .2s, color .2s; }
 .seg button:hover { color: var(--fg); }
 .seg button.active { background: var(--fg); color: #000; font-weight: 700; }
-#modes button { padding: 11px 6px; }
+#modes { background: var(--ctl); }
 #modes button.active { background: var(--accent); color: var(--accent-ink); }
 #stop { border: 0; border-radius: 99px; background: var(--stop); color: #fff; font-weight: 700; font-size: 17px;
-  letter-spacing: .3em; padding: 14px 0 14px .3em; box-shadow: 0 8px 30px rgba(255, 69, 58, .25); }
+  letter-spacing: .3em; padding: 0 0 0 .3em; box-shadow: 0 8px 30px rgba(255, 69, 58, .22); }
 #stop:active, .stop-pill:active, .pill:active, .seg button:active { transform: scale(.97); }
-body.estop #stop { background: none; border: 1.5px solid var(--stop); color: var(--stop); box-shadow: none; letter-spacing: .14em; }
+body.estop #stop { background: none; border: 1.5px solid var(--stop); color: var(--stop); box-shadow: none; letter-spacing: .1em; font-size: 14px; }
 
 /* ------------------------------------------------------------------ pages (full screen) */
 #drawer { position: fixed; z-index: 5; inset: 0; padding: calc(var(--head) + var(--t) + 14px) var(--r) var(--b) var(--l);
@@ -347,6 +362,12 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 
   box-shadow: 0 8px 30px rgba(0, 0, 0, .6); text-align: center; }
 
 /* ------------------------------------------------------------------ narrow screens */
+@media (max-width: 920px) {
+  #top { gap: 10px; }
+  #temp { display: none; }
+  #tabs { margin-left: 0; }
+  .seg.icons button { padding: 5px 7px; }
+}
 @media (max-width: 760px) {
   #tabs .tab { padding: 8px 6px; font-size: 13px; }
   #tabs .tab.active::after { left: 6px; right: 6px; }
@@ -362,27 +383,23 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 
   #tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; margin: 0; justify-content: space-around;
     padding: 6px var(--r) var(--b) var(--l); background: rgba(0, 0, 0, .92); border-top: 1px solid var(--line); }
   #top .state { margin-right: auto; }
-  :root { --stick: min(40vw, 190px); --mini-w: min(38vw, 220px); --mini-h: calc(var(--mini-w) * .75); }
-  .stick { bottom: calc(var(--b) + 58px); }
-  /* split: camera on top, the map below it (the robot in the part above the buttons) */
-  body[data-layout="split"] #pane-map { right: 0; top: 30%; --map-focus: .22; }
-  body[data-layout="split"] #pane-view { left: 0; bottom: 70%; border-left: 0; border-bottom: 1px solid var(--line2); }
-  body[data-layout="split"] #map-hud, body[data-layout="split"] #map-center { top: 10px; }
-  body[data-layout="map"] #pane-map { --map-focus: .32; }
-  /* the layout switch: out of the narrow header, top left under it */
-  #layouts { position: fixed; top: calc(var(--head) + var(--t) + 8px); left: var(--l); }
-  body[data-layout="map"] #map-hud { top: calc(var(--head) + var(--t) + 58px); }
-  #center { bottom: calc(var(--b) + 58px + min(40vw, 190px) + 18px); width: calc(100vw - var(--l) - var(--r)); }
+  /* portrait: the stage on top; below it the modes, speed, then the move stick and, right of it, STOP over the turn slider */
+  :root { --stick: min(40vw, 190px); --dock0: calc(var(--b) + 58px + var(--pad)); }
+  #stick-move { bottom: var(--dock0); }
+  #stop, #stick-turn { width: auto; left: calc(var(--sl) + 2 * var(--pad) + var(--stick)); right: calc(var(--sr) + var(--pad)); }
+  #stop { top: auto; bottom: calc(var(--dock0) + var(--stick) - 58px); }
+  #stick-turn { bottom: var(--dock0); }
+  #speed-label { top: auto; width: auto; left: calc(var(--sl) + var(--pad)); right: calc(var(--sr) + var(--pad)); bottom: calc(var(--dock0) + var(--stick) + 14px); }
+  #modes { top: auto; width: auto; left: calc(var(--sl) + var(--pad)); right: calc(var(--sr) + var(--pad)); bottom: calc(var(--dock0) + var(--stick) + 14px + 30px + 12px);
+    grid-template-columns: repeat(4, 1fr); border-radius: 99px; }
+  #modes button { border-radius: 99px; }
+  /* the layout switch: out of the narrow header, a row of its own over the modes */
+  #layouts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--dock0) + var(--stick) + 14px + 30px + 12px + 50px + 10px); }
   #drawer { padding-bottom: calc(var(--b) + 64px); }
   .split, .split.even { grid-template-columns: 1fr; }
   .view-box { position: relative; height: 44vh; }
 }
 @media (prefers-reduced-motion: reduce) { .sub-panel { animation: none; } }
-/* drive view: banners top left, in the free space over the move stick (the robot stays visible) */
-body[data-page="drive"] #banners { align-items: flex-start; left: var(--l); right: auto; }
-body[data-page="drive"] .banner { max-width: min(250px, calc(50vw - 150px)); white-space: normal; border-radius: 16px;
+/* drive view: banners centered over the stage, narrow */
+body[data-page="drive"] .banner { max-width: min(360px, calc(100vw - 32px)); white-space: normal; border-radius: 16px;
   padding: 8px 6px 8px 14px; line-height: 1.3; }
-@media (orientation: portrait) {
-  body[data-page="drive"] #banners { left: 0; right: 0; align-items: center; }
-  body[data-page="drive"] .banner { max-width: calc(100vw - 32px); }
-}
