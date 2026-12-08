@@ -27,6 +27,8 @@
 #include <sstream>
 #include <cstring>
 #include <string>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -159,18 +161,43 @@ int main(int argc, char **argv) {
         std::ifstream tf(src + "/times.txt");
         for (long long v; tf >> v;) stamps.push_back(v);
         std::cout << "dataset " << src << ": " << stamps.size() << " frames" << std::endl;
-    } else if (http) {
-        for (int tries = 0; !stream.open() && !g_stop; tries++) {
-            if (tries == 0) std::cerr << "no picture from " << src << " (camera service running?), trying again" << std::endl;
-            std::this_thread::sleep_for(std::chrono::seconds(2));
-        }
-    } else {
+    } else if (!http) {
         cap.open(src, cv::CAP_V4L2);
         cap.set(cv::CAP_PROP_BUFFERSIZE, 1);
     }
 
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
+
+    // a reader thread keeps only the newest frame: when tracking is slower than the stream (initialising
+    // takes ~70 ms per frame) the frames would otherwise pile up in the socket and SLAM falls seconds behind
+    std::mutex mu;
+    std::condition_variable cv_new;
+    cv::Mat slot;
+    long long slot_stamp = 0, slot_seq = -1, slot_id = 0, skipped = 0;
+    std::thread reader;
+    if (http) reader = std::thread([&] {
+        bool warned = false;
+        while (!g_stop) {
+            if (!stream.open()) {
+                if (!warned) std::cerr << "no picture from " << src << " (camera service running?), trying again" << std::endl;
+                warned = true;
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                continue;
+            }
+            cv::Mat f;
+            long long st, sq;
+            while (!g_stop && stream.read(f, st, sq)) {
+                std::lock_guard<std::mutex> lk(mu);
+                if (!slot.empty()) skipped++;
+                slot = f; slot_stamp = st; slot_seq = sq; slot_id++;
+                cv_new.notify_one();
+            }
+            if (!g_stop) std::cerr << "stream ended, reconnecting" << std::endl;
+        }
+        cv_new.notify_all();
+    });
+    long long taken_id = 0;
     ORB_SLAM3::System SLAM(argv[1], argv[2], ORB_SLAM3::System::MONOCULAR, false);
     std::cout << std::fixed;
     Udp udp(port);
@@ -195,10 +222,11 @@ int main(int argc, char **argv) {
             const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             if (t > wall) std::this_thread::sleep_for(std::chrono::duration<double>(t - wall));
         } else if (http) {
-            if (!stream.read(im, stamp, seq)) {   // the camera service restarted: open again
-                std::cerr << "stream ended, reconnecting" << std::endl;
-                while (!g_stop && !stream.open()) std::this_thread::sleep_for(std::chrono::seconds(1));
-                continue;
+            {
+                std::unique_lock<std::mutex> lk(mu);
+                cv_new.wait_for(lk, std::chrono::seconds(1), [&] { return slot_id != taken_id || g_stop; });
+                if (slot_id == taken_id || slot.empty()) continue;
+                im = slot; slot = cv::Mat(); taken_id = slot_id; stamp = slot_stamp; seq = slot_seq;
             }
             if (!stamp0) stamp0 = stamp;
             t = stamp ? (stamp - stamp0) * 1e-9 : std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -271,11 +299,13 @@ int main(int argc, char **argv) {
         if (std::chrono::duration<double>(b - tlog).count() > 10.0) {
             std::cout << "  " << std::setprecision(1) << frames / std::chrono::duration<double>(b - tlog).count()
                       << " fps, tracking " << sum_ms / frames << " ms/frame, " << nkf << " keyframes, " << nmp
-                      << " map points" << std::endl;
+                      << " map points, " << skipped << " frames skipped (newer one there)" << std::endl;
             frames = 0; sum_ms = 0; tlog = b;
         }
     }
     log.close();
+    g_stop = true;
+    if (reader.joinable()) reader.join();   // its reads time out after 5 s at the latest
     SLAM.Shutdown();
     SLAM.SaveTrajectoryEuRoC(out + "/CameraTrajectory_euroc.txt");
     SLAM.SaveKeyFrameTrajectoryTUM(out + "/KeyFrameTrajectory.txt");

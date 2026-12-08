@@ -9,7 +9,7 @@ Nothing is decoded or re-encoded: the camera sends JPEG frames, they go out as t
 
 HTTP (port ``camera.port``, 8081):
     GET  /stream.mjpg[?fps=N]   MJPEG for <img> (the web app's drive view), each part with X-Timestamp (capture
-                                time, wall-clock ns) and X-Seq. Every client always gets
+                                time, wall-clock ns) and X-Seq (frame number). Every client always gets
                                 the newest frame, a slow phone skips frames instead of lagging behind
     GET  /snapshot.jpg          the newest frame
     GET  /status                JSON: device, size, fps (measured), clients, dropped frames, recording
@@ -326,9 +326,9 @@ def make_handler(svc: CameraService):
                         continue
                     t_next = max(t_next + 1.0 / fps, time.monotonic() - 0.5 / fps)
                     # X-Timestamp: capture time (wall-clock ns, as in the recordings), X-Seq: the driver's frame
-                    # counter. Browsers ignore them; mcdog_slam and tools/stream_capture.py use them
+                    # counter (frames since the service started). Browsers ignore them; mcdog_slam and tools/stream_capture.py use them
                     self.wfile.write(f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(f.jpeg)}\r\n"
-                                     f"X-Timestamp: {f.stamp_ns}\r\nX-Seq: {f.seq}\r\n\r\n".encode() + f.jpeg + b"\r\n")
+                                     f"X-Timestamp: {f.stamp_ns}\r\nX-Seq: {seen}\r\n\r\n".encode() + f.jpeg + b"\r\n")
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                 pass
