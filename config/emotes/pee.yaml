@@ -1,0 +1,27 @@
+name: pee
+description: >-
+  Leans to the front right and lifts the left hind leg out to the side, like a dog
+  marking a lamp post, shakes it a little and puts it down again.
+# Leg inverse kinematics: all feet move 4.5 cm back and 4 cm left relative to the body (the
+# body goes forward / right, the centre of mass well inside LF-RF-RH) and the body rolls 8 deg
+# to the right, which raises the left hip. The leg first lifts a few cm straight up, then
+# swings out (LH_HAA 40 deg, 5 deg inside the soft limit) and touches down where it took off.
+# Sim (sim/mujoco/emote_test.py --robust): support margin >= 4 cm on every variant, tilt
+# 8 deg (the roll), peak torque 63 %.
+keyframes:
+  # body forward / right and rolled to the right, all four feet on the floor
+  - duration: 1.5
+    hold: 0.4
+    pose_deg: &lean {LF_HAA: 5, LF_KFE: -49, RF_HAA: 7, RF_HFE: 60, RF_KFE: -84,
+                     LH_HAA: 5, LH_KFE: -49, RH_HAA: 7, RH_HFE: 60, RH_KFE: -84}
+  - {duration: 0.4, pose_deg: &hover {<<: *lean, LH_HAA: 11, LH_HFE: 61, LH_KFE: -85}}
+  - {duration: 0.7, hold: 2.0, pose_deg: &up {<<: *lean, LH_HAA: 40, LH_HFE: -10, LH_KFE: -75}}
+  # shake the paw
+  - {duration: 0.15, pose_deg: &flick {<<: *up, LH_KFE: -87}}
+  - {duration: 0.15, pose_deg: *up}
+  - {duration: 0.15, pose_deg: *flick}
+  - {duration: 0.15, pose_deg: *up}
+  - {duration: 0.15, pose_deg: *flick}
+  - {duration: 0.15, pose_deg: *up}
+  - {duration: 0.7, pose_deg: *hover}
+  - {duration: 0.5, hold: 0.3, pose_deg: *lean}

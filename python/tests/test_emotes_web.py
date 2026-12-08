@@ -25,7 +25,7 @@ def lib(tmp_path):
 def test_builtin_emotes_are_valid(tmp_path):
     cfg = load_config()
     emotes = lib(tmp_path).all()
-    assert {"bow", "sit", "nod", "wave"} <= {e.name for e in emotes}
+    assert {"bow", "sit", "nod", "wave", "pee", "circle"} <= {e.name for e in emotes}
     for e in emotes:
         e.validate(cfg)
 
@@ -73,7 +73,8 @@ def test_controller_plays_emote_and_returns_to_stand(tmp_path):
         step(t)
         t += 0.02
     e = lib(tmp_path).get("bow")
-    assert c.request_emote("bow", e.poses(cfg), [1.0], [0.0])[0]
+    durations, holds = [f.duration for f in e.keyframes], [f.hold for f in e.keyframes]
+    assert c.request_emote("bow", e.poses(cfg), durations, holds)[0]
     step(t)
     assert c.mode == Mode.EMOTE and c.emote_name == "bow"
     deepest = 0.0
@@ -81,11 +82,11 @@ def test_controller_plays_emote_and_returns_to_stand(tmp_path):
         step(t)
         deepest = max(deepest, q["LF_HFE"])
         t += 0.02
-    assert c.mode == Mode.STAND and math.isclose(deepest, math.radians(63), abs_tol=0.01)
-    assert c.request_emote("bow", e.poses(cfg), [1.0])[0]  # allowed again from stand
+    assert c.mode == Mode.STAND and math.isclose(deepest, math.radians(70), abs_tol=0.01)
+    assert c.request_emote("bow", e.poses(cfg), durations)[0]  # allowed again from stand
     c.request("stop")
     step(t)
-    assert c.mode == Mode.IDLE and c.request_emote("bow", e.poses(cfg), [1.0])[0] is False
+    assert c.mode == Mode.IDLE and c.request_emote("bow", e.poses(cfg), durations)[0] is False
 
 
 # ----------------------------------------------------------------------------- web server

@@ -150,7 +150,7 @@ python3 tools/actuator_test.py stats ~/act_tests/web_2026-11-07_21-57-35.npz
 ## Emotes
 
 An emote is a list of keyframes (joint poses + duration), played from the stand pose and
-back to it. Built-in ones: `config/emotes/*.yaml` (bow, nod, sit, wave). Saved ones:
+back to it. Built-in ones: `config/emotes/*.yaml` (bow, circle, nod, pee, sit, wave). Saved ones:
 `~/.local/share/mcdog/emotes/` on the robot (or `$MCDOG_EMOTES`).
 
 ```yaml
@@ -173,19 +173,41 @@ ones are saved as a copy).
 **Check new emotes in simulation first:**
 
 ```bash
-python sim/mujoco/emote_test.py            # all: tilt, ground contacts, torque
+python sim/mujoco/emote_test.py                  # all: tilt, support margin, clearance, torque, contacts
 python sim/mujoco/emote_test.py wave --view
+python sim/mujoco/emote_test.py --robust         # also on perturbed robots (CoM, payload, soft servos, slippery)
+python sim/mujoco/emote_test.py pee --video out/ # out/pee.mp4 + contact sheet out/pee.png
+# the same with the PWM servo model the policies are trained with (Isaac Lab env), + renders
+python sim/isaaclab/scripts/emote_sim.py --headless --video out/
 ```
 
-| Emote | max tilt | peak torque | ground contact |
-|---|---|---|---|
-| bow | 17° | 44 % | feet only |
-| nod | 13° | 34 % | feet only |
-| sit | 19° | 40 % | hind shanks (intended) |
-| wave (experimental) | 8° | 65 % (waving leg) | feet only |
+The **support margin** is the distance of the centre of mass, projected on the floor, to the edge
+of the polygon of the feet on the ground (once the contacts settled for 0.1 s): the number that
+says how close an emote on three legs is to tipping over. The real robot is not the nominal
+model, so keep it >= 3-4 cm in `--robust` too.
 
-Rules of thumb: keep the peak torque under ~70 % of stall, shift the body away from a leg
-before lifting it, and move slowly (≥ 0.3 s per keyframe).
+MuJoCo (`emote_test.py --robust`, 2026-11-28):
+
+| Emote | max tilt | support margin (worst variant) | lowest part | peak torque | ground contact |
+|---|---|---|---|---|---|
+| bow | 30° | 7.4 cm (5.8) | front shanks 2 cm | 68 % | feet only |
+| circle | 8° | 5.6 cm (4.0) | hind shanks 1 cm | 41 % | feet only |
+| nod | 12° | 9.1 cm (8.3) | 2.3 cm | 33 % | feet only |
+| pee | 9° (body roll) | 4.5 cm (4.2) | 2.3 cm | 63 % | feet only |
+| sit | 18° | 5.2 cm (3.9) | hind thighs 0.9 cm | 44 % | hind shanks (intended) |
+| wave | 2° | 4.9 cm (3.6) | RH shank 0.9 cm | 76 % (lifting the paw) | feet only |
+
+The old wave (until 2026-11) had a margin of -1 cm: the body moved only sideways and the paw
+reached forward, so the centre of mass sat on the diagonal of the three standing feet and the
+robot sometimes fell forward onto the paw.
+
+Rules of thumb: keep the peak torque under ~75 % of stall, shift the body away from a leg
+before lifting it (back and to the side for a front leg, forward and to the side for a hind
+leg; ~3-4.5 cm), lift the foot straight up first and put it down where it took off (otherwise
+the feet fight each other and slide), and move slowly (>= 0.3 s per keyframe, short keyframes
+only for small motions). Poses that move the body over fixed feet come out of leg inverse
+kinematics, not slider guesses: the comments in `wave.yaml`, `pee.yaml` and `circle.yaml` say
+how they were made.
 
 ## Video
 
@@ -224,7 +246,7 @@ robot shows.
 | `WS /ws` | `{"t":"joy","x":..,"y":..,"r":..,"speed":..}`, `{"t":"mode","mode":..}`, `{"t":"estop","on":true|false}`, `{"t":"emote","name":..}`, `{"t":"pose","pose_deg":{..}}`, `{"t":"goal","steps":[..]}`, `{"t":"goal_stop"}`; status (mode, battery, joint angles, temperatures) pushed back |
 
 Code: `python/mcdog/web/` (server and protocol, test settings in `testing.py`, Go tab in `goals.py` + `static/go.js`, app in `static/`), `python/mcdog/emotes.py`,
-`ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`.
+`ros2/mcdog_web/` (ROS 2 backend), `sim/mujoco/emote_test.py`, `sim/isaaclab/scripts/emote_sim.py`.
 
 ## Ideas for later
 

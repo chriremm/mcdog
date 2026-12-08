@@ -190,6 +190,8 @@ class RemoteControl:
             base["imu"] = self.backend.imu()
             base["system"] = self.system.get()
             base["estop"] = self.backend.estop_active()
+            if self.bench is not None:   # the REC button in the header (joint data for tools/walk_analysis.py)
+                base["recording"] = self.bench.recording()
             if self.goals is not None:
                 odo = self.backend.odometry()
                 base["odometry"] = odo and {k: odo.get(k) for k in ("x", "y", "yaw", "active", "stance", "age",

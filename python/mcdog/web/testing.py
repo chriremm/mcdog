@@ -151,7 +151,7 @@ class TestBench:
                  command=" ".join(proc.args))
         return True, f"recording {self.rec_file.name} ({seconds:g} s max)"
 
-    def stop_recording(self, timeout: float = 10.0) -> tuple[bool, str]:
+    def stop_recording(self, timeout: float = 60.0) -> tuple[bool, str]:   # merging a long one takes s
         with self.lock:
             proc = self.proc
         if proc is None:

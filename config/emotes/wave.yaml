@@ -1,14 +1,34 @@
 name: wave
 description: >-
-  EXPERIMENTAL - try it on the stand first. Shifts the body to the right/back,
-  lifts the left front leg and waves with the lower leg.
+  Shifts the body back and to the right, raises the left front paw high and waves
+  with the lower leg three times.
+# Until 2026-11 the body only moved ~3 cm to the right and the paw reached far forward: the
+# centre of mass ended up on the edge of the three standing feet (sim support margin -1 cm),
+# so the robot sometimes fell forward onto the lifted paw. Now (leg inverse kinematics) all
+# feet move 3 cm forward and 3.5 cm left relative to the body, i.e. the body goes back / right
+# (and 1 cm up so the RH knee stays off the floor), before the paw lifts; the paw goes up
+# rather than forward and touches down where it took off.
+# Sim (sim/mujoco/emote_test.py --robust): support margin >= 3.6 cm on every variant (CoM
+# +-1.5 cm, +0.3 kg, soft servos), tilt 2-3 deg, peak torque 76 %.
 keyframes:
-  # shift the body away from LF: all feet a bit to the left (+HAA)
-  - {duration: 2.0, hold: 0.3, pose_deg: {HAA: 10, HFE: 40, KFE: -80}}
-  # lift LF forward
-  - {duration: 0.8, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -55}}
-  - {duration: 0.4, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -85}}
-  - {duration: 0.4, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -35}}
-  - {duration: 0.4, pose_deg: {HAA: 10, HFE: 40, KFE: -80, LF_HAA: 0, LF_HFE: -35, LF_KFE: -85}}
-  # foot down again, still shifted
-  - {duration: 0.8, hold: 0.2, pose_deg: {HAA: 10, HFE: 40, KFE: -80}}
+  # body back / right, all four feet on the floor
+  - duration: 1.5
+    hold: 0.3
+    pose_deg: &shift {HAA: 11, LF_HFE: 18, LF_KFE: -56, RF_HFE: 25, RF_KFE: -73,
+                      LH_HFE: 18, LH_KFE: -56, RH_HFE: 25, RH_KFE: -73}
+  # paw a few cm straight up, tuck it under the shoulder, then raise it in front
+  - {duration: 0.4, pose_deg: &hover {<<: *shift, LF_HAA: 14, LF_HFE: 28, LF_KFE: -90}}
+  - {duration: 0.4, pose_deg: &tuck {<<: *shift, LF_HAA: 8, LF_HFE: 10, LF_KFE: -130}}
+  - {duration: 0.5, hold: 0.2, pose_deg: &up {<<: *shift, LF_HAA: 8, LF_HFE: -55, LF_KFE: -100}}
+  # wave with the lower leg
+  - {duration: 0.3, pose_deg: &open {<<: *up, LF_KFE: -73}}
+  - {duration: 0.3, pose_deg: &close {<<: *up, LF_KFE: -127}}
+  - {duration: 0.3, pose_deg: *open}
+  - {duration: 0.3, pose_deg: *close}
+  - {duration: 0.3, pose_deg: *open}
+  - {duration: 0.3, pose_deg: *close}
+  - {duration: 0.3, pose_deg: *up}
+  # and back down the same way
+  - {duration: 0.5, pose_deg: *tuck}
+  - {duration: 0.4, pose_deg: *hover}
+  - {duration: 0.5, hold: 0.3, pose_deg: *shift}
