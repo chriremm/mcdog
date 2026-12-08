@@ -225,13 +225,18 @@ class Capture:
             self.notes.append(f"{what}: {e.strerror}")
 
     def _exposure(self) -> None:
+        # auto (null): do not touch the controls at all. The fisheye camera (32e4:9230) on the Pi 5
+        # stops sending frames a few seconds after any access to its exposure controls, even a read
+        # (2026-12-08, 30 s runs after a USB reset: 3 x 98 fps without a stall untouched, 55-75 fps
+        # with 0-2 stalls each after the writes/reads). Its defaults are what we want anyway: auto
+        # exposure (aperture priority) with exposure_dynamic_framerate 0 (keeps the frame rate).
+        if self.exposure_us is None:
+            return
         # keep the frame rate when it gets darker (otherwise UVC cameras halve it on their own)
         self._set(CID_EXPOSURE_AUTO_PRIORITY, 0, "exposure_auto_priority")
-        if self.exposure_us is None:
-            self._set(CID_EXPOSURE_AUTO, 3, "auto exposure")
-        else:   # short, fixed exposure: less motion blur for SLAM, darker image
-            self._set(CID_EXPOSURE_AUTO, 1, "manual exposure")
-            self._set(CID_EXPOSURE_ABSOLUTE, max(1, round(self.exposure_us / 100)), "exposure time")
+        # short, fixed exposure: less motion blur for SLAM, darker image (may stall, see above)
+        self._set(CID_EXPOSURE_AUTO, 1, "manual exposure")
+        self._set(CID_EXPOSURE_ABSOLUTE, max(1, round(self.exposure_us / 100)), "exposure time")
 
     def read(self, timeout: float = 1.0) -> Frame:
         """The next frame (blocks up to ``timeout`` s). Raises CameraError when the camera is gone."""

@@ -218,6 +218,7 @@ camera:
   height: 480
   fps: 90                  # capture and recording rate (what the camera offers: v4l2-ctl --list-formats-ext)
   stream_fps: 30           # max. to the phone (the app's <img>; ?fps=N in the URL overrides it)
-  exposure_us: null        # null = auto; e.g. 4000 = 4 ms fixed: less motion blur for SLAM, darker
+  exposure_us: null        # null = auto (controls untouched); e.g. 4000 = 4 ms fixed: less blur, darker.
+                           # Fixed exposure made the fisheye stall on the Pi 5 (docs/camera.md)
   port: 8081
   record_dir: ~/slam_data

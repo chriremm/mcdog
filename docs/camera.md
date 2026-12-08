@@ -36,6 +36,13 @@ camera then stops sending after a few seconds (no kernel message, `v4l2-ctl --st
 only a USB reset brings it back). Fix (2026-12-08, tested: 2 x 1800 frames without a gap, 5 V rail
 5.08 V, `vcgencmd get_throttled` 0x0): `usb_max_current_enable=1` in `/boot/firmware/config.txt`, reboot.
 
+**Exposure controls:** the same camera also stalls a few seconds after any access to its exposure
+controls (write or even read, 0-2 stalls in 30 s and only 55-75 fps; untouched: 98 fps, no stall).
+With `exposure_us: null` the service therefore leaves the controls alone (the camera's defaults are
+auto exposure at a fixed frame rate). A fixed exposure for SLAM needs testing on the Pi first. A
+stalled camera only comes back after a USB reset:
+`echo 0 | sudo tee /sys/bus/usb/devices/4-1/authorized; echo 1 | sudo tee /sys/bus/usb/devices/4-1/authorized`.
+
 Then the drive view shows the camera; the **3d / cam** button (top right) switches to the 3D
 robot and back (remembered per phone). Without the camera service the 3D robot shows and the
 button reads `cam …` until the stream is back. The stream is closed while the phone is locked
