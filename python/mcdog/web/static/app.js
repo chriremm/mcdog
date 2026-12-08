@@ -710,26 +710,64 @@ async function init() {
   model = await api("/api/model");
   if (!model.legs) model = null;
   const v = config && config.video;
-  if (v && v.url) {
-    const el = v.kind === "mjpeg" ? document.createElement("img") : document.createElement("iframe");
-    el.src = v.url;
-    if (v.kind !== "mjpeg") el.allow = "autoplay";
-    $("#video").innerHTML = "";
-    $("#video").appendChild(el);
-  }
+  if (v && v.url) setupCamera(v);
   if (config && config.limits_deg) buildSliders();
   connect();
   // the 3D robot: robot3d.js loads three.js and the CAD model (~3 MB, cached); until then nothing,
   // without WebGL or the files the stick figure of preview.js
   await robotReady;
   robotSettled = true;
-  if (model && !(v && v.url)) {
+  if (model) {
     liveView = makeView($("#live-view"), "drive");
     liveView.show([{ pose_deg: status.joints_deg || standDeg() }]);
     if (status.mode) showStatus(status);
   }
   if (pageOpen("pose") && !poseView && model) { poseView = makeView($("#pose-view"), "pose"); drawPose(); }
   window.addEventListener("resize", () => { liveView && liveView.draw(); poseView && poseView.draw(); });
+}
+// camera (docs/camera.md): an MJPEG <img> from mcdog-camera over the 3D view, the button switches.
+// A URL that starts with ":" means this host, other port (":8081/stream.mjpg"). The stream stops
+// while the phone is locked or another view is open, and comes back by itself when the camera
+// service restarts; without a picture the 3D robot shows.
+function setupCamera(v) {
+  const url = v.url.startsWith(":") ? `${location.protocol}//${location.hostname}${v.url}` : v.url;
+  const btn = $("#view-toggle");
+  let el, want = localStorage.getItem("mcdog.view") !== "3d", ok = false, retry = null;
+  if (v.kind === "mjpeg") {
+    el = document.createElement("img");
+    el.alt = "camera";
+    el.onload = () => { ok = true; show(); };
+    el.onerror = () => { ok = false; show(); clearTimeout(retry); retry = setTimeout(update, 3000); };
+  } else {
+    el = document.createElement("iframe");
+    el.allow = "autoplay";
+    ok = true;
+  }
+  el.id = "cam";
+  $("#video").appendChild(el);
+  const active = () => want && document.visibilityState === "visible" && document.body.dataset.page === "drive";
+  function show() {
+    const on = want && ok;
+    el.hidden = !on;
+    $("#live-view").style.visibility = on ? "hidden" : "";
+    btn.textContent = want ? (ok ? "3d" : "cam …") : "cam";
+    btn.title = want ? "show the 3D robot" : "show the camera";
+  }
+  function update() {
+    clearTimeout(retry);
+    if (active()) {
+      if (!el.src || el.dataset.off) { delete el.dataset.off; el.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(); }
+    } else if (el.src && !el.dataset.off) {
+      el.dataset.off = "1";
+      if (v.kind === "mjpeg") el.removeAttribute("src"); else el.src = "about:blank";   // closes the stream
+    }
+    show();
+  }
+  btn.hidden = false;
+  btn.onclick = () => { want = !want; try { localStorage.setItem("mcdog.view", want ? "cam" : "3d"); } catch (e) {} update(); };
+  document.addEventListener("visibilitychange", update);
+  new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ["data-page"] });
+  update();
 }
 let robotSettled = false;
 const robotReady = new Promise((done) => {

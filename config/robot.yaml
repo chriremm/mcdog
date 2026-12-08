@@ -190,8 +190,10 @@ web:
   # command ranges the policy was trained with (deploy.yaml command_ranges).
   ranges: {lin_vel_x: [-0.3, 0.4], lin_vel_y: [-0.2, 0.2], ang_vel_z: [-0.8, 0.8]}
   video:
-    url: null              # e.g. http://<robot>:8889/cam (MediaMTX WebRTC) or an MJPEG URL
-    kind: webrtc           # webrtc (embedded page) | mjpeg (image stream)
+    # the camera service (camera: below, docs/camera.md); ":port/path" = same host as the app.
+    # Without it running the drive view shows the 3D robot. null = no camera button
+    url: ":8081/stream.mjpg"
+    kind: mjpeg            # mjpeg (image stream, <img>) | webrtc (embedded page, e.g. MediaMTX)
   # Go tab: closed-loop moves on the odometry ("1 m forward", "turn 90"), docs/odometry.md
   goals:
     stand_after: true      # Stand when all steps are done (default of the checkbox)
@@ -206,3 +208,16 @@ web:
       lag: 0.1             # s the robot keeps going after a zero command: stops that much early
       w_lag: 0.03          # s, the same for turns (2026-11-26: with 0.25 every 90° turn ended at ~80°)
       corrections: 2       # still short after settling -> go again slowly, at most this often
+
+# Camera service (mcdog-camera, tools/systemd/mcdog-camera.service), docs/camera.md. Its own
+# process apart from the robot stack: MJPEG from the camera as it comes (no re-encoding) to the
+# phone (web.video) and to SLAM recordings (tools/slam_record.py).
+camera:
+  device: "32e4:9230"      # USB vendor:product (main camera: fisheye ~130 deg), /dev/videoN or auto
+  width: 640
+  height: 480
+  fps: 90                  # capture and recording rate (what the camera offers: v4l2-ctl --list-formats-ext)
+  stream_fps: 30           # max. to the phone (the app's <img>; ?fps=N in the URL overrides it)
+  exposure_us: null        # null = auto; e.g. 4000 = 4 ms fixed: less motion blur for SLAM, darker
+  port: 8081
+  record_dir: ~/slam_data

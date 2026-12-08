@@ -1,0 +1,28 @@
+# Camera service (docs/camera.md): USB camera -> phone (MJPEG on :8081) and SLAM recordings.
+# Apart from mcdog.service on purpose: it can crash, restart or be stopped without touching the
+# control loop. Install on the Pi:
+#   sudo cp ~/mcdog/tools/systemd/mcdog-camera.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mcdog-camera
+# Logs: journalctl -u mcdog-camera -f      Status: curl http://localhost:8081/status
+[Unit]
+Description=mcdog camera service (MJPEG stream on :8081, SLAM recording)
+After=network-online.target
+
+[Service]
+User=mcdog
+Environment=HOME=/home/mcdog
+# video group: /dev/video* access
+SupplementaryGroups=video
+ExecStart=/usr/bin/python3 -m mcdog.camera.server
+WorkingDirectory=/home/mcdog/mcdog/python
+# never in the way of the robot: low CPU priority, not on CPU 3 (servo bridge control thread,
+# control.pwm.cpu), idle I/O class for the recordings on the SD card
+Nice=10
+CPUAffinity=0 1 2
+IOSchedulingClass=idle
+MemoryMax=300M
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
