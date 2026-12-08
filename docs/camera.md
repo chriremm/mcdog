@@ -30,6 +30,12 @@ curl -s localhost:8081/status            # fps measured, dropped frames, clients
 sudo systemctl restart mcdog             # only so the web app reads the new web.video (lie the robot down first)
 ```
 
+**USB power:** with a supply that does not announce 5 A (the robot's converter), the Pi 5 gives all USB
+ports together only 600 mA. The camera asks for 500 mA, the servo adapter needs some too, and the
+camera then stops sending after a few seconds (no kernel message, `v4l2-ctl --stream-mmap` stalls too,
+only a USB reset brings it back). Fix (2026-12-08, tested: 2 x 1800 frames without a gap, 5 V rail
+5.08 V, `vcgencmd get_throttled` 0x0): `usb_max_current_enable=1` in `/boot/firmware/config.txt`, reboot.
+
 Then the drive view shows the camera; the **3d / cam** button (top right) switches to the 3D
 robot and back (remembered per phone). Without the camera service the 3D robot shows and the
 button reads `cam …` until the stream is back. The stream is closed while the phone is locked
