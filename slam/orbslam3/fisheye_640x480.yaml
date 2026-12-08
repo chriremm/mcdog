@@ -1,0 +1,42 @@
+%YAML:1.0
+# ORB-SLAM3 settings for mcdog on the Pi (docs/slam.md): fisheye 32e4:9230, 640x480, calibrated 2026-12-07
+# on christian-msi (33 views, RMS 1.14 px). Raw sensor frames: valid also with the camera mounted upside down.
+File.version: "1.0"
+
+# Kannala-Brandt (aequidistant): r = f * theta * (1 + k1 t^2 + k2 t^4 + k3 t^6 + k4 t^8)
+Camera.type: "KannalaBrandt8"
+Camera1.fx: 513.8317
+Camera1.fy: 514.5128
+Camera1.cx: 348.1763
+Camera1.cy: 229.5474
+Camera1.k1: -0.08288265
+Camera1.k2: -0.00072491
+Camera1.k3: 0.00000000
+Camera1.k4: 0.00000000
+
+Camera.width: 640
+Camera.height: 480
+Camera.fps: 20
+# 0: BGR (OpenCV-Kamera liefert BGR)
+Camera.RGB: 0
+
+# ORB-Features
+ORBextractor.nFeatures: 1000
+ORBextractor.scaleFactor: 1.2
+ORBextractor.nLevels: 8
+# FAST-Schwelle; bei dunklem Raum/kontrastarm kleiner (z. B. 12 / 5)
+ORBextractor.iniThFAST: 15
+ORBextractor.minThFAST: 5
+
+# Viewer
+Viewer.KeyFrameSize: 0.05
+Viewer.KeyFrameLineWidth: 1.0
+Viewer.GraphLineWidth: 0.9
+Viewer.PointSize: 2.0
+Viewer.CameraSize: 0.08
+Viewer.CameraLineWidth: 3.0
+Viewer.ViewpointX: 0.0
+Viewer.ViewpointY: -0.7
+Viewer.ViewpointZ: -3.5
+Viewer.ViewpointF: 500.0
+Viewer.imageViewScale: 1.5
