@@ -172,6 +172,7 @@ int main(int argc, char **argv) {
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
     ORB_SLAM3::System SLAM(argv[1], argv[2], ORB_SLAM3::System::MONOCULAR, false);
+    std::cout << std::fixed;
     Udp udp(port);
 
     std::ofstream log(out + "/frames.csv");
