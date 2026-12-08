@@ -47,6 +47,16 @@ on the leg odometry's floor. The alignment is a 2D similarity (scale, rotation, 
 fitted to pairs of SLAM and odometry positions, after ~0.6 m of walking; `scale` and `fit_rms` (m)
 show how well both agree. `GET /api/slam/points`: the map points on that floor plan, `[x, y, height]`.
 
+## Record on the laptop
+
+```bash
+python3 tools/stream_capture.py --label kitchen        # Ctrl-C ends; ~/mcdog_captures/<time>_kitchen/
+```
+
+Over Wi-Fi: the camera frames (30 fps, `--fps 60` for more, ~1.5 MB/s at 30) with the robot's capture
+time, every SLAM line (pose per frame, map points) and the web app's status at 5 Hz (odometry, SLAM in
+metres, mode, IMU). Frames and SLAM poses match by the capture time (`stamp`). Layout in the script.
+
 **Camera upside down:** the frames go to SLAM as the sensor sends them (the calibration is for those),
 so the camera-to-body transform includes 180° about the optical axis (`camera.rotate: 180`).
 

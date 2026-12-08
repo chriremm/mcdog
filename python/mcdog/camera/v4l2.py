@@ -125,6 +125,7 @@ class Frame:
     jpeg: bytes
     stamp_mono: float      # s, CLOCK_MONOTONIC (time.monotonic()), start of the frame's exposure/transfer
     seq: int               # the driver's frame counter: gaps = frames the camera dropped
+    stamp_ns: int = 0      # wall-clock ns of stamp_mono (set by the camera service)
 
 
 class CameraError(RuntimeError):

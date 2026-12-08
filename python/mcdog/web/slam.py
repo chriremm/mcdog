@@ -73,6 +73,7 @@ class SlamFeed(asyncio.DatagramProtocol):
         self.pairs: list[tuple[float, float, float, float]] = []
         self.path = 0.0
         self.fit: tuple | None = None
+        self.listeners: set[asyncio.Queue] = set()   # /api/slam/stream: every line as it came (recordings)
 
     # ------------------------------------------------------------------ UDP
     def datagram_received(self, data: bytes, addr) -> None:
@@ -80,6 +81,11 @@ class SlamFeed(asyncio.DatagramProtocol):
             m = json.loads(data)
         except ValueError:
             return
+        for q in list(self.listeners):
+            try:
+                q.put_nowait(data)
+            except asyncio.QueueFull:          # a slow recorder misses lines instead of holding things up
+                pass
         if "points_begin" in m:
             self.points_new = []
         elif "points" in m:

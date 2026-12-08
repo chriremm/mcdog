@@ -37,7 +37,7 @@ Test settings (Tests tab, see testing.py): GET /api/tests, POST /api/tests/polic
 Go tab (goals.py): GET /api/goals, POST /api/goals/start {"steps", ...}, /api/goals/stop,
       /api/goals/measure {"id", "measured"}, /api/odometry/reset, /api/odometry/calibration
       {"forward", "lateral", "yaw"}. Status carries "odometry" and "goal".
-    /api/slam/points: SLAM map points on the floor plan (slam.py). Status carries "slam" (docs/slam.md).
+    /api/slam/points: SLAM map points on the floor plan (slam.py), /api/slam/stream every SLAM line (NDJSON). Status carries "slam" (docs/slam.md).
 Tracks (tracks.py): GET /api/tracks, /api/tracks/{id}.json, /api/tracks/{id}.csv; player static/track.html.
 E-STOP: latched at the servo driver (servo_bridge/estop), works from every device like stop;
 only an explicit release (estop off) lets the robot stand again.
@@ -420,6 +420,29 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
         return answer(True, "note saved", state=tests_state())
 
     # ------------------------------------------------------------ SLAM (docs/slam.md)
+    async def api_slam_stream(request):
+        """Every line of mcdog_slam as it arrives (NDJSON, the frames and the map points), each with the
+        web app's receive time "rx" (wall-clock s) added: tools/stream_capture.py records it."""
+        resp = web.StreamResponse(headers={"Content-Type": "application/x-ndjson", "Cache-Control": "no-store"})
+        await resp.prepare(request)
+        if rc.slam is None:
+            return resp
+        q: asyncio.Queue = asyncio.Queue(maxsize=2000)
+        rc.slam.listeners.add(q)
+        try:
+            while True:
+                try:
+                    data = await asyncio.wait_for(q.get(), 2.0)
+                    line = data.rstrip()[:-1] + f',"rx":{time.time():.4f}}}'.encode() + b"\n"
+                except asyncio.TimeoutError:
+                    line = b"\n"            # keep-alive while no SLAM runs
+                await resp.write(line)
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            rc.slam.listeners.discard(q)
+        return resp
+
     async def api_slam_points(_):
         """The SLAM map points on the floor plan: {"aligned", "count", "points": [[x, y, height], ...]} (m,
         odometry frame), empty until the SLAM is aligned to the odometry (after ~0.6 m of walking)."""
@@ -594,6 +617,7 @@ def make_app(backend: Backend, cfg: RobotConfig, library: EmoteLibrary | None = 
     app.router.add_post("/api/goals/measure", api_goals_measure)
     app.router.add_post("/api/odometry/reset", api_odom_reset)
     app.router.add_get("/api/slam/points", api_slam_points)
+    app.router.add_get("/api/slam/stream", api_slam_stream)
     app.router.add_post("/api/odometry/calibration", api_odom_calibration)
     app.router.add_static("/static", static)
     app[REMOTE_KEY] = rc
