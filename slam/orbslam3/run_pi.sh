@@ -9,6 +9,8 @@ ROOT=${SLAM_ROOT:-$HOME/slam}
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$HOME/slam_runs/$(date +%Y-%m-%d_%H-%M-%S)
 mkdir -p "$OUT"
+T=$ROOT/ORB_SLAM3
+export LD_LIBRARY_PATH=$ROOT/local/lib:$T/lib:$T/Thirdparty/DBoW2/lib:$T/Thirdparty/g2o/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 echo "run: $OUT"
 exec taskset -c 0-2 nice -n 5 "$ROOT/ORB_SLAM3/bin/mcdog_slam" "$ROOT/ORB_SLAM3/Vocabulary/ORBvoc.txt" \
   "$HERE/fisheye_640x480.yaml" "http://127.0.0.1:8081/stream.mjpg?fps=$FPS" "$OUT"
